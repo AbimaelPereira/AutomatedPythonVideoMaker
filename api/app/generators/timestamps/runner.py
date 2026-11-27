@@ -10,8 +10,14 @@ Só importa libs pesadas aqui; a sanitização fica no processo principal.
 """
 
 import json
+import os
 import sys
 import warnings
+
+# Rodando como script, a pasta deste arquivo entra no sys.path e o `whisper.py` vizinho
+# esconde o pacote openai-whisper. Remove-a antes de qualquer import pesado.
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path[:] = [p for p in sys.path if os.path.abspath(p or os.getcwd()) != _HERE]
 
 warnings.filterwarnings("ignore")
 PREFIX = "__RESULT__"

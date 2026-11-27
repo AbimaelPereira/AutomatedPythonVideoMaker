@@ -53,3 +53,4 @@ database/backups/
 # Object storage local (pasta versionada, conteúdo não)
 storage/*
 !storage/.gitkeep
+.venv-whisper/
