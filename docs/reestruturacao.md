@@ -10,22 +10,32 @@ Separar responsabilidades que hoje estão misturadas no `videomaker`:
 - **API nova**, criada do zero pelo usuário (não é adaptar a `api/` atual): tudo que é IA (imagem, vídeo, texto, TTS, transcrição), downloads, remote assets e uploads (YouTube, Instagram, R2, futuramente Pinterest).
 - **Banco** no lugar dos JSONs espalhados (channels_config, caches, manifest etc.).
 
-## Ordem de trabalho
+## Estado atual (2026-11-27)
 
-Meta: o pedido entra na API e sai o MP4 (ou PNG) final. O resto vem depois.
+Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 
-**O motor antigo virou `_videomaker/` (legado, não referenciar); `videomaker/` está vazio e será refeito, nome provisório.**
+- **Feito**:
+  - banco (marcas, conteúdos, capítulos, cenas, jobs);
+  - API com `POST/GET/PUT /contents`, plano de jobs e status derivado;
+  - worker com o **`prepare` real** (contrato do pedido: `docs/contracts/content-request.md`; contrato do `resolved`: `docs/contracts/2026-11-27-prepare-resolved.md`; uso: `docs/api-contents.md`).
+- **Ainda falso**: `preview`, `render_video`, `render_image`, `render_audio`, `concat_video` e `mux` gravam arquivos marcador. Aguardam o motor novo.
+- **Motor**: `videomaker/` vazio, nome provisório. O motor antigo é `_videomaker/` (legado, só referência de leitura).
+- **Teste real do prepare** (2026-11-27, marca `default`):
+  - OK: Edge TTS (timestamps nativos), Kokoro + Whisper, Gemini e ModelScope (imagem), `remote_asset`, icon e html (Playwright), dedupe entre cenas.
+  - Falhou por credencial: Pollinations (402), Polly (credencial AWS inválida), Google TTS e Veo (sem service account).
+  - Não testados: html `animated`, prepare concorrente em vários workers, vídeo por IA (não gerar por enquanto).
 
-**Por enquanto a API funciona sozinha, sem ligação com o videomaker** (decisão de 2026-11-27).
+## Próximos passos
 
-1. **Banco mínimo** já criado (marcas, conteúdos, capítulos, cenas).
-2. **Fluxo de ponta a ponta** (fatia vertical mínima):
-   1. contrato dos JSONs (`request` e `resolved`);
-   2. esqueleto da API nova: `POST /contents` grava conteúdo e cenas (**base pronta**: config, db, models, auth por token, `/health`, `/me`; falta o `POST`, que depende do contrato);
-   3. prepare mínimo (1 provedor de imagem, 1 de TTS, storage local);
-   4. videomaker lê o `resolved` e gera MP4 por cena e o final;
-   5. status a cada etapa + `GET /contents/{uid}`.
-3. **Depois**: publicações, registro de IA, demais pendências.
+1. **Contrato API ↔ motor**: como o worker chama o motor (lib, subprocesso ou worker próprio) e o que o motor devolve.
+2. **Compositor de quadro**: monta um quadro a partir do `resolved` (fundo, elementos, legenda). Serve:
+   - ao `preview`, em baixa qualidade, para revisar a cena antes do render;
+   - ao `render_image`.
+   - Decidir: o instante da cena que o preview mostra (proposta: meio da cena, com a frase da legenda daquele momento); quadro parado para elemento animado e fundo em vídeo; se o fluxo espera aprovação do preview antes do render.
+3. **`render_video`** por cena (só FFmpeg, ver abaixo).
+4. **`render_audio`, `concat_video` e `mux`** reais.
+5. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
+6. **Depois**: publicações, registro de IA e as pendências abaixo.
 
 ## Como um conteúdo é produzido (visão aprovada pelo usuário)
 
@@ -49,7 +59,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. O resto vem depois.
 - Estrutura por domínio: `app/core` (config, db, auth, security), `app/{brands,users,contents,jobs}`, `worker/`, `tests/`.
 - Auth: `Authorization: Bearer <token>` de `app_api_tokens` (sha256); token = 1 usuário + 1 marca. Criação via `uv run python -m app.cli create-token`.
 - Testes no banco da branch, dentro de transação desfeita no fim.
-- `api/.env` só com `MYSQL_*` e `ENVIRONMENT` (JWT e `FRONTEND_URL` removidos).
+- `api/.env`: `MYSQL_*`, `ENVIRONMENT` e as variáveis dos geradores (ver `api/.env.example`). JWT e `FRONTEND_URL` removidos.
 
 ### Motor de vídeo: tudo via FFmpeg
 - O videomaker novo renderiza **tudo** por filtergraph do FFmpeg (`filter_complex`): fundo, zoom/pan, overlays, fade/transições, motion e áudio. Legendas em `.ass` (libass).
@@ -70,11 +80,6 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. O resto vem depois.
 - TTS vai para a API como IA: endpoint tipo `/ai/tts`.
 - Whisper vai para a API com endpoint próprio de transcrição, e também como etapa opcional dentro do TTS (para provedores que não geram timestamps por palavra) e para narração já gravada.
 - Elementos `html/icon` (Chromium) e `SilenceRemover` ficam na API (parte do prepare); o videomaker recebe os arquivos já gerados.
-
-### Limpezas já feitas (commit e push)
-- `videomaker/reelscutter/` removido, junto com `yt-dlp` e `youtube-transcript-api` do `requirements.txt`.
-- `videomaker/prompts/` e `videomaker/development/` removidos.
-- Regra "toda migration ajusta o `models.py` da api" removida de `database/CLAUDE.md`, `database/README.md` e do agente `db-migration`. Models criados em `api/brands/` removidos.
 
 ### Branches e bancos
 - `main` resetada para `b611a40` (force push) e usa o banco `anonimo`, restaurado ao estado desse commit.
@@ -174,7 +179,6 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. O resto vem depois.
 
 ## Rejeitado ou criticado pelo usuário
 
-- **Não mexer na `api/` atual.** A API será nova; nada de criar models ou código lá.
 - **Não se basear no que existe hoje.** É estrutura nova e melhor, sem coisas não usadas.
 - **Nada de JSON espalhado em arquivos**: usar o banco.
 - Primeiro fluxo de vídeo proposto: estava errado (o fluxo correto é o descrito acima).
@@ -196,17 +200,19 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. O resto vem depois.
 - Registro de **chamadas de IA** (provedor, modelo, parâmetros, custo, cache por hash): proposto como `app_ai_generations`, não revisado.
 - Registro de **execuções de render** para medir gargalos: proposto como `app_render_runs`, não revisado.
 - `video_key` no capítulo (mp4 por capítulo com áudio de fundo mixado; final = concat dos capítulos).
-- Caches que hoje são JSON no videomaker (`media_probe`, `directory_usage`, `remote_assets`): decidir se vão para o banco ou se o videomaker recebe tudo pronto e fica sem banco.
-- Destino das tabelas antigas (`app_remote_assets`, `app_remote_assets_midia`) na estrutura nova.
 
 - Thumbnail (ideia, não decidida): conteúdo `type=image` com `parent_id` apontando para o vídeo; precisa compartilhar os assets do prepare com o conteúdo pai.
 
 ### Arquitetura
-- O usuário vai explicar como devem funcionar **jobs** e **uploads**.
-- Estrutura de endpoints da API nova (a lista anterior foi parcialmente rejeitada).
-- Formato do JSON de pedido e do JSON resolvido (contrato entre API e videomaker).
+- O usuário vai explicar como devem funcionar os **uploads**.
+- Estrutura dos demais endpoints da API nova (a lista anterior foi parcialmente rejeitada).
 - Modo imagem: o usuário acha a implementação atual gambiarra; redesenhar dentro do fluxo único.
 - **Performance do render**: entender os gargalos (vídeos com capítulos ficam lentos) e acelerar sem perder qualidade.
+
+### Prepare e testes
+- Credenciais que faltam: Pollinations (sem crédito), Polly (AWS inválida), Google TTS e Veo (service account).
+- Testar de verdade: html `animated` e prepare concorrente em vários workers.
+- Dados do teste E2E no banco `anonimo_reestruturacao`: usuários `e2e-*@example.com` (token na marca `default`) e contents "E2E prepare real", com arquivos em `storage/contents/`.
 
 ### Ambiente
 - MCP `mysql` aponta para `anonimo` (banco da `main`); usar `anonimo_reestruturacao.<tabela>`. `api/.env` já aponta para `anonimo_reestruturacao`.

@@ -1,7 +1,7 @@
 # API de conteúdos (estado atual)
 
 Fluxo ponta a ponta funciona: `prepare` é real (gera TTS, IA, remote_asset, html/icon e grava o `resolved`); os demais executores ainda são falsos (arquivos marcador). Motor de render novo ainda não existe.
-Contrato do pedido: `docs/contracts/content-request.md`. Plano original: `docs/contracts/2026-11-27-fluxo-contents-fake.md`.
+Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`: `docs/contracts/2026-11-27-prepare-resolved.md`.
 
 ## Endpoints (Bearer token; marca vem do token)
 
@@ -31,7 +31,7 @@ Contrato do pedido: `docs/contracts/content-request.md`. Plano original: `docs/c
 ## Worker
 
 - `cd api && uv run python -m worker` (loop) ou `--once` (esvazia a fila e sai).
-- Claim com `FOR UPDATE SKIP LOCKED`; executores falsos em `api/worker/executors.py`; storage local em `settings.STORAGE_DIR` (`storage/contents/{uid}/...`).
+- Claim com `FOR UPDATE SKIP LOCKED`; executores em `api/worker/executors.py`: `prepare` real (chama `app/contents/prepare.py`), os demais falsos. Storage local em `app/core/storage.py`, pasta `settings.STORAGE_DIR` (`storage/contents/{uid}/...`).
 - Falha simulada: env `FAKE_FAIL_JOB_TYPES=render_video`.
 - Para plugar o motor real: trocar os executores de `executors.py` mantendo chaves e colunas da tabela do plano.
 
@@ -40,12 +40,17 @@ Contrato do pedido: `docs/contracts/content-request.md`. Plano original: `docs/c
 | Arquivo | Conteúdo |
 |---|---|
 | `api/app/contents/schemas.py` | `ContentRequest`, `Settings`, `Scene`, `VisualElement*`, `*Placement` |
-| `api/app/contents/settings.py` | `deep_merge`, `brand_settings` |
+| `api/app/contents/settings.py` | `deep_merge`, `brand_settings`, `effective` (merge com defaults) |
+| `api/app/contents/defaults.py` | defaults do sistema, `safe_area` por ratio, resolução por qualidade |
+| `api/app/contents/prepare.py` | prepare real: merge → geradores → `resolved` validado |
+| `api/app/contents/resolved.py` | schemas estritos `ResolvedVideoScene`/`ResolvedImageScene` |
+| `api/app/generators/` | TTS, timestamps (Whisper), IA de imagem e vídeo, remote_asset, html/icon/animated, dedupe |
+| `api/app/core/storage.py` | storage local (escrita atômica) |
 | `api/app/contents/service.py` / `router.py` | POST/GET/PUT |
 | `api/app/contents/status.py` | status derivado |
 | `api/app/jobs/plan.py` | `build_plan`, `replan_scene`, dependências, retry |
-| `api/worker/` | `__main__`, `loop`, `executors`, `storage` |
-| `api/tests/` | 83 testes; fixtures em `tests/fixtures/requests/` |
+| `api/worker/` | `__main__`, `loop`, `executors` |
+| `api/tests/` | 187 testes; fixtures em `tests/fixtures/requests/` |
 
 ## Decisões tomadas
 

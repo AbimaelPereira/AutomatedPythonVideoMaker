@@ -11,7 +11,7 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 ## Como os módulos conversam
 
 - `api` → MySQL (só dados; a estrutura é do `database/`).
-- `api` e motor sem ligação por enquanto (a API funciona sozinha, worker com executores falsos).
+- `api` e motor sem ligação por enquanto: o `prepare` (IA, TTS, materiais) é real na API; `preview` e render ainda são falsos, aguardando o motor.
 
 ## Storage
 
