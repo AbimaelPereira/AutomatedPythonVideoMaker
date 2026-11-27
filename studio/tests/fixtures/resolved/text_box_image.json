@@ -1,0 +1,51 @@
+{
+  "version": 2,
+  "output": {
+    "ratio": "9:16",
+    "quality": "low",
+    "width": 360,
+    "height": 640
+  },
+  "settings": {
+    "placement": {
+      "safe_area": {
+        "top": 40,
+        "bottom": 120,
+        "side": 20
+      }
+    },
+    "background": {
+      "visual": {
+        "type": "color",
+        "color": "#336633"
+      }
+    }
+  },
+  "scene": {
+    "position": 1,
+    "chapter_position": null,
+    "visual_elements": [
+      {
+        "type": "text_box",
+        "text": "Cena de imagem",
+        "font": {
+          "key": "assets/fonts/Inter/Inter-700.ttf"
+        },
+        "font_size": 40,
+        "color": "#FFFFFF",
+        "background_color": "#202020",
+        "padding": 24,
+        "radius": 16,
+        "align": "right",
+        "stroke_color": null,
+        "stroke_width": 0,
+        "placement": {
+          "anchor": [
+            "right",
+            "bottom"
+          ]
+        }
+      }
+    ]
+  }
+}

@@ -67,11 +67,11 @@ def test_input_not_found_is_3(tmp_path, run_studio):
     assert run_studio("validate", "--input", tmp_path / "x.json")[0] == 3
 
 
-def test_text_box_is_5(tmp_path, run_studio):
+def test_text_box_is_supported(tmp_path, run_studio):
     d = load("color_classic")
     d["scene"]["visual_elements"] = [{"type": "text_box", "text": "oi", "start": 0, "end": 1}]
     code, res = run_studio("validate", "--input", write(tmp_path, d))
-    assert code == 5 and res["error"] == "unsupported"
+    assert code == 0, res
 
 
 @pytest.mark.parametrize("patch", ["filters", "animation", "video_el", "transition", "motion"])

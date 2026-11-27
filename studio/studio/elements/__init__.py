@@ -9,7 +9,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
-from . import image
+from . import image, text_box
 
 
 @dataclass(frozen=True)
@@ -20,7 +20,7 @@ class ElementSpec:
 
 REGISTRY: dict[str, ElementSpec] = {
     "image": ElementSpec(image.build, image.check),
-    # V1: "text_box": ElementSpec(text_box.build, text_box.check),
+    "text_box": ElementSpec(text_box.build, text_box.check),
     # V2: "video": ElementSpec(video.build, video.check),
     # V2: "directory": ElementSpec(directory.build, directory.check),
 }
