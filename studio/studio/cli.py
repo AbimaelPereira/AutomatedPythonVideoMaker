@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 
+from .audio import cmd_render_audio
 from .errors import InvalidInput, MissingFile, StudioError
 from .ffmpeg import log, run_ffmpeg
 from .graph import Ctx, build_scene_graph
@@ -85,6 +86,10 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--out", required=True)
     f.add_argument("--t-ms", type=int)
     f.add_argument("--scale", type=float, default=1.0)
+    ra = sp.add_parser("render-audio", parents=[common])
+    ra.add_argument("--input", required=True)
+    ra.add_argument("--storage-root", required=True)
+    ra.add_argument("--out", required=True)
     return p
 
 
@@ -104,7 +109,8 @@ def main(argv: list[str] | None = None) -> int:
     work_dir = tempfile.mkdtemp(prefix="studio-") if own_tmp else os.path.abspath(a.work_dir)
     os.makedirs(work_dir, exist_ok=True)
     try:
-        res = {"validate": cmd_validate, "frame": cmd_frame}[a.command](a, work_dir)
+        res = {"validate": cmd_validate, "frame": cmd_frame,
+               "render-audio": cmd_render_audio}[a.command](a, work_dir)
         _emit({"ok": True, "command": a.command, **res, "elapsed_ms": round((time.monotonic() - t0) * 1000)})
         return 0
     except StudioError as e:

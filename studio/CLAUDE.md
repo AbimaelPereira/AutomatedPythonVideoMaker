@@ -10,15 +10,16 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contrato em `docs/con
 - `uv sync` · `uv run pytest` (requer ffmpeg/ffprobe) · `uv run pytest --update-golden` (regrava `tests/golden/*.png`).
 - `uv run studio validate --input r.json [--kind video|image]`
 - `uv run studio frame --input r.json --storage-root <dir> --out x.png [--t-ms N] [--scale 0.5]`
-- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`). Faltam `render-scene`, `render-audio`, `concat`, `mux` (S2-S4).
+- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`), S3 (`render-audio`). Faltam `render-scene`, `concat`, `mux`.
 
 ## Estrutura (`studio/studio/`)
 - `cli.py` comandos e saída JSON · `errors.py` erros com código · `schema.py` resolved + `check_supported` (recursos V2 -> 5).
 - `paths.py` chave -> caminho (normpath, sem symlink; fora da raiz -> 2, inexistente -> 3).
 - `graph.py` `build_scene_graph(resolved, mode, ctx, t_ms) -> (inputs, filter_complex, maps)`: **único compositor**; `frame` usa `mode="frame"` (mesmo grafo + `trim=start=t`, PTS absoluto, `-frames:v 1`); S2 usa `mode="video"`.
+- `timeline.py` manifesto + inícios em frames inteiros (1 frame = 1600 amostras a 48k) · `audio.py` `render-audio` (narração em bus, música por blocos loop/playlist, envelope de ducking em wav + `amultiply`, SFX `adelay`, loudnorm 2 passadas, AAC).
 - `layout.py` placement/safe area · `ass.py` legenda (família nameID 1, calibração de tamanho PIL/libass, frases, classic/karaoke) · `quality.py` tabela de encode · `probe.py` ffprobe · `ffmpeg.py` execução.
 
 ## Testes
-- `tests/fixtures/` é uma raiz de storage em miniatura (fonte Inter da marca `default`, PNG alpha, jpg, mp4 2 s, wav); regenerar binários: `python tests/make_fixtures.py`, resolved: `python tests/gen_resolved.py`.
+- `tests/fixtures/` é uma raiz de storage em miniatura (fonte Inter da marca `default`, PNG alpha, jpg, mp4 2 s, wav); regenerar binários: `python tests/make_fixtures.py` (só áudio: `--audio`), resolved: `python tests/gen_resolved.py`.
 - Golden de quadro por PSNR >= 35 dB (depende da versão do ffmpeg/libass; regravar com `--update-golden` ao trocar de versão).
 - Cuidado: caminhos em filtros ffmpeg vão entre aspas simples (`ass.fq`); expressões de motion usam `t` (scale `eval=frame` e `crop`).
