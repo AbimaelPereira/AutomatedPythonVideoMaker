@@ -2,6 +2,8 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
+import app.brands.models  # noqa: F401  (metadata completo p/ FKs)
+import app.users.models  # noqa: F401
 from app.contents.models import Content, Scene
 from app.contents.status import refresh_status
 from app.jobs.models import Job
