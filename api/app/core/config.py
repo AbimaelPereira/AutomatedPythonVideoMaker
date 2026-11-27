@@ -1,4 +1,5 @@
 from functools import cached_property
+from pathlib import Path
 from urllib.parse import quote_plus
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -16,6 +17,9 @@ class Settings(BaseSettings):
     MYSQL_DBNAME: str
 
     ENVIRONMENT: str = "development"
+
+    # Object storage local (raiz do monorepo). Assets ficam em `assets/` dentro dele.
+    STORAGE_DIR: Path = Path(__file__).resolve().parents[3] / "storage"
 
     @cached_property
     def database_url(self) -> str:

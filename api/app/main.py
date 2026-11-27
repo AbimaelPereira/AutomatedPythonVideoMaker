@@ -2,10 +2,12 @@ from fastapi import Depends, FastAPI
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from app.assets.router import router as assets_router
 from app.core.auth import CurrentPrincipal
 from app.core.db import get_session
 
 app = FastAPI(title="AutomatedPythonVideoMaker API")
+app.include_router(assets_router)
 
 
 @app.get("/health")

@@ -148,6 +148,12 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. O resto vem depois.
 - Todos os arquivos gerados (insumos do prepare, previews, MP4 de cena, áudio, final) ficam lá, organizados por chave: `storage/contents/{uid}/...`.
 - A pasta vai para o Git (`storage/.gitkeep`); o conteúdo não (`.gitignore`).
 - Banco guarda só a **chave** relativa (ex.: `contents/{uid}/scenes/05/output.mp4`), nunca caminho absoluto.
+
+### Assets no storage
+- Assets saíram de `videomaker/assets/` para `storage/assets/{fonts,music,sfx,images,videos,narrations}/`. Ficaram no videomaker só `models/`, `temp/` e `sem-fundo/`. Pastas de stock externas ficam fora da reestruturação.
+- Sem tabela e sem vínculo com marca (vem depois, com identidade visual). O catálogo é a própria pasta.
+- `GET /assets?kind=&q=` lista chave, tipo e tamanho. No JSON de conteúdo, o asset é referenciado pela chave (`assets/fonts/Inter/Inter-Bold.ttf`); pasta vale para `type: directory`. Chave inexistente → 422 (`resolve_key` em `api/app/assets/service.py`).
+- Fontes ficam locais (29 MB); o render precisa do arquivo.
 - Futuro: object storage real (R2/S3) trocando só o driver (`STORAGE=local|r2|s3`), mesma chave. Interface mínima do driver: `put`, `get`/`download`, `exists`, `delete`, `url`. Pendente: como os motores acessam no modo remoto (baixar para pasta temporária e subir o resultado).
 
 ### Decisões de modelagem
