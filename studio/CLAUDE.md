@@ -10,7 +10,7 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contratos em `docs/co
 - `uv sync` · `uv run pytest` (requer ffmpeg/ffprobe) · `uv run pytest --update-golden` (regrava `tests/golden/*.png`).
 - `uv run studio validate --input r.json [--kind video|image]`
 - `uv run studio frame --input r.json --storage-root <dir> --out x.png [--t-ms N] [--scale 0.5]`
-- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`), S2 (`render-scene --input r.json --storage-root <dir> --out x.mp4 [--overlap-frames 0]`), S3 (`render-audio`), S4 (`concat --input c.json --storage-root <dir> --out v.mp4`, `mux --video v.mp4 --audio a.m4a --out o.mp4`). V1 do studio completa.
+- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`), S2 (`render-scene --input r.json --storage-root <dir> --out x.mp4 [--junction-frames T]`), S3 (`render-audio`), S4 (`concat --input c.json --storage-root <dir> --out v.mp4`, `mux --video v.mp4 --audio a.m4a --out o.mp4`). V1 do studio completa. Emendas (contrato `2026-11-27-studio-junctions.md`): `render-junction --input j.json --storage-root <dir> --out x.mp4`.
 
 ## Estrutura (`studio/studio/`)
 - `cli.py` comandos e saída JSON · `errors.py` erros com código · `schema.py` resolved + `check_supported` (consulta `elements.REGISTRY` e catálogos `fx/*`; nome fora do catálogo ou ainda não implementado -> 5).
@@ -19,8 +19,9 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contratos em `docs/co
 - `context.py` `Ctx`, `SceneEnv`, `ElementCtx`, `ElementOut` · `segments.py` `bg_segments` + `segments_chain` (concat de segmentos, reutilizável) · `timing.py` `sec`.
 - `elements/` registro `REGISTRY[type] = ElementSpec(build, check)`; `build(el, ec: ElementCtx) -> ElementOut(inputs, chains, rect)` (o último chain produz `[ec.label]` RGBA no tamanho de `rect`). Tipos: `image.py`, `text_box.py` (PNG RGBA via `textraster.py`, Pillow, cache por hash; fonte reduz até caber na safe area), `video.py` (mp4 opaco / .mov alfa; curto congela no último quadro), `directory.py` (segmentos via `segments_chain`).
 - `fx/` cada módulo com `CATALOG`, `check`, `apply`: `motion.py` (fundo e elemento), `animation.py` (fade, zoom, pop, slide_*; entrada/saída), `filters.py` (8 filtros), `transitions.py` (fade, fade_white, zoom_in/out, slide_*, blur). `ass.py` desenha a sombra da legenda como evento separado (layer 0, estilo `Shadow`, `\blur`) abaixo do texto (layer 1).
+- Emendas: `junction.py` (`render-junction`: xfade dos últimos T quadros de A com os primeiros T de B, exatamente T quadros, assinatura = a das cenas) + `fx/junction.py` (catálogo xfade, `check`, `apply`). `schema.RJunction`/`RTransitions.in/out`: a transição de cor só age nos lados `true`; `--junction-frames T` força keyframes em 0, T e N-T (N < 2T+1 -> 2).
 - `timeline.py` manifesto + inícios em frames inteiros (1 frame = 1600 amostras a 48k) · `audio.py` `render-audio` (narração em bus, música por blocos loop/playlist, envelope de ducking em wav + `amultiply`, SFX `adelay`, loudnorm 2 passadas, AAC).
-- `concat.py` `concat` (assinatura ffprobe das cenas diferente -> 2; demuxer `-c copy`) e `mux` (copia vídeo e áudio; diferença > 1 frame -> 4).
+- `concat.py` `concat` v1 e v2 (v2: `head_frames`/`tail_frames` + `junctions[]`; assinatura ffprobe diferente -> 2; demuxer `-c copy` com `inpoint`/`outpoint`/`duration`) e `mux` (copia vídeo e áudio; diferença > 1 frame -> 4).
 - `layout.py` placement/safe area · `ass.py` legenda (família nameID 1, calibração de tamanho PIL/libass, frases, classic/karaoke) · `quality.py` tabela de encode · `probe.py` ffprobe · `ffmpeg.py` execução.
 
 ## Testes
@@ -29,3 +30,6 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contratos em `docs/co
 - Cuidado: caminhos em filtros ffmpeg vão entre aspas simples (`ass.fq`); expressões de motion usam `t` (scale `eval=frame` e `crop`).
 - Concat sem reencode: o demuxer repete SPS/PPS por cena, então o tamanho dos pacotes difere ~1%; o teste usa tolerância de 3%.
 - `timeline.frames_of` delega a `quality.scene_frames` (regra única de N_i); `render-audio` loga aviso no stderr se a narração for maior que o slot da cena (truncada).
+- Timeline: `junctions: [{after_position, frames}]` dá overlap por par (`start(i+1) = start(i) + N_i - ov_i`, slot = `N_i - ov_i`); exclusivo com `overlap_frames` > 0 (-> 2). Narração, música, ducking e SFX usam os slots.
+- Concat v2 sem reencode: o `outpoint` do demuxer compara com o **dts** (adiantado ~2 quadros pelos B-frames), então usa-se o dts do pacote keyframe N-tail (via ffprobe; sem keyframe lá -> 2) e `duration` explícita para o offset da parte seguinte (senão pts duplicados e duração do mp4 menor).
+- `tests/test_e2e_junctions.py`: 3 cenas, emendas dissolve e wipeleft, duração = soma N - 2T, narração da cena 2 em N1-T, mux.

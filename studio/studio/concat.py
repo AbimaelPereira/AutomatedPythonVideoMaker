@@ -23,12 +23,21 @@ class _S(BaseModel):
 class ConcatScene(_S):
     position: int = Field(ge=1)
     key: str
+    head_frames: int = Field(0, ge=0)   # quadros do início consumidos pela emenda anterior (v2)
+    tail_frames: int = Field(0, ge=0)   # quadros do fim consumidos pela emenda seguinte (v2)
+
+
+class ConcatJunction(_S):
+    after_position: int = Field(ge=1)
+    key: str
+    frames: int = Field(gt=0)
 
 
 class ConcatSpec(_S):
-    version: Literal[1] = 1
-    overlap_frames: int = Field(0, ge=0)
+    version: Literal[1, 2] = 1
+    overlap_frames: int = Field(0, ge=0)  # só v1
     scenes: list[ConcatScene] = Field(min_length=1)
+    junctions: list[ConcatJunction] = []
 
 
 def parse_concat(data) -> ConcatSpec:
@@ -40,9 +49,11 @@ def parse_concat(data) -> ConcatSpec:
         errs = "; ".join(f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in e.errors()[:6])
         raise InvalidInput(f"concat inválido: {errs}") from e
     if spec.overlap_frames > 0:
-        raise Unsupported("overlap_frames > 0 (V2)")
+        raise Unsupported("overlap_frames > 0 (use concat v2 com junctions)")
     if len({s.position for s in spec.scenes}) != len(spec.scenes):
         raise InvalidInput("positions duplicadas no concat")
+    if spec.version == 1 and (spec.junctions or any(s.head_frames or s.tail_frames for s in spec.scenes)):
+        raise InvalidInput("junctions/head_frames/tail_frames exigem version 2")
     return spec
 
 
@@ -66,26 +77,90 @@ def _probe_dict(p) -> dict:
             "width": p.width, "height": p.height, "codec": p.codec}
 
 
+def _check_pairs(spec: ConcatSpec, scenes: list[ConcatScene]) -> dict[int, ConcatJunction]:
+    """head/tail de cada cena batem com `frames` das emendas vizinhas (senão 2)."""
+    pos = [s.position for s in scenes]
+    jmap = {j.after_position: j for j in spec.junctions}
+    if len(jmap) != len(spec.junctions):
+        raise InvalidInput("junctions duplicadas no concat")
+    for k in jmap:
+        i = pos.index(k) if k in pos else -1
+        if i < 0 or i == len(pos) - 1:
+            raise InvalidInput(f"junction após a cena {k}: sem cena seguinte")
+    for i, s in enumerate(scenes):
+        want_head = jmap[pos[i - 1]].frames if i > 0 and pos[i - 1] in jmap else 0
+        want_tail = jmap[s.position].frames if s.position in jmap else 0
+        if s.head_frames != want_head or s.tail_frames != want_tail:
+            raise InvalidInput(f"cena {s.position}: head/tail ({s.head_frames}/{s.tail_frames}) diferem das "
+                               f"emendas vizinhas ({want_head}/{want_tail})")
+    return jmap
+
+
+def _keyframe_dts(path: str, ffprobe: str, idx: int) -> float:
+    """dts (s) do pacote `idx` em ordem de decodificação; exige que seja keyframe (corte sem reencode)."""
+    r = subprocess.run([ffprobe, "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "packet=dts_time,flags", "-of", "csv=p=0", path], capture_output=True, text=True)
+    if r.returncode != 0:
+        raise FfmpegFailed(f"ffprobe falhou em {path}: {r.stderr[-300:]}")
+    rows = [ln.split(",") for ln in r.stdout.splitlines() if ln.strip()]
+    if idx >= len(rows) or "K" not in rows[idx][1]:
+        raise InvalidInput(f"{os.path.basename(path)}: sem keyframe no quadro {idx} "
+                           f"(renderize a cena com --junction-frames)")
+    return float(rows[idx][0])
+
+
+def _q(p: str) -> str:
+    return "'" + p.replace("'", "'\\''") + "'"
+
+
 def concat_scenes(data: dict, root: str, out: str, work_dir: str, ffmpeg: str, ffprobe: str) -> dict:
     spec = parse_concat(data)
     scenes = sorted(spec.scenes, key=lambda s: s.position)
+    jmap = _check_pairs(spec, scenes)
     paths = []
     for s in scenes:
         p = resolve_key(root, s.key)
         if not os.path.isfile(p):
             raise MissingFile(s.key)
         paths.append(p)
-    sigs = [_video_signature(p, ffprobe) for p in paths]
-    for s, sig in zip(scenes[1:], sigs[1:]):
+    jpaths = {}
+    for k, j in jmap.items():
+        p = resolve_key(root, j.key)
+        if not os.path.isfile(p):
+            raise MissingFile(j.key)
+        jpaths[k] = p
+    allp = paths + list(jpaths.values())
+    sigs = [_video_signature(p, ffprobe) for p in allp]
+    for p, sig in zip(allp[1:], sigs[1:]):
         if sig != sigs[0]:
             diff = {k: (sigs[0][k], sig[k]) for k in sig if sig[k] != sigs[0][k]}
-            raise InvalidInput(f"cena {s.position} incompatível com a cena {scenes[0].position}: {diff}")
-    total = sum(probe(p, ffprobe).frames for p in paths)
-
+            raise InvalidInput(f"{os.path.basename(p)} incompatível com {os.path.basename(allp[0])}: {diff}")
+    fps = probe(paths[0], ffprobe).fps or 30.0
+    total = 0
     lst = os.path.join(work_dir, "concat.txt")
     with open(lst, "w", encoding="utf-8") as f:
-        for p in paths:
-            f.write("file '" + p.replace("'", "'\\''") + "'\n")
+        for s, p in zip(scenes, paths):
+            n = probe(p, ffprobe).frames
+            if n - s.head_frames - s.tail_frames <= 0:
+                raise InvalidInput(f"cena {s.position}: head+tail >= {n} quadros")
+            total += n - s.head_frames - s.tail_frames
+            f.write(f"file {_q(p)}\n")
+            if s.head_frames:
+                _keyframe_dts(p, ffprobe, s.head_frames)
+                f.write(f"inpoint {s.head_frames / fps:.6f}\n")
+            if s.tail_frames:
+                # outpoint compara com o dts (adiantado pelo atraso de B-frames), não com o pts
+                f.write(f"outpoint {_keyframe_dts(p, ffprobe, n - s.tail_frames):.6f}\n")
+            if s.head_frames or s.tail_frames:
+                # duração explícita: o offset da próxima parte não pode depender do outpoint em dts
+                f.write(f"duration {(n - s.head_frames - s.tail_frames) / fps:.6f}\n")
+            if s.position in jpaths:
+                nj = probe(jpaths[s.position], ffprobe).frames
+                if nj != jmap[s.position].frames:
+                    raise FfmpegFailed(f"emenda após a cena {s.position} com {nj} quadros, "
+                                       f"esperado {jmap[s.position].frames}")
+                total += nj
+                f.write(f"file {_q(jpaths[s.position])}\n")
     out = os.path.abspath(out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
     tmp = out + ".tmp"

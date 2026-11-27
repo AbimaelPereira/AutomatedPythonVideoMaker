@@ -97,6 +97,36 @@ def test_concat_errors(tmp_path, run_studio):
     assert run_studio("concat", "--input", cj, "--storage-root", tmp_path, "--out", tmp_path / "v.mp4")[0] == 3
 
 
+def test_concat_v2_validation(tmp_path, run_studio):
+    cj = tmp_path / "c.json"
+    sc = [{"position": 1, "key": "a.mp4", "head_frames": 0, "tail_frames": 15},
+          {"position": 2, "key": "b.mp4", "head_frames": 10, "tail_frames": 0}]
+    jn = [{"after_position": 1, "key": "j.mp4", "frames": 15}]
+    for name in ("a", "b", "j"):
+        (tmp_path / f"{name}.mp4").write_bytes(b"x")
+    cj.write_text(json.dumps({"version": 2, "scenes": sc, "junctions": jn}))  # head 10 != 15
+    assert run_studio("concat", "--input", cj, "--storage-root", tmp_path, "--out", tmp_path / "v.mp4")[0] == 2
+    cj.write_text(json.dumps({"version": 1, "scenes": sc, "junctions": jn}))  # v1 sem emendas
+    assert run_studio("concat", "--input", cj, "--storage-root", tmp_path, "--out", tmp_path / "v.mp4")[0] == 2
+
+
+def test_concat_v2_needs_keyframes(tmp_path, run_studio):
+    scenes = [base_scene(i + 1, 3000, words=[(100, 300)]) for i in range(2)]
+    outs = render_scenes(tmp_path, run_studio, scenes)  # sem --junction-frames: sem keyframe em N-T
+    jp = tmp_path / "j.json"
+    jp.write_text(json.dumps({"version": 1, "type": "fade", "frames": 15, "quality": "low",
+                              "a": {"position": 1, "key": outs[0].name}, "b": {"position": 2, "key": outs[1].name}}))
+    assert run_studio("render-junction", "--input", jp, "--storage-root", tmp_path,
+                      "--out", tmp_path / "j.mp4")[0] == 0
+    cj = tmp_path / "c.json"
+    cj.write_text(json.dumps({"version": 2, "scenes": [
+        {"position": 1, "key": outs[0].name, "tail_frames": 15},
+        {"position": 2, "key": outs[1].name, "head_frames": 15}],
+        "junctions": [{"after_position": 1, "key": "j.mp4", "frames": 15}]}))
+    code, res = run_studio("concat", "--input", cj, "--storage-root", tmp_path, "--out", tmp_path / "v.mp4")
+    assert code == 2 and "keyframe" in res["message"]
+
+
 def test_mux_duration_mismatch(tmp_path, run_studio):
     a = base_scene(1, 2000, words=[(100, 300)])
     outs = render_scenes(tmp_path, run_studio, [a])

@@ -75,6 +75,7 @@
 - Lista do demuxer: por cena `file` + `inpoint head/fps` + `outpoint (N−tail)/fps`; emenda entre as cenas.
 - Valida: `head`/`tail` de cada cena batem com `frames` das emendas vizinhas; frames finais = Σ(N − head − tail) + Σ T (senão 4).
 - `version: 1` continua aceito (sem emendas). `overlap_frames` sai.
+- Implementação: head/tail que não batem com as emendas, ou cena sem keyframe em `head`/`N−tail` (render sem `--junction-frames`), dão erro 2. O `outpoint` escrito é o dts do keyframe (B-frames adiantam o dts ~2 quadros) e cada cena cortada leva `duration` explícito, para a emenda seguinte entrar sem pts duplicados.
 
 ### 3.7 Jobs (`api/app/jobs/plan.py`, `api/worker/executors.py`)
 - Tipo novo `render_junction`, `scene_id` = cena da esquerda (N). Criado para todo par (N, N+1) quando T > 0 (independe de `type`).
