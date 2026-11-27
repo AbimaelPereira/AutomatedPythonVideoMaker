@@ -5,13 +5,13 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 | Módulo | O que é | Instruções |
 |---|---|---|
 | `api/` | API nova: FastAPI + SQLAlchemy 2.0 + MySQL (conteúdos, jobs, IA, uploads) | `api/CLAUDE.md` |
-| `studio/` | Motor de render (estúdio): **vazio, será refeito** | `studio/README.md` |
+| `studio/` | Motor de render (estúdio): CLI Python + FFmpeg (V1) | `studio/CLAUDE.md` |
 | `database/` | Migrations Flyway do MySQL (dono da estrutura do banco) | `database/CLAUDE.md` |
 
 ## Como os módulos conversam
 
 - `api` → MySQL (só dados; a estrutura é do `database/`).
-- `api` e motor sem ligação por enquanto: o `prepare` (IA, TTS, materiais) é real na API; `preview` e render ainda são falsos, aguardando o motor.
+- `api` → `studio`: o worker chama a CLI `studio` por subprocess (`api/worker/studio.py`; `STUDIO_BIN`, default `uv run --project studio studio`). Entrada = `resolved` + chaves do storage; saída = arquivos no `storage/`. `FAKE_STUDIO=1` troca o render por marcadores nos testes.
 
 ## Storage
 
