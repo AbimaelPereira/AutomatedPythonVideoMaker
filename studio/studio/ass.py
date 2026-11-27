@@ -7,7 +7,7 @@ import struct
 import tempfile
 
 from .errors import InvalidInput
-from .ffmpeg import run_ffmpeg
+from .ffmpeg import log, run_ffmpeg
 from .layout import SubtitleBox
 from .schema import RSubtitle, Word
 
@@ -144,7 +144,10 @@ def calibrate_scale(font_path: str, work_dir: str, ffmpeg: str = "ffmpeg") -> fl
             col = img.point(lambda v: 255 if v > 128 else 0).getbbox()
             if col and col[2] - col[0] > 0 and pil_w > 0:
                 scale = round(pil_w / (col[2] - col[0]), 4)
-    except Exception:  # medição nunca derruba o render
+            else:
+                log(f"calibrate_scale: tinta/medida vazia para {font_path}; fator 1.0 (fallback)")
+    except Exception as e:  # medição nunca derruba o render
+        log(f"calibrate_scale: falha ({type(e).__name__}: {e}) para {font_path}; fator 1.0 (fallback)")
         scale = 1.0
     _mem_cache[key] = scale
     disk[key] = scale
