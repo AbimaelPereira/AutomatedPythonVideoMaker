@@ -10,33 +10,36 @@ Separar responsabilidades que hoje estão misturadas no motor legado (`_videomak
 - **API nova**, criada do zero pelo usuário (não é adaptar a `api/` atual): tudo que é IA (imagem, vídeo, texto, TTS, transcrição), downloads, remote assets e uploads (YouTube, Instagram, R2, futuramente Pinterest).
 - **Banco** no lugar dos JSONs espalhados (channels_config, caches, manifest etc.).
 
-## Estado atual (2026-11-27)
+## Estado atual (2026-11-27, fim do dia)
 
-Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
+Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a ponta** (testes E2E reais com o studio).
 
-- **Feito**:
-  - banco (marcas, conteúdos, capítulos, cenas, jobs);
-  - API com `POST/GET/PUT /contents`, plano de jobs e status derivado;
-  - worker com o **`prepare` real** (contrato do pedido: `docs/contracts/content-request.md`; contrato do `resolved`: `docs/contracts/2026-11-27-prepare-resolved.md`; uso: `docs/api-contents.md`).
-- **Render real**: `preview`, `render_video`, `render_image`, `render_audio`, `concat_video` e `mux` chamam a CLI do `studio/` por subprocess (`api/worker/studio.py`; contrato `docs/contracts/2026-11-27-studio-v1.md`). `FAKE_STUDIO=1` volta aos marcadores (testes sem FFmpeg).
-- **Motor**: `videomaker/` vazio, nome provisório. O motor antigo é `_videomaker/` (legado, só referência de leitura).
-- **Teste real do prepare** (2026-11-27, marca `default`):
-  - Áudio no prepare (2026-11-27): música `directory` sorteada por escopo (cena/capítulo/conteúdo) com `loop` ou `playlist`; `settings.audio` (ducking desligado por padrão, `music_crossfade_ms`) no merge e no `resolved`; `sfx` por cena (`at`: ms/word_index/transition) resolvido para `start_ms`; visual `directory` vira `segments` (plano que cobre a cena, anti-repetição só dentro do conteúdo). Contrato: `docs/contracts/2026-11-27-audio-ducking-sfx.md`. O motor ainda não consome nada disso.
-  - OK: Edge TTS (timestamps nativos), Kokoro + Whisper, Gemini e ModelScope (imagem), `remote_asset`, icon e html (Playwright), dedupe entre cenas.
-  - Falhou por credencial: Pollinations (402), Polly (credencial AWS inválida), Google TTS e Veo (sem service account).
-  - Não testados: html `animated`, prepare concorrente em vários workers, vídeo por IA (não gerar por enquanto).
+### Feito (tudo na branch `reestruturacao`, sem push)
+- **API**: `POST/GET/PUT /contents`, plano de jobs, status derivado, `POST /contents/{uid}/approve`. Uso: `docs/api-contents.md`; pedido: `docs/contracts/content-request.md`.
+- **Prepare real** (IA, TTS, timestamps, materiais): `docs/contracts/2026-11-27-prepare-resolved.md` (resolved v2).
+- **Preview** `none | auto | approve` (padrão `auto`), mostra o meio da cena: `docs/contracts/2026-11-27-preview-approve.md`.
+- **Áudio**: música sorteada por capítulo/conteúdo (`loop`/`playlist`), ducking opcional (desligado por padrão, só na música), SFX por cena, preenchimento de pasta por duração (`segments`): `docs/contracts/2026-11-27-audio-ducking-sfx.md`.
+- **Motor `studio/`** (CLI Python + FFmpeg, chamado pelo worker via subprocess; `studio/CLAUDE.md`):
+  - V1: `frame` (preview/imagem), `render-scene`, `render-audio`, `concat`, `mux` — `docs/contracts/2026-11-27-studio-v1.md`.
+  - V2: `text_box`, elementos `video`/`directory`, animação de entrada/saída, motion de elemento, filtros, transições, sombra de legenda — `docs/contracts/2026-11-27-studio-v2.md`.
+  - Emendas com mistura entre cenas (`render_junction`, concat v2 `-c copy`) — `docs/contracts/2026-11-27-studio-junctions.md`.
+- Decisões do usuário: 30 fps fixo; a transição cobre a legenda (como no legado); ducking desligado por padrão.
+- Testes: `api/` 389 (inclui 2 E2E `-m studio`), `studio/` 168.
+
+### Problemas abertos
+1. **Pastas apagadas no merge da A3 (`8c053da`)**: o branch trazia symlinks do `worktree-setup.sh`; o checkout trocou 8 pastas ignoradas por links para si mesmas. Conteúdo provavelmente perdido (não está no git): `database/backups`, `_videomaker/assets/sem-fundo`, `_videomaker/libs/Whisper/venv-whisper`, `_videomaker/tests/{_work,baseline,fixtures/assets}`, `.claude/projects`, `.claude/worktrees`. Os links foram trocados por pastas vazias às 19:11. Usuário vai verificar se tem cópia. Os caminhos agora estão no `.gitignore` (raiz).
+   - Causa a corrigir: `.claude/scripts/worktree-setup.sh` cria symlinks que os agentes acabam commitando. Ajustar o script (ou `.gitignore`/`info/exclude`) e checar `git ls-files -s | awk '$1==120000'` antes de todo merge.
+2. **Concat v2 com erro de 1 quadro**: conteúdo real `01M8FG2KF8ZG601QV5Q73C5DW1` (4 cenas, 3 emendas dissolve, durações de narração real) falhou no `concat_video`: "438 quadros, esperado 437". Cenas, emendas e `audio.m4a` estão prontos no storage; reproduzir com o `concat.json` dele e corrigir em `studio/studio/concat.py` com teste de regressão (4 cenas, durações não redondas). Prévia montada à mão: `ffmpeg xfade` fora do pipeline.
+3. Icon exige nome Iconify `prefixo:nome` (ex.: `noto:rocket`); `rocket` falha no prepare. Considerar validar com 422 no pedido.
+4. `junction.type` não é validado com 422 no pedido (só falha no job, erro 5).
+5. Redo de cena que muda `junction.type` não reprepara a cena vizinha (`in_frames` fica velho; concat dá erro 2).
+6. Narração mais longa que o slot da cena é truncada no `render-audio` (só loga aviso).
 
 ## Próximos passos
-
-1. **Contrato API ↔ motor**: como o worker chama o motor (lib, subprocesso ou worker próprio) e o que o motor devolve.
-2. **Compositor de quadro**: monta um quadro a partir do `resolved` (fundo, elementos, legenda). Serve:
-   - ao `preview`, em baixa qualidade, para revisar a cena antes do render;
-   - ao `render_image`.
-   - Resolvido: o preview mostra o meio da cena (t = duração/2) com a frase da legenda daquele instante; quadro parado para elemento animado e fundo em vídeo; aprovação via `preview: "approve"` + `POST /contents/{uid}/approve` (contrato `docs/contracts/2026-11-27-preview-approve.md`).
-3. **`render_video`** por cena (só FFmpeg, ver abaixo).
-4. **`render_audio`, `concat_video` e `mux`** reais.
-5. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
-6. **Depois**: publicações, registro de IA e as pendências abaixo.
+1. Resolver os problemas 1 e 2 acima.
+2. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
+3. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
+4. Performance do render em vídeos longos.
 
 ## Como um conteúdo é produzido (visão aprovada pelo usuário)
 
@@ -216,8 +219,8 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 
 ### Prepare e testes
 - Credenciais que faltam: Pollinations (sem crédito), Polly (AWS inválida), Google TTS e Veo (service account).
-- Testar de verdade: html `animated` e prepare concorrente em vários workers.
+- Testar de verdade: prepare concorrente em vários workers (html `animated` já testado no vídeo real de 2026-11-27).
 - Dados do teste E2E no banco `anonimo_reestruturacao`: usuários `e2e-*@example.com` (token na marca `default`) e contents "E2E prepare real", com arquivos em `storage/contents/`.
 
 ### Ambiente
-- MCP `mysql` aponta para `anonimo` (banco da `main`); usar `anonimo_reestruturacao.<tabela>`. `api/.env` já aponta para `anonimo_reestruturacao`.
+- MCP `mysql` aponta para `anonimo_reestruturacao` (config do projeto em `~/.claude.json`); ao voltar para a `main`, trocar `MYSQL_DB` para `anonimo`. `api/.env` aponta para `anonimo_reestruturacao`.
