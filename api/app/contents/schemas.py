@@ -214,6 +214,13 @@ class Transitions(Strict):
     duration: float | None = Field(None, ge=0)
 
 
+class Junction(Strict):
+    """Emenda com mistura entre cenas. `duration` só no nível do conteúdo; `type` governa a emenda N -> N+1."""
+
+    type: str | None = None
+    duration: float | None = Field(None, ge=0, le=2)
+
+
 class Settings(Strict):
     tts: Tts | None = None
     subtitle: Subtitle | None = None
@@ -221,6 +228,7 @@ class Settings(Strict):
     transitions: Transitions | None = None
     placement: GlobalPlacement | None = None
     audio: AudioSettings | None = None
+    junction: Junction | None = None
 
 
 # ---------- elementos visuais ----------
@@ -367,8 +375,15 @@ class Output(Strict):
     quality: Literal["low", "medium", "high"] = "high"
 
 
-_IMAGE_FORBIDDEN_SETTINGS = ("tts", "subtitle", "transitions", "audio")
+_IMAGE_FORBIDDEN_SETTINGS = ("tts", "subtitle", "transitions", "audio", "junction")
 _IMAGE_FORBIDDEN_SCENE = ("narration", "motion", "duration", "sfx")
+
+
+def junction_duration_errors(obj: Settings, where: str) -> list[str]:
+    """`junction.duration` só vale no nível do conteúdo (capítulo e cena só trocam `type`)."""
+    if obj.junction is not None and obj.junction.duration is not None:
+        return [f"{where}: `junction.duration` só existe no nível do conteúdo (settings)"]
+    return []
 
 
 def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
@@ -407,6 +422,14 @@ class ContentRequest(Strict):
     def _shape(self):
         if (self.scenes is None) == (self.chapters is None):
             raise ValueError("informe exatamente um de `scenes` ou `chapters`")
+        jerrs: list[str] = []
+        for ci, ch in enumerate(self.chapters or []):
+            if ch.settings:
+                jerrs += junction_duration_errors(ch.settings, f"chapters[{ci}].settings")
+        for pos, sc in enumerate(self.all_scenes(), 1):
+            jerrs += junction_duration_errors(sc, f"scene {pos}")
+        if jerrs:
+            raise ValueError("; ".join(jerrs))
         if self.type == "image":
             errs: list[str] = []
             if "preview" in self.model_fields_set:
@@ -481,3 +504,11 @@ class ContentStatus(BaseModel):
 class SceneRedo(Strict):
     request: Scene | None = None
     force: bool = False
+
+    @model_validator(mode="after")
+    def _junction(self):
+        if self.request is not None:
+            errs = junction_duration_errors(self.request, "request")
+            if errs:
+                raise ValueError("; ".join(errs))
+        return self

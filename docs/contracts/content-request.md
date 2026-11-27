@@ -40,6 +40,7 @@ Modelo único `Settings`, todos os campos opcionais:
 | `background.audio`, `background.visual` | idem |
 | `transitions` | idem |
 | `audio` | novo: `ducking` {`enabled` (false), `amount_db` 0..40 (10), `attack_ms` (150), `release_ms` (400), `merge_gap_ms` (300)} e `music_crossfade_ms` (500). Merge igual aos demais; só `type=video` |
+| `junction` | novo: `{type, duration}` (mistura entre cenas, contrato `2026-11-27-studio-junctions.md`). `duration` (s, 0..2, default 0 = desligada) só em `settings`; capítulo e cena só trocam `type` (catálogo xfade; `none` = corte seco no par; `type` da cena N governa N -> N+1; default `fade`). `duration` em capítulo/cena -> 422. `type=image` -> 422 |
 | `placement.safe_area` | `padding_top/bottom/side` -> `{ "top": 960, "bottom": 960, "side": 60 }` |
 
 - Cena pode sobrescrever qualquer um desses campos no próprio objeto (mesma forma).
