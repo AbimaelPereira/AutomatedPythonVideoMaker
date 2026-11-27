@@ -70,7 +70,7 @@ def find_missing_slugs(session: Session, data: Any, loc: tuple = ()) -> list[dic
 def voice_error(content_settings: dict, output: dict, chapter_settings: dict | None, scene_req: dict,
                 position: int) -> str | None:
     """Cena de vídeo sem voz efetiva e sem `duration` explícita (merge em memória)."""
-    st, sc = effective(content_settings, output, chapter_settings, scene_req)
+    st, sc, _ = effective(content_settings, output, chapter_settings, scene_req)
     tts = st.get("tts") or {}
     if tts.get("voice") or tts.get("audio_file") or sc.get("duration") is not None:
         return None

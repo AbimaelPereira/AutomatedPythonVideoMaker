@@ -58,12 +58,59 @@ class RPlacement(_S):
 class RBackgroundAudio(_S):
     key: str = Field(min_length=1)
     volume: float = Field(ge=0, le=1)
+    scope: Literal["scene", "chapter", "content"]
+    group: str = Field(min_length=1)  # s{position} | c{chapter_position} | content
+    strategy: Literal["loop", "playlist"] = "loop"
+    tracks: list[str] | None = None  # só playlist; tracks[0] == key
+
+    @model_validator(mode="after")
+    def _tracks(self):
+        if self.strategy == "playlist":
+            if not self.tracks or self.tracks[0] != self.key:
+                raise ValueError("background.audio playlist exige `tracks` começando por `key`")
+        elif self.tracks is not None:
+            raise ValueError("`tracks` só existe em strategy=playlist")
+        return self
+
+
+class RDucking(_S):
+    enabled: bool
+    amount_db: float = Field(ge=0, le=40)
+    attack_ms: int = Field(ge=0)
+    release_ms: int = Field(ge=0)
+    merge_gap_ms: int = Field(ge=0)
+
+
+class RAudio(_S):
+    ducking: RDucking
+    music_crossfade_ms: int = Field(ge=0)
+
+
+class RSegment(_S):
+    key: str = Field(min_length=1)
+    kind: Literal["video", "image"]
+    start_ms: int = Field(ge=0)  # ponto de entrada no arquivo (0 para imagem)
+    duration_ms: int = Field(gt=0)  # tempo na cena
+    loop: bool = False  # arquivo curto repetido até duration_ms
+    width: int = Field(gt=0)
+    height: int = Field(gt=0)
+
+
+def segments_total(segments: list[RSegment]) -> int:
+    return sum(s.duration_ms for s in segments)
+
+
+def element_target_ms(start: float, end: float | None, duration_ms: int) -> int:
+    """Janela de um elemento na cena (ms): `(end ou duração da cena) - start`."""
+    return int(round((end * 1000 if end is not None else duration_ms) - start * 1000))
 
 
 class RBackgroundVisual(_S):
-    type: Literal["color", "image", "video", "ai", "remote_asset"]
+    type: Literal["color", "image", "video", "ai", "remote_asset", "directory"]
     color: str | None = None
     key: str | None = None
+    source: str | None = None  # directory: pasta de origem
+    segments: list[RSegment] | None = None  # directory
     width: int | None = Field(None, gt=0)
     height: int | None = Field(None, gt=0)
     duration_ms: int | None = Field(None, gt=0)
@@ -73,8 +120,13 @@ class RBackgroundVisual(_S):
         if self.type == "color":
             if not self.color or self.key is not None:
                 raise ValueError("background.visual type=color exige `color` e não tem `key`")
+        elif self.type == "directory":
+            if not self.segments or not self.source or self.key is not None:
+                raise ValueError("background.visual type=directory exige `source` e `segments`, sem `key`")
         elif not self.key:
             raise ValueError(f"background.visual type={self.type} exige `key`")
+        if self.type != "directory" and (self.segments is not None or self.source is not None):
+            raise ValueError("`segments`/`source` só existem em type=directory")
         return self
 
 
@@ -89,6 +141,7 @@ class RVideoSettings(_S):
     transitions: RTransitions
     placement: RPlacement
     background: RBackground
+    audio: RAudio
 
 
 class RImageSettings(_S):
@@ -134,7 +187,7 @@ class _Timing(_S):
 
 class _MediaFields(_S):
     type: Literal["image", "video"]
-    source_type: Literal["image", "html", "icon", "ai", "remote_asset"]
+    source_type: Literal["image", "html", "icon", "ai", "remote_asset", "directory"]
     key: str = Field(min_length=1)
     width: int = Field(gt=0)
     height: int = Field(gt=0)
@@ -151,6 +204,14 @@ class _TextFields(_S):
 
 class ResolvedMediaElement(_MediaFields, _Timing, _ElBase):
     pass
+
+
+class ResolvedDirectoryElement(_Timing, _ElBase):
+    """Elemento `directory` de vídeo: plano de segmentos que cobre a janela do elemento."""
+
+    type: Literal["directory"]
+    source: str = Field(min_length=1)
+    segments: list[RSegment] = Field(min_length=1)
 
 
 class ResolvedTextBox(_TextFields, _Timing, _ElBase):
@@ -170,12 +231,20 @@ class RMotion(_S):
     intensity: float | None = None
 
 
+class RSfx(_S):
+    key: str = Field(min_length=1)
+    volume: float = Field(ge=0, le=1)
+    start_ms: int  # relativo à cena; pode ser < 0 ou > duration_ms
+    anchor: Literal["ms", "word", "transition_in", "transition_out"]
+
+
 class ResolvedVideoSceneBody(_S):
     position: int = Field(ge=1)
     chapter_position: int | None = Field(None, ge=1)
     duration_ms: int = Field(gt=0)
     narration: RNarration | None = None
-    visual_elements: list[ResolvedMediaElement | ResolvedTextBox]
+    visual_elements: list[ResolvedMediaElement | ResolvedDirectoryElement | ResolvedTextBox]
+    sfx: list[RSfx] = Field(default_factory=list)
     motion: RMotion | None = None
     filters: list[str] | None = None
 
@@ -191,6 +260,20 @@ class ResolvedVideoScene(_S):
     output: ROutput
     settings: RVideoSettings
     scene: ResolvedVideoSceneBody
+
+    @model_validator(mode="after")
+    def _segments_cobrem(self):
+        dur = self.scene.duration_ms
+        v = self.settings.background.visual
+        if v is not None and v.type == "directory" and segments_total(v.segments) != dur:
+            raise ValueError(f"background.visual.segments soma {segments_total(v.segments)} ms, esperado {dur}")
+        for i, el in enumerate(self.scene.visual_elements):
+            if el.type == "directory":
+                want = element_target_ms(el.start, el.end, dur)
+                if segments_total(el.segments) != want:
+                    raise ValueError(
+                        f"visual_elements[{i}].segments soma {segments_total(el.segments)} ms, esperado {want}")
+        return self
 
 
 class ResolvedImageScene(_S):
@@ -215,6 +298,8 @@ def resolved_keys(data: dict[str, Any]) -> list[str]:
             for k, v in o.items():
                 if k in ("key", "audio_key", "timestamps_key") and isinstance(v, str):
                     keys.append(v)
+                elif k == "tracks" and isinstance(v, list):
+                    keys.extend(t for t in v if isinstance(t, str))
                 else:
                     walk(v, k)
         elif isinstance(o, list):

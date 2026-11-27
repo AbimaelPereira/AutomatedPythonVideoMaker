@@ -41,6 +41,14 @@ SUBTITLE = {
 
 TRANSITIONS = {"enabled": False, "type": "fade", "duration": 0.5}
 
+AUDIO = {
+    "ducking": {"enabled": False, "amount_db": 10, "attack_ms": 150, "release_ms": 400, "merge_gap_ms": 300},
+    "music_crossfade_ms": 500,
+}
+
+# `fill` de directory visual
+FILL = {"strategy": "prefer_single", "no_repeat_window": 20, "image_duration_ms": 4000, "max_clips": None}
+
 
 def output_size(ratio: str, quality: str) -> tuple[int, int]:
     """(width, height) em px, pares (yuv420p)."""
@@ -55,10 +63,11 @@ def output_size(ratio: str, quality: str) -> tuple[int, int]:
 
 
 def system_defaults(output: dict[str, Any], content_type: str = "video") -> dict[str, Any]:
-    """Settings base. Em `type=image` não há tts/subtitle/transitions (proibidos no pedido)."""
+    """Settings base. Em `type=image` não há tts/subtitle/transitions/audio (proibidos no pedido)."""
     d: dict[str, Any] = {"placement": {"safe_area": copy.deepcopy(SAFE_AREA[output.get("ratio", "9:16")])}}
     if content_type != "image":
         d["tts"] = copy.deepcopy(TTS_DEFAULTS[DEFAULT_TTS_PROVIDER])
         d["subtitle"] = copy.deepcopy(SUBTITLE)
         d["transitions"] = copy.deepcopy(TRANSITIONS)
+        d["audio"] = copy.deepcopy(AUDIO)
     return d

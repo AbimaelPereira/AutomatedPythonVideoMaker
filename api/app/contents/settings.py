@@ -46,7 +46,7 @@ def brand_settings(brand: Brand, request: ContentRequest) -> dict[str, Any]:
 
 
 # Campos da cena que são configuração (mesma forma de `Settings`); o resto é conteúdo da cena.
-SETTINGS_KEYS = ("tts", "subtitle", "background", "transitions", "placement")
+SETTINGS_KEYS = ("tts", "subtitle", "background", "transitions", "placement", "audio")
 
 
 def _merge_tts(layers: list[dict[str, Any] | None]) -> dict[str, Any] | None:
@@ -67,16 +67,22 @@ def effective(
     chapter_settings: dict[str, Any] | None,
     scene_request: dict[str, Any] | None,
     content_type: str = "video",
-) -> tuple[dict[str, Any], dict[str, Any]]:
+    chapter_position: int | None = None,
+) -> tuple[dict[str, Any], dict[str, Any], str]:
     """Função pura: `system_defaults -> content(brand+request) -> capítulo -> cena`.
 
-    Devolve `(settings, scene)`: config efetiva da cena (tts, subtitle, background, transitions,
-    placement) e o restante da cena (narration, duration, visual_elements, motion, filters).
+    Devolve `(settings, scene, audio_scope)`: config efetiva da cena (tts, subtitle, background,
+    transitions, placement, audio), o restante da cena (narration, duration, visual_elements, motion,
+    filters, sfx) e o escopo do sorteio da música: `scene` (a cena define `background.audio`),
+    senão `chapter` (a cena tem capítulo), senão `content`.
     """
     content = {k: v for k, v in (content_settings or {}).items() if k != "output"}
     scene_request = scene_request or {}
     scene_cfg = {k: scene_request[k] for k in SETTINGS_KEYS if k in scene_request}
     scene = {k: v for k, v in scene_request.items() if k not in SETTINGS_KEYS}
+
+    bg_audio = (scene_cfg.get("background") or {}).get("audio")
+    audio_scope = "scene" if bg_audio else ("chapter" if chapter_position is not None else "content")
 
     layers = [content, chapter_settings, scene_cfg]
     base = system_defaults(output, content_type)
@@ -90,4 +96,4 @@ def effective(
             tts = tts or {}
             provider = tts.get("provider") or DEFAULT_TTS_PROVIDER
             merged["tts"] = deep_merge(TTS_DEFAULTS[provider], tts, {"provider": provider})
-    return merged, scene
+    return merged, scene, audio_scope
