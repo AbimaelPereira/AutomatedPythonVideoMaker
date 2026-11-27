@@ -70,5 +70,20 @@ def audio():
     wr(p("assets", "sfx", "hit.wav"), [0.8 * (rnd.random() * 2 - 1) for _ in range(int(8000 * 0.3))])
 
 
+# ---- V2 (elementos video/directory)
+def v2():
+    """anim_alpha.mov (1 s, 160x160, PNG+alfa: disco) e clip2.mp4 (1 s, opaco, padrão distinto (testsrc, com movimento) do clip.mp4)."""
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=160x160:r=30:d=1",
+         "-vf", "format=rgba,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':a='if(lt(hypot(X-80,Y-80),70),255,0)'",
+         "-c:v", "png", "-pix_fmt", "rgba", p("assets", "videos", "anim_alpha.mov")], check=True)
+    subprocess.run(
+        ["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc=s=320x568:r=30:d=1",
+         "-c:v", "libx264", "-crf", "30", "-pix_fmt", "yuv420p", "-g", "30",
+         p("assets", "videos", "clip2.mp4")], check=True)
+
+
 if __name__ == "__main__":
+    if "--v2" in sys.argv:
+        sys.exit(v2())
     sys.exit(audio() if "--audio" in sys.argv else main())
