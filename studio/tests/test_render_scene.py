@@ -101,3 +101,70 @@ def test_errors(tmp_path, run_studio):
                       "--out", x, "--overlap-frames", "3")[0] == 5
     assert run_studio("render-scene", "--input", resolved_path("color_classic"), "--storage-root",
                       tmp_path, "--out", x)[0] == 3
+
+
+# ---------------- V5: transições ----------------
+TRANSITIONS = ["fade", "fade_white", "zoom_in", "zoom_out", "slide_left", "slide_right", "slide_up",
+               "slide_down", "blur"]
+
+
+@pytest.mark.parametrize("tt", TRANSITIONS)
+def test_transition_golden(tt, tmp_path, run_studio, update_golden):
+    import shutil
+    from conftest import GOLDEN
+    name = f"transition_{tt}"
+    out = tmp_path / "o.mp4"
+    code, res = run_studio("render-scene", "--input", resolved_path(name), "--storage-root", FIXTURES,
+                           "--out", out)
+    assert code == 0, res
+    n = 60  # 2 s a 30 fps; janela de 0.6 s = 18 quadros
+    assert ffprobe(str(out))["streams"][0]["nb_read_frames"] == str(n)
+    # meio da entrada (9) e último quadro (59); meio da cena (30) igual ao sem transição
+    for idx, tag in ((9, "mid"), (n - 1, "last")):
+        png = tmp_path / f"{tag}.png"
+        extract(str(out), idx, png)
+        golden = os.path.join(GOLDEN, f"{name}_{tag}.png")
+        if update_golden:
+            shutil.copy(png, golden)
+        assert os.path.isfile(golden), "rode `pytest --update-golden`"
+        assert psnr(str(png), golden) >= 35.0
+
+
+@pytest.mark.parametrize("tt", TRANSITIONS)
+def test_transition_center_equals_plain(tt, tmp_path, run_studio):
+    d = json.load(open(resolved_path(f"transition_{tt}")))
+    plain = json.loads(json.dumps(d))
+    plain["settings"]["transitions"]["enabled"] = False
+    outs = []
+    for k, dd in (("t", d), ("p", plain)):
+        rp = tmp_path / f"{k}.json"
+        rp.write_text(json.dumps(dd))
+        o = tmp_path / f"{k}.mp4"
+        assert run_studio("render-scene", "--input", rp, "--storage-root", FIXTURES, "--out", o)[0] == 0
+        png = tmp_path / f"{k}.png"
+        extract(str(o), 30, png)
+        outs.append(png)
+    assert psnr(str(outs[0]), str(outs[1])) >= 35.0
+
+
+@pytest.mark.parametrize("tt", TRANSITIONS)
+def test_transition_frame_ignores(tt, tmp_path, run_studio):
+    a, b = tmp_path / "a.png", tmp_path / "b.png"
+    d = json.load(open(resolved_path(f"transition_{tt}")))
+    rp = tmp_path / "r.json"
+    rp.write_text(json.dumps(d))
+    d["settings"]["transitions"]["enabled"] = False
+    rq = tmp_path / "q.json"
+    rq.write_text(json.dumps(d))
+    for r, o in ((rp, a), (rq, b)):
+        assert run_studio("frame", "--input", r, "--storage-root", FIXTURES, "--out", o, "--t-ms", "100")[0] == 0
+    assert psnr(str(a), str(b)) >= 60.0
+
+
+def test_transition_unknown_is_5(tmp_path, run_studio):
+    d = json.load(open(resolved_path("transition_fade")))
+    d["settings"]["transitions"]["type"] = "wipe_diagonal"
+    rp = tmp_path / "r.json"
+    rp.write_text(json.dumps(d))
+    code, res = run_studio("render-scene", "--input", rp, "--storage-root", FIXTURES, "--out", tmp_path / "o.mp4")
+    assert code == 5

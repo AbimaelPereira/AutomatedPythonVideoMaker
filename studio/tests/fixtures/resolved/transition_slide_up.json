@@ -1,0 +1,63 @@
+{
+  "version": 2,
+  "output": {
+    "ratio": "9:16",
+    "quality": "low",
+    "width": 360,
+    "height": 640
+  },
+  "settings": {
+    "tts": {
+      "provider": "edge",
+      "voice": "pt-BR-AntonioNeural"
+    },
+    "subtitle": {
+      "enabled": false,
+      "font": {
+        "key": "assets/fonts/Inter/Inter-700.ttf"
+      },
+      "font_size": 30,
+      "color": "#FFFFFF",
+      "highlight_color": "#FFDD00",
+      "stroke_color": "#000000",
+      "stroke_width": 3,
+      "placement": {
+        "anchor": [
+          "center",
+          "bottom"
+        ],
+        "region": "90%"
+      },
+      "style": "classic",
+      "max_words": 3
+    },
+    "transitions": {
+      "enabled": true,
+      "type": "slide_up",
+      "duration": 0.6
+    },
+    "placement": {
+      "safe_area": {
+        "top": 40,
+        "bottom": 120,
+        "side": 20
+      }
+    },
+    "background": {
+      "visual": {
+        "type": "image",
+        "key": "assets/images/bg.jpg"
+      }
+    }
+  },
+  "scene": {
+    "position": 1,
+    "chapter_position": null,
+    "duration_ms": 2000,
+    "narration": null,
+    "visual_elements": [],
+    "motion": null,
+    "filters": null,
+    "sfx": []
+  }
+}
