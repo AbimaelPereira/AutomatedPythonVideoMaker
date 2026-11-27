@@ -12,11 +12,12 @@ import sys
 import tempfile
 import time
 
-from .errors import InvalidInput, MissingFile, StudioError
+from .errors import FfmpegFailed, InvalidInput, MissingFile, StudioError, Unsupported
 from .ffmpeg import log, run_ffmpeg
 from .graph import Ctx, build_scene_graph
 from .paths import check_keys
 from .probe import probe
+from .quality import encode_args, fps_for, scene_frames
 from .schema import ResolvedVideoScene, check_supported, parse_resolved
 
 
@@ -60,12 +61,48 @@ def cmd_frame(a, work_dir: str) -> dict:
     os.makedirs(os.path.dirname(out), exist_ok=True)
     ctx = Ctx(a.storage_root, work_dir, a.ffmpeg, a.ffprobe, out_scale=a.scale)
     inputs, fc, maps = build_scene_graph(r, "frame", ctx, a.t_ms)
-    tmp = out + ".tmp"
     args = [x for grp in inputs for x in grp]
-    run_ffmpeg(a.ffmpeg, [*args, "-filter_complex", fc, *maps, "-frames:v", "1", "-c:v", "png", "-f", "image2",
-                          "-update", "1", tmp])
-    os.replace(tmp, out)
+    _run_atomic(a.ffmpeg, [*args, "-filter_complex", fc, *maps, "-frames:v", "1", "-c:v", "png", "-f", "image2",
+                           "-update", "1"], out)
     return {"out": out, "probe": _probe_dict(out, a.ffprobe)}
+
+
+def _run_atomic(ffmpeg: str, args: list[str], out: str, tmp_ext: str = ".tmp") -> None:
+    """Roda o ffmpeg gravando em `out + .tmp`, renomeia no sucesso e apaga o .tmp na falha."""
+    tmp = out + tmp_ext
+    try:
+        run_ffmpeg(ffmpeg, [*args, tmp])
+        os.replace(tmp, out)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def cmd_render_scene(a, work_dir: str) -> dict:
+    if a.overlap_frames < 0:
+        raise InvalidInput("--overlap-frames deve ser >= 0")
+    if a.overlap_frames > 0:
+        raise Unsupported("overlap_frames > 0 (V2)")
+    r = parse_resolved(_read_json(a.input))
+    if not isinstance(r, ResolvedVideoScene):
+        raise InvalidInput("render-scene exige cena de vídeo")
+    check_supported(r)
+    check_keys(a.storage_root, r.model_dump(mode="json"))
+    out = os.path.abspath(a.out)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    fps = fps_for(r.output.quality)
+    n = scene_frames(r.scene.duration_ms, fps)
+    ctx = Ctx(a.storage_root, work_dir, a.ffmpeg, a.ffprobe)
+    inputs, fc, maps = build_scene_graph(r, "video", ctx)
+    kf = "expr:eq(n,0)" + (f"+eq(n,{n - a.overlap_frames})" if a.overlap_frames > 0 else "")
+    args = [x for grp in inputs for x in grp]
+    _run_atomic(a.ffmpeg, [*args, "-filter_complex", fc, *maps, "-frames:v", str(n), "-r", str(fps),
+                           *encode_args(r.output.quality), "-force_key_frames", kf,
+                           "-movflags", "+faststart", "-f", "mp4"], out)
+    res = {"out": out, "probe": _probe_dict(out, a.ffprobe)}
+    if res["probe"]["frames"] != n:
+        raise FfmpegFailed(f"saída com {res['probe']['frames']} quadros, esperado {n}")
+    return res
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -85,6 +122,11 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--out", required=True)
     f.add_argument("--t-ms", type=int)
     f.add_argument("--scale", type=float, default=1.0)
+    rs = sp.add_parser("render-scene", parents=[common])
+    rs.add_argument("--input", required=True)
+    rs.add_argument("--storage-root", required=True)
+    rs.add_argument("--out", required=True)
+    rs.add_argument("--overlap-frames", type=int, default=0)
     return p
 
 
@@ -104,7 +146,8 @@ def main(argv: list[str] | None = None) -> int:
     work_dir = tempfile.mkdtemp(prefix="studio-") if own_tmp else os.path.abspath(a.work_dir)
     os.makedirs(work_dir, exist_ok=True)
     try:
-        res = {"validate": cmd_validate, "frame": cmd_frame}[a.command](a, work_dir)
+        res = {"validate": cmd_validate, "frame": cmd_frame,
+               "render-scene": cmd_render_scene}[a.command](a, work_dir)
         _emit({"ok": True, "command": a.command, **res, "elapsed_ms": round((time.monotonic() - t0) * 1000)})
         return 0
     except StudioError as e:

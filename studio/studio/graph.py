@@ -4,6 +4,7 @@ Usado por `frame` (mode="frame": mesmo grafo, mais `trim` em t e `-frames:v 1`) 
 etapas, por `render-scene` (mode="video") e preview. Todo tempo nas expressões é o `t` absoluto da cena.
 """
 
+import math
 import os
 from dataclasses import dataclass, field
 
@@ -95,10 +96,15 @@ def build_scene_graph(
                 )
             else:
                 i = add_input(["-i", path])
-                loop = ",loop=loop=-1:size=32767:start=0" if s.loop else ""
+                loop = ""
+                if s.loop:
+                    # loop antes do cover: guarda só os quadros do clipe (resolução nativa), não 1080x1920
+                    pr = ffprobe_file(resolve_key(ctx.storage_root, s.key), ctx.ffprobe)
+                    n = max(1, math.ceil(max(pr.duration_ms - s.start_ms, 0) / 1000 * fps) + 2)
+                    loop = f",loop=loop=-1:size={n}:start=0"
                 chains.append(
-                    f"[{i}:v]trim=start={_sec(s.start_ms)},setpts=PTS-STARTPTS,fps={fps},{cover}"
-                    f"{loop},trim=duration={d},setpts=PTS-STARTPTS[s{k}]"
+                    f"[{i}:v]trim=start={_sec(s.start_ms)},setpts=PTS-STARTPTS,fps={fps}"
+                    f"{loop},{cover},trim=duration={d},setpts=PTS-STARTPTS[s{k}]"
                 )
             labels.append(f"[s{k}]")
         if len(labels) == 1:
@@ -181,6 +187,15 @@ def build_scene_graph(
             f"[{cur}]ass={_q(ass_path)}:fontsdir={_q(os.path.dirname(font_path))}[sub]"
         )
         cur = "sub"
+
+    # ---------------- fade de/para preto dentro da cena (só render; `frame` mostra a cena sem fade)
+    tr = r.settings.transitions if is_video else None
+    if mode == "video" and tr is not None and tr.enabled and tr.duration > 0:
+        fd = min(tr.duration, D / 2)
+        chains.append(
+            f"[{cur}]fade=t=in:st=0:d={fd:.4f},fade=t=out:st={D - fd:.4f}:d={fd:.4f}[fd]"
+        )
+        cur = "fd"
 
     # ---------------- saída
     tail = []

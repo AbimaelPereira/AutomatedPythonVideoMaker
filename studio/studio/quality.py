@@ -19,3 +19,8 @@ def encode_args(quality: str) -> list[str]:
         "-g", "60", "-keyint_min", "1", "-sc_threshold", "0",
         "-video_track_timescale", "15360", "-an",
     ]
+
+
+def scene_frames(duration_ms: int, fps: int) -> int:
+    """N de quadros de uma cena (contrato S2): round(duration_ms * fps / 1000)."""
+    return round(duration_ms * fps / 1000)

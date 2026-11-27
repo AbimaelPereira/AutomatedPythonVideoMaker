@@ -10,7 +10,7 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contrato em `docs/con
 - `uv sync` · `uv run pytest` (requer ffmpeg/ffprobe) · `uv run pytest --update-golden` (regrava `tests/golden/*.png`).
 - `uv run studio validate --input r.json [--kind video|image]`
 - `uv run studio frame --input r.json --storage-root <dir> --out x.png [--t-ms N] [--scale 0.5]`
-- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`). Faltam `render-scene`, `render-audio`, `concat`, `mux` (S2-S4).
+- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`), S2 (`render-scene --input r.json --storage-root <dir> --out x.mp4 [--overlap-frames 0]`). Faltam `render-audio`, `concat`, `mux` (S2-S4).
 
 ## Estrutura (`studio/studio/`)
 - `cli.py` comandos e saída JSON · `errors.py` erros com código · `schema.py` resolved + `check_supported` (recursos V2 -> 5).
