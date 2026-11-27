@@ -223,6 +223,16 @@ def build_events(words: list[Word], style: str, max_words: int, color: str, high
     return events
 
 
+_TAG_1C = re.compile(r"\{\\1c&H[0-9A-Fa-f]{6}&\}")
+
+
+def shadow_ass_color(sh) -> str:
+    """&HAABBGGRR da sombra: alpha do #RRGGBBAA (se houver) vezes `opacity`."""
+    r, g, b, a = parse_color(sh.color)
+    alpha = round(255 * (a / 255) * sh.opacity)
+    return f"&H{255 - alpha:02X}{b:02X}{g:02X}{r:02X}"
+
+
 def build_ass(
     sub: RSubtitle, words: list[Word], out_size: tuple[int, int], box: SubtitleBox,
     family: str, scale: float,
@@ -230,6 +240,16 @@ def build_ass(
     fs = max(1, round(sub.font_size * scale))
     outline = max(0, round(sub.stroke_width * scale))
     mw, mh = out_size
+    sh = sub.shadow
+    shadow_style = ""
+    if sh is not None:
+        # camada de sombra: mesmo texto na cor da sombra (contorno incluso), borrado por \blur
+        # num evento próprio; o texto nítido fica na layer 1 por cima.
+        sc = shadow_ass_color(sh)
+        shadow_style = (
+            f"Style: Shadow,{family},{fs},{sc},{sc},{sc},&HFF000000,0,0,0,0,100,100,0,0,1,"
+            f"{outline},0,{box.an},0,0,0,1\n"
+        )
     head = (
         "[Script Info]\nScriptType: v4.00+\n"
         f"PlayResX: {mw}\nPlayResY: {mh}\nWrapStyle: 0\nScaledBorderAndShadow: yes\n"
@@ -238,18 +258,25 @@ def build_ass(
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
         "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         f"Style: Default,{family},{fs},{ass_color(sub.color)},{ass_color(sub.color)},"
-        f"{ass_color(sub.stroke_color)},&H00000000,0,0,0,0,100,100,0,0,1,{outline},0,{box.an},0,0,0,1\n\n"
+        f"{ass_color(sub.stroke_color)},&H00000000,0,0,0,0,100,100,0,0,1,{outline},0,{box.an},0,0,0,1\n"
+        f"{shadow_style}\n"
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
     ml, mr = box.left, mw - box.right
     lines = []
+    layer = 1 if sh is not None else 0
     for s, e, txt in build_events(words, sub.style, sub.max_words, sub.color, sub.highlight_color):
+        if sh is not None:
+            dx, dy = sh.offset
+            blur = f"\\blur{sh.blur * scale:.1f}" if sh.blur > 0 else ""
+            spos = f"{{\\an{box.an}\\pos({box.cx + dx},{box.y + dy}){blur}}}"
+            plain = _TAG_1C.sub("", txt)
+            lines.append(f"Dialogue: 0,{_t(s)},{_t(e)},Shadow,,{ml},{mr},0,,{spos}{plain}")
         pos = f"{{\\an{box.an}\\pos({box.cx},{box.y})}}"
-        lines.append(f"Dialogue: 0,{_t(s)},{_t(e)},Default,,{ml},{mr},0,,{pos}{txt}")
+        lines.append(f"Dialogue: {layer},{_t(s)},{_t(e)},Default,,{ml},{mr},0,,{pos}{txt}")
     return head + "\n".join(lines) + "\n"
 
 
 def check_subtitle(sub: RSubtitle) -> None:
-    """Recursos de legenda ainda não suportados -> 5. V6 remove o bloco da sombra."""
-    if sub.shadow is not None:
-        raise Unsupported("subtitle.shadow")
+    """Recursos de legenda não suportados -> 5 (nenhum hoje; `shadow` é suportada desde V6)."""
+    return None

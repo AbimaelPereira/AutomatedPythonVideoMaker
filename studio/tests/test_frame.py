@@ -12,6 +12,8 @@ from conftest import FIXTURES, GOLDEN, resolved_path
 pytestmark = pytest.mark.needs_ffmpeg
 
 CASES = ["color_classic", "image_karaoke_element", "video_segments_zoom", "image_scene"]
+FILTERS = ["grayscale", "sepia", "vignette", "blur", "contrast", "warm", "cold", "grain"]
+CASES += [f"filter_{n}" for n in FILTERS] + ["filters_combo", "shadow_classic", "shadow_karaoke"]
 
 
 def psnr(a: str, b: str) -> float:
@@ -63,3 +65,52 @@ def test_work_dir_kept(tmp_path, run_studio):
     code, _ = run_studio("frame", "--input", resolved_path("color_classic"), "--storage-root",
                          FIXTURES, "--out", tmp_path / "o.png", "--work-dir", wd)
     assert code == 0 and (wd / "scene.ass").is_file() and (wd / "font_scale.json").is_file()
+
+
+def test_filters_change_frame(tmp_path, run_studio):
+    base = tmp_path / "base.png"
+    run_studio("frame", "--input", resolved_path("color_classic"), "--storage-root", FIXTURES, "--out", base)
+    g = tmp_path / "g.png"
+    code, _ = run_studio("frame", "--input", resolved_path("filter_grayscale"), "--storage-root",
+                         FIXTURES, "--out", g)
+    assert code == 0
+    px = np.asarray(Image.open(g).convert("RGB")).astype(int)
+    assert np.abs(px[..., 0] - px[..., 1]).max() <= 3  # sem croma (a legenda é branca)
+
+
+def test_grain_deterministic(tmp_path, run_studio):
+    a, b = tmp_path / "a.png", tmp_path / "b.png"
+    for o in (a, b):
+        run_studio("frame", "--input", resolved_path("filter_grain"), "--storage-root", FIXTURES, "--out", o)
+    assert psnr(str(a), str(b)) == 99.0
+
+
+def test_shadow_null_keeps_v1(tmp_path, run_studio):
+    import json
+    d = json.load(open(resolved_path("color_classic")))
+    d["settings"]["subtitle"]["shadow"] = None
+    p = tmp_path / "r.json"
+    p.write_text(json.dumps(d))
+    out = tmp_path / "o.png"
+    code, _ = run_studio("frame", "--input", p, "--storage-root", FIXTURES, "--out", out)
+    assert code == 0 and psnr(str(out), os.path.join(GOLDEN, "color_classic.png")) >= 35.0
+
+
+def test_shadow_layer_is_separate_event():
+    import json
+    from studio import ass
+    from studio.schema import RSubtitle, Word
+    d = json.load(open(resolved_path("shadow_karaoke")))["settings"]["subtitle"]
+    sub = RSubtitle(**d)
+    words = [Word(word=w, start_ms=i * 300, end_ms=i * 300 + 250) for i, w in enumerate(["a", "b", "c"])]
+    from studio.layout import subtitle_box, Rect
+    box = subtitle_box(sub.placement, Rect(20, 40, 320, 480))
+    text = ass.build_ass(sub, words, (360, 640), box, "Inter", 1.0)
+    ev = [l for l in text.splitlines() if l.startswith("Dialogue")]
+    assert len(ev) == 6 and sum(",Shadow," in l for l in ev) == 3
+    assert all("\\1c" not in l for l in ev if ",Shadow," in l)
+    assert all(l.startswith("Dialogue: 0") for l in ev if ",Shadow," in l)
+    assert all(l.startswith("Dialogue: 1") for l in ev if ",Default," in l)
+    sub0 = sub.model_copy(update={"shadow": None})
+    t0 = ass.build_ass(sub0, words, (360, 640), box, "Inter", 1.0)
+    assert "Shadow," not in t0.split("[Events]")[1] and "Dialogue: 0" in t0

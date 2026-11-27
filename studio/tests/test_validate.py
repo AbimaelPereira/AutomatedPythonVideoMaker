@@ -78,7 +78,7 @@ def test_text_box_is_5(tmp_path, run_studio):
 def test_v2_features_are_5(patch, tmp_path, run_studio):
     d = load("image_karaoke_element")
     if patch == "filters":
-        d["scene"]["filters"] = ["blur"]
+        d["scene"]["filters"] = ["nao_existe"]
     elif patch == "animation":
         d["scene"]["visual_elements"][0]["animation"] = {"in": "slide_in", "out": None, "duration_ms": 400}
     elif patch == "video_el":
@@ -93,7 +93,7 @@ def test_v2_features_are_5(patch, tmp_path, run_studio):
 def test_v2_resolved_fields_accepted_then_5(tmp_path, run_studio):
     d = load("image_karaoke_element")
     d["settings"]["subtitle"]["shadow"] = {"color": "#000000", "opacity": 0.6, "blur": 6, "offset": [0, 4]}
-    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 5
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 0  # V6: sombra suportada
     d = load("image_karaoke_element")
     d["scene"]["visual_elements"][0]["motion"] = {"type": "zoom_in", "intensity": 0.1}
     assert run_studio("validate", "--input", write(tmp_path, d))[0] == 5
