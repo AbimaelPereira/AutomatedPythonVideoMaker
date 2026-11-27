@@ -85,6 +85,23 @@ def main():
 
     cases.update(text_box_cases())
 
+    # --- V4 filtros (um golden por filtro + lista combinada) e V6 sombra de legenda
+    for fname in ["grayscale", "sepia", "vignette", "blur", "contrast", "warm", "cold", "grain"]:
+        f = base_video({"type": "image", "key": "assets/images/bg.jpg"})
+        f["scene"]["filters"] = [fname]
+        cases["filter_" + fname] = f
+    f = base_video({"type": "image", "key": "assets/images/bg.jpg"})
+    f["scene"]["filters"] = ["sepia", "vignette", "grain"]
+    cases["filters_combo"] = f
+
+    shadow = {"color": "#000000", "opacity": 0.6, "blur": 6, "offset": [0, 4]}
+    for st in ["classic", "karaoke"]:
+        sh = base_video({"type": "color", "color": "#E8E8E8"})
+        sh["settings"]["subtitle"]["style"] = st
+        sh["settings"]["subtitle"]["shadow"] = shadow
+        cases["shadow_" + st] = sh
+
+
     for name, data in cases.items():
         with open(os.path.join(OUT, name + ".json"), "w") as f:
             json.dump(data, f, indent=2, ensure_ascii=False)

@@ -3,8 +3,18 @@
 from ..context import SceneEnv
 from ..errors import Unsupported
 
-# V4: nome -> trecho de filtro ffmpeg (grayscale, sepia, vignette, blur, contrast, warm, cold, grain)
-CATALOG: dict[str, str] = {}
+
+CATALOG: dict[str, str] = {
+    "grayscale": "hue=s=0",
+    "sepia": "colorchannelmixer=.393:.769:.189:0:.349:.686:.168:0:.272:.534:.131",
+    "vignette": "vignette=angle=PI/4",
+    "blur": "gblur=sigma=6",
+    "contrast": "eq=contrast=1.25:saturation=1.1",
+    "warm": "colorbalance=rs=.12:gs=.02:bs=-.12:rm=.1:bm=-.1",
+    "cold": "colorbalance=rs=-.12:bs=.12:rm=-.1:bm=.1",
+    # seed fixa + allf=t: ruído determinístico (golden estável)
+    "grain": "noise=alls=18:allf=t:all_seed=7",
+}
 
 
 def check(names: list[str] | None) -> None:
