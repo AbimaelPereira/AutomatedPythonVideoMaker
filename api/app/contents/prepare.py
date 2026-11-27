@@ -11,7 +11,10 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.contents.defaults import DEFAULT_SCENE_DURATION, FILL, output_size
+from app.contents.defaults import (
+    ANIMATION_DURATION_MS, DEFAULT_SCENE_DURATION, FILL, MOTION_INTENSITY, SUBTITLE, SUBTITLE_SHADOW, TEXT_BOX,
+    output_size,
+)
 from app.contents.models import Chapter, Content, Scene
 from app.contents.resolved import RESOLVED_VERSION, element_target_ms, resolved_keys, validate_resolved
 from app.contents.settings import effective
@@ -27,7 +30,45 @@ def remote_repo(session: Session) -> SqlRemoteAssets:
 
 DEFAULT_BG_AUDIO_VOLUME = 0.2
 MAX_AI_ELEMENT_SIDE = 1024
-_NON_VISUAL = {"placement", "start", "end", "animation"}
+_NON_VISUAL = {"placement", "start", "end", "animation", "motion"}
+
+
+def normalize_animation(anim: str | dict | None) -> dict | None:
+    """Pedido (string ou objeto) -> `{in, out, duration_ms}` ou None. Nomes não são validados (o motor recusa com erro 5).
+
+    Sufixo `_in`/`_out` é opcional e removido (`fade_in` -> `fade`, `zoom_out` -> `zoom`); `none` = sem animação.
+    """
+    if anim is None:
+        return None
+    if isinstance(anim, str):
+        anim = {"in": anim}
+
+    def name(n: str | None) -> str | None:
+        if n is None:
+            return None
+        n = n.strip().lower()
+        for suf in ("_in", "_out"):
+            if n.endswith(suf):
+                n = n[: -len(suf)]
+        return None if n in ("", "none") else n
+
+    a_in, a_out = name(anim.get("in")), name(anim.get("out"))
+    if a_in is None and a_out is None:
+        return None
+    dur = anim.get("duration")
+    return {"in": a_in, "out": a_out,
+            "duration_ms": ANIMATION_DURATION_MS if dur is None else max(1, int(round(float(dur) * 1000)))}
+
+
+def _element_motion(motion: dict | None) -> dict | None:
+    if not motion:
+        return None
+    inten = motion.get("intensity")
+    return {"type": motion["type"], "intensity": MOTION_INTENSITY if inten is None else inten}
+
+
+def _resolve_shadow(shadow: dict | None) -> dict | None:
+    return None if not shadow else {**SUBTITLE_SHADOW, **shadow}
 
 
 # ---------- materiais gerados (com hash para dedupe) ----------
@@ -293,6 +334,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     if not is_image:
         sub = dict(settings["subtitle"])
         sub["font"] = {"key": sub["font"]}
+        sub["shadow"] = _resolve_shadow(sub.get("shadow"))
         if narration is None:
             sub["enabled"] = False
         r_settings.update(tts=tts_resolved, subtitle=sub, transitions=settings["transitions"],
@@ -304,14 +346,17 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     for i, el in enumerate(sc.get("visual_elements") or []):
         slot = f"el_{i:02d}"
         timing = {} if is_image else {"start": el.get("start") or 0.0, "end": el.get("end"),
-                                      "animation": el.get("animation")}
+                                      "animation": normalize_animation(el.get("animation")),
+                                      "motion": _element_motion(el.get("motion"))}
         base = {"placement": el.get("placement"), **timing}
         t = el["type"]
         if t == "text_box":
+            sub = {**SUBTITLE, **(settings.get("subtitle") or {})}  # defaults do text_box vêm da legenda (D4)
+            tb = {k: (el[k] if el.get(k) is not None else d) for k, d in TEXT_BOX.items()}
             elements.append({"type": "text_box", "text": el["text"],
-                             "font": {"key": el["font"]} if el.get("font") else None,
-                             "font_size": el.get("font_size"), "color": el.get("color"),
-                             "background_color": el.get("background_color"), **base})
+                             "font": {"key": el.get("font") or sub["font"]},
+                             "font_size": el.get("font_size") or sub["font_size"],
+                             "color": el.get("color") or sub["color"], **tb, **base})
         elif t == "image":
             elements.append({"type": "image", "source_type": "image", "key": el["source"],
                              **{k: v for k, v in _probe_asset(storage, el["source"]).items() if k != "duration_ms"},
@@ -364,10 +409,22 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         "scene": scene_body,
     }
     data = validate_resolved(resolved, content.type)
+    _drop_null_v2_keys(data)
     missing = [k for k in resolved_keys(data) if not storage.exists(k)]
     if missing:
         raise FileNotFoundError(f"resolved aponta para chaves inexistentes no storage: {missing}")
     return data
+
+
+def _drop_null_v2_keys(data: dict[str, Any]) -> None:
+    """Omite `subtitle.shadow` e `element.motion` quando null: o schema do studio (extra=forbid) ainda não os
+    conhece; ausente == null para ele e para o schema da API (default None)."""
+    sub = data["settings"].get("subtitle")
+    if sub is not None and sub.get("shadow") is None:
+        sub.pop("shadow", None)
+    for el in data["scene"]["visual_elements"]:
+        if el.get("motion") is None:
+            el.pop("motion", None)
 
 
 def resolved_json(data: dict[str, Any]) -> bytes:

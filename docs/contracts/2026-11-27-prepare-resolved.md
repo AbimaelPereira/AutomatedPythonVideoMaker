@@ -145,7 +145,8 @@
 - Música: o motor agrupa cenas consecutivas com mesma `key` **e** mesmo `group` (música contínua), faz crossfade de `music_crossfade_ms` na troca; `loop` repete `key`, `playlist` toca `tracks` em ordem. Ducking: janelas derivadas de `narration.words` (fala = união dos intervalos, fundindo gaps < `merge_gap_ms`), só na música; usa a config da cena em que a fala está.
 - `tracks` e `segments[].key` entram na checagem de existência no storage.
 - `type=image`: sem `tts`, `subtitle`, `transitions`, `audio`, `sfx`, `background.audio`, `narration`, `duration_ms`, `start/end/animation` (`ResolvedImageScene`).
-- `text_box` não tem `key`; vai `text`/`font.key`/`font_size`.
+- `text_box` não tem `key`; vai `text`, `font.key`, `font_size`, `color`, `background_color`, `padding`, `radius`, `align`, `stroke_color`, `stroke_width` (sempre preenchidos pela API; `font`/`font_size`/`color` herdam da legenda).
+- Studio V2 (campos opcionais, `RESOLVED_VERSION` continua 2): elemento de vídeo `animation: {"in": str|null, "out": str|null, "duration_ms": int} | null` e `motion: {"type", "intensity"}` (chave `motion` omitida quando null); `settings.subtitle.shadow: {"color", "opacity", "blur", "offset": [x, y]}` (chave omitida quando sem sombra). Ver `2026-11-27-studio-v2.md`.
 - Material compartilhado entre cenas (dedupe): `contents/{uid}/assets/{hash}.{ext}`.
 - Chaves geradas em `contents/{uid}/scenes/NN/` (`narration.mp3`, `timestamps.json`, `assets/<slot>.<ext>`).
 - Assets locais mantêm a própria chave `assets/...`.

@@ -29,7 +29,7 @@ def request_hash(scene_request: dict[str, Any]) -> str:
 
 
 def _dump(model) -> dict[str, Any]:
-    return model.model_dump(mode="json", exclude_unset=True)
+    return model.model_dump(mode="json", exclude_unset=True, by_alias=True)
 
 
 def find_missing_assets(data: Any, loc: tuple = ()) -> list[dict]:

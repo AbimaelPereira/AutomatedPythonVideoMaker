@@ -29,6 +29,13 @@ class KeyRef(_S):
     key: str = Field(min_length=1)
 
 
+class RShadow(_S):
+    color: str
+    opacity: float = Field(ge=0, le=1)
+    blur: int = Field(ge=0)
+    offset: tuple[int, int]
+
+
 class RSubtitle(_S):
     enabled: bool
     font: KeyRef
@@ -40,6 +47,7 @@ class RSubtitle(_S):
     style: Literal["classic", "karaoke"]
     max_words: int = Field(ge=1, le=12)
     placement: SubtitlePlacement
+    shadow: RShadow | None = None
 
 
 class RTransitions(_S):
@@ -182,10 +190,26 @@ class _ElBase(_S):
     placement: VisualPlacement | None = None
 
 
+class RAnimation(_S):
+    """`in`/`out`: nome do catálogo do motor (ex.: fade, zoom, pop, slide_up) ou null."""
+
+    in_: str | None = Field(None, alias="in")
+    out: str | None = None
+    duration_ms: int = Field(gt=0)
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+class RMotion(_S):
+    type: str
+    intensity: float | None = None
+
+
 class _Timing(_S):
     start: float = Field(0.0, ge=0)
     end: float | None = Field(None, ge=0)
-    animation: str | None = None
+    animation: RAnimation | None = None
+    motion: RMotion | None = None
 
 
 class _MediaFields(_S):
@@ -203,6 +227,11 @@ class _TextFields(_S):
     font_size: int | None = Field(None, gt=0)
     color: str | None = None
     background_color: str | None = None
+    padding: int = Field(24, ge=0)
+    radius: int = Field(16, ge=0)
+    align: Literal["left", "center", "right"] = "center"
+    stroke_color: str | None = None
+    stroke_width: int = Field(0, ge=0)
 
 
 class ResolvedMediaElement(_MediaFields, _Timing, _ElBase):
@@ -227,11 +256,6 @@ class ResolvedImageMediaElement(_MediaFields, _ElBase):
 
 class ResolvedImageTextBox(_TextFields, _ElBase):
     pass
-
-
-class RMotion(_S):
-    type: str
-    intensity: float | None = None
 
 
 class RSfx(_S):
@@ -289,7 +313,7 @@ class ResolvedImageScene(_S):
 def validate_resolved(data: dict[str, Any], content_type: str) -> dict[str, Any]:
     """Valida e devolve o dict normalizado (JSON puro). Levanta `ValidationError` se inválido."""
     model = ResolvedImageScene if content_type == "image" else ResolvedVideoScene
-    return model.model_validate(data).model_dump(mode="json")
+    return model.model_validate(data).model_dump(mode="json", by_alias=True)
 
 
 def resolved_keys(data: dict[str, Any]) -> list[str]:
