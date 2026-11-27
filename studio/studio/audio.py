@@ -261,7 +261,15 @@ def build_audio_graph(slots: list[SceneSlot], root: str, work_dir: str, ffprobe:
         if nar is None:
             g.add(f"anullsrc=r={SAMPLE_RATE}:cl=stereo,atrim=end_sample={slot},asetpts=PTS-STARTPTS[n{i}]")
         else:
-            idx = g.add_input(resolve_key(root, nar.audio_key))
+            nar_path = resolve_key(root, nar.audio_key)
+            idx = g.add_input(nar_path)
+            try:
+                nar_samples = _audio_duration(nar_path, ffprobe) * SAMPLE_RATE
+            except Exception:  # só aviso; não bloqueia o render
+                nar_samples = 0
+            if nar_samples > slot + SAMPLES_PER_FRAME:
+                log(f"aviso: narração da cena {s.scene.scene.position} ({nar_samples / SAMPLE_RATE:.2f} s) "
+                    f"maior que o slot ({slot / SAMPLE_RATE:.2f} s); será truncada")
             g.add(f"[{idx}:a]{g.fmts[idx]},atrim=end_sample={slot},asetpts=PTS-STARTPTS,"
                   f"apad=whole_len={slot},atrim=end_sample={slot}[n{i}]")
         parts.append(f"[n{i}]")

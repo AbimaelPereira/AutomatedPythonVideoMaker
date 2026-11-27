@@ -9,7 +9,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from .errors import InvalidInput
-from .quality import fps_for
+from .quality import fps_for, scene_frames
 from .schema import ResolvedVideoScene
 
 FPS = 30
@@ -50,8 +50,8 @@ class SceneSlot:
 
 
 def frames_of(duration_ms: int) -> int:
-    """N_i = round(duration_ms * fps / 1000) (mesma regra do render-scene)."""
-    return round(duration_ms * FPS / 1000)
+    """N_i: regra única de `quality.scene_frames` (a mesma do render-scene)."""
+    return scene_frames(duration_ms, FPS)
 
 
 def parse_timeline(data) -> Timeline:

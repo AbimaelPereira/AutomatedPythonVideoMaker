@@ -1,0 +1,110 @@
+"""`studio concat` + `studio mux`: ponta a ponta com render-scene + render-audio."""
+
+import copy
+import json
+import subprocess
+
+import pytest
+
+from conftest import FIXTURES
+from test_audio import base_scene, music
+
+pytestmark = pytest.mark.needs_ffmpeg
+
+DURS = [2000, 3000, 1500]  # N = 60, 90, 45 quadros
+
+
+def ff(path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format",
+                        "-count_frames", str(path)], capture_output=True, text=True, check=True)
+    return json.loads(r.stdout)
+
+
+def render_scenes(tmp_path, run_studio, scenes):
+    outs = []
+    for s in scenes:
+        rp = tmp_path / f"r{s['position']}.json"
+        rp.write_text(json.dumps(s["resolved"]))
+        o = tmp_path / f"s{s['position']}.mp4"
+        code, res = run_studio("render-scene", "--input", rp, "--storage-root", FIXTURES, "--out", o)
+        assert code == 0, res
+        outs.append(o)
+    return outs
+
+
+def concat_json(tmp_path, outs):
+    p = tmp_path / "concat.json"
+    p.write_text(json.dumps({"version": 1, "overlap_frames": 0, "scenes": [
+        {"position": i + 1, "key": o.name} for i, o in enumerate(outs)]}))
+    return p
+
+
+def pkt_size(p):
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "packet=size",
+                          "-of", "csv=p=0", str(p)], capture_output=True, text=True, check=True).stdout
+    return sum(int(x) for x in out.split())
+
+
+def test_end_to_end(tmp_path, run_studio):
+    scenes = [base_scene(i + 1, d, words=[(300, 600), (700, 1000)], music=music()) for i, d in enumerate(DURS)]
+    outs = render_scenes(tmp_path, run_studio, scenes)
+    video = tmp_path / "video.mp4"
+    code, res = run_studio("concat", "--input", concat_json(tmp_path, outs), "--storage-root", tmp_path,
+                           "--out", video)
+    assert code == 0 and res["ok"], res
+    n_total = sum(round(d * 30 / 1000) for d in DURS)
+    assert res["probe"]["frames"] == n_total
+    # sem reencode: o concat só repete parâmetros (SPS/PPS) em cada cena; tolerância de 3%
+    assert abs(pkt_size(video) - sum(pkt_size(o) for o in outs)) < 0.03 * pkt_size(video)
+
+    tl = tmp_path / "tl.json"
+    tl.write_text(json.dumps({"version": 1, "fps": 30, "overlap_frames": 0, "scenes": scenes}))
+    audio = tmp_path / "audio.m4a"
+    code, res = run_studio("render-audio", "--input", tl, "--storage-root", FIXTURES, "--out", audio)
+    assert code == 0, res
+
+    final = tmp_path / "out" / "output.mp4"
+    code, res = run_studio("mux", "--video", video, "--audio", audio, "--out", final)
+    assert code == 0 and res["ok"], res
+    info = ff(final)
+    kinds = {s["codec_type"]: s for s in info["streams"]}
+    assert kinds["video"]["codec_name"] == "h264" and kinds["audio"]["codec_name"] == "aac"
+    assert int(kinds["video"]["nb_read_frames"]) == n_total
+    assert abs(float(info["format"]["duration"]) - sum(DURS) / 1000) < 0.1
+    assert abs(float(kinds["audio"]["duration"]) - float(kinds["video"]["duration"])) < 1 / 30 + 0.001
+    assert pkt_size(final) == pkt_size(video)  # mux copia vídeo
+    assert not (tmp_path / "out" / "output.mp4.tmp").exists()
+
+
+def test_concat_incompatible(tmp_path, run_studio):
+    a = base_scene(1, 1000, words=[(100, 300)])
+    b = copy.deepcopy(a)
+    b["position"] = 2
+    b["resolved"]["scene"]["position"] = 2
+    b["resolved"]["output"].update(width=180, height=320)
+    outs = render_scenes(tmp_path, run_studio, [a, b])
+    code, res = run_studio("concat", "--input", concat_json(tmp_path, outs), "--storage-root", tmp_path,
+                           "--out", tmp_path / "v.mp4")
+    assert code == 2 and res["error"] == "invalid_input"
+    assert not (tmp_path / "v.mp4").exists()
+
+
+def test_concat_errors(tmp_path, run_studio):
+    cj = tmp_path / "c.json"
+    cj.write_text(json.dumps({"version": 1, "overlap_frames": 3, "scenes": [{"position": 1, "key": "a.mp4"}]}))
+    assert run_studio("concat", "--input", cj, "--storage-root", tmp_path, "--out", tmp_path / "v.mp4")[0] == 5
+    cj.write_text(json.dumps({"version": 1, "scenes": [{"position": 1, "key": "nao.mp4"}]}))
+    assert run_studio("concat", "--input", cj, "--storage-root", tmp_path, "--out", tmp_path / "v.mp4")[0] == 3
+
+
+def test_mux_duration_mismatch(tmp_path, run_studio):
+    a = base_scene(1, 2000, words=[(100, 300)])
+    outs = render_scenes(tmp_path, run_studio, [a])
+    long = base_scene(1, 3000, words=[(100, 300)])
+    tl = tmp_path / "tl.json"
+    tl.write_text(json.dumps({"version": 1, "fps": 30, "overlap_frames": 0, "scenes": [long]}))
+    audio = tmp_path / "a.m4a"
+    assert run_studio("render-audio", "--input", tl, "--storage-root", FIXTURES, "--out", audio)[0] == 0
+    code, res = run_studio("mux", "--video", outs[0], "--audio", audio, "--out", tmp_path / "f.mp4")
+    assert code == 4 and res["error"] == "ffmpeg_failed"
+    assert not (tmp_path / "f.mp4").exists()

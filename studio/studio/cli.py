@@ -13,6 +13,7 @@ import tempfile
 import time
 
 from .audio import cmd_render_audio
+from .concat import cmd_concat, cmd_mux
 from .errors import FfmpegFailed, InvalidInput, MissingFile, StudioError, Unsupported
 from .ffmpeg import log, run_ffmpeg
 from .graph import Ctx, build_scene_graph
@@ -132,6 +133,14 @@ def build_parser() -> argparse.ArgumentParser:
     ra.add_argument("--input", required=True)
     ra.add_argument("--storage-root", required=True)
     ra.add_argument("--out", required=True)
+    cc = sp.add_parser("concat", parents=[common])
+    cc.add_argument("--input", required=True)
+    cc.add_argument("--storage-root", required=True)
+    cc.add_argument("--out", required=True)
+    mx = sp.add_parser("mux", parents=[common])
+    mx.add_argument("--video", required=True)
+    mx.add_argument("--audio", required=True)
+    mx.add_argument("--out", required=True)
     return p
 
 
@@ -153,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         res = {"validate": cmd_validate, "frame": cmd_frame,
                "render-scene": cmd_render_scene,
-               "render-audio": cmd_render_audio}[a.command](a, work_dir)
+               "render-audio": cmd_render_audio, "concat": cmd_concat, "mux": cmd_mux}[a.command](a, work_dir)
         _emit({"ok": True, "command": a.command, **res, "elapsed_ms": round((time.monotonic() - t0) * 1000)})
         return 0
     except StudioError as e:
