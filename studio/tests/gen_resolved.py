@@ -88,5 +88,40 @@ def main():
             json.dump(data, f, indent=2, ensure_ascii=False)
 
 
+# ---- V3: animation de entrada/saída e motion de elemento
+def v3_cases():
+    cases = {}
+    for name in ("fade", "slide_up", "zoom", "pop"):
+        c = base_video({"type": "color", "color": "#1B3A5C"})
+        c["settings"]["subtitle"]["enabled"] = False
+        c["scene"]["duration_ms"] = 3000
+        c["scene"]["visual_elements"] = [{
+            "type": "image", "source_type": "image", "key": "assets/images/logo.png",
+            "width": 200, "height": 120, "start": 0.5, "end": 2.5,
+            "placement": {"anchor": ["center", "center"], "width": "60%"},
+            "animation": {"in": name, "out": name, "duration_ms": 500},
+        }]
+        cases[f"anim_{name}"] = c
+    c = base_video({"type": "color", "color": "#1B3A5C"})
+    c["settings"]["subtitle"]["enabled"] = False
+    c["scene"]["duration_ms"] = 3000
+    c["scene"]["visual_elements"] = [{
+        "type": "image", "source_type": "image", "key": "assets/images/logo.png",
+        "width": 200, "height": 120,
+        "placement": {"anchor": ["center", "center"], "width": "60%"},
+        "motion": {"type": "zoom_in", "intensity": 0.5},
+    }]
+    cases["element_motion_zoom_in"] = c
+    return cases
+
+
+def main_v3():
+    os.makedirs(OUT, exist_ok=True)
+    for name, data in v3_cases().items():
+        with open(os.path.join(OUT, name + ".json"), "w") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     main()
+    main_v3()
