@@ -17,6 +17,7 @@ from .concat import cmd_concat, cmd_mux
 from .errors import FfmpegFailed, InvalidInput, MissingFile, StudioError
 from .ffmpeg import log, run_ffmpeg
 from .graph import Ctx, build_scene_graph
+from .junction import cmd_render_junction
 from .paths import check_keys
 from .probe import probe
 from .quality import encode_args, fps_for, scene_frames
@@ -130,6 +131,10 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--storage-root", required=True)
     rs.add_argument("--out", required=True)
     rs.add_argument("--junction-frames", type=int, default=0)
+    rj = sp.add_parser("render-junction", parents=[common])
+    rj.add_argument("--input", required=True)
+    rj.add_argument("--storage-root", required=True)
+    rj.add_argument("--out", required=True)
     ra = sp.add_parser("render-audio", parents=[common])
     ra.add_argument("--input", required=True)
     ra.add_argument("--storage-root", required=True)
@@ -163,7 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         res = {"validate": cmd_validate, "frame": cmd_frame,
                "render-scene": cmd_render_scene,
-               "render-audio": cmd_render_audio, "concat": cmd_concat, "mux": cmd_mux}[a.command](a, work_dir)
+               "render-junction": cmd_render_junction, "render-audio": cmd_render_audio, "concat": cmd_concat, "mux": cmd_mux}[a.command](a, work_dir)
         _emit({"ok": True, "command": a.command, **res, "elapsed_ms": round((time.monotonic() - t0) * 1000)})
         return 0
     except StudioError as e:

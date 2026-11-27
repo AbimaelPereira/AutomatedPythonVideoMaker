@@ -351,6 +351,7 @@ def check_supported(r: Resolved) -> None:
     from . import ass
     from .elements import REGISTRY
     from .fx import animation, filters, motion, transitions
+    from .fx import junction as fxj
 
     for el in r.scene.visual_elements:
         spec = REGISTRY.get(el.type)
@@ -367,5 +368,8 @@ def check_supported(r: Resolved) -> None:
     if isinstance(r, ResolvedVideoScene):
         filters.check(r.scene.filters)
         transitions.check(r.settings.transitions)
+        j = r.settings.junction
+        if j is not None and j.out_frames > 0:
+            fxj.check(j.type)
         motion.check(r.scene.motion)
         ass.check_subtitle(r.settings.subtitle)
