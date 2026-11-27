@@ -7,7 +7,7 @@
 ## 2. Tarefas
 
 ### db-migration
-- D1 (opcional, ver decisões): `V202611281000__seed_app_brands_defaults.sql` com as 5 marcas de `_videomaker/channels_config/*.json` convertidas (formato novo, sem `youtube`, sem chaves `.../`).
+- D1: feito (`V202611281000__seed_brand_default.sql`, marca `default`; `V202611281001__add_superseded_to_app_jobs.sql`).
   - Pronto: `./flyway.sh validate` + `bash test-from-zero.sh` ok; `SELECT slug FROM app_brands` traz 5 linhas.
 - Nenhuma mudança de estrutura necessária: `app_contents`, `app_content_chapters`, `app_content_scenes`, `app_jobs` já cobrem tudo.
 

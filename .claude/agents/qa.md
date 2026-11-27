@@ -10,7 +10,7 @@ Passos:
 1. `git diff main...HEAD` e `git status` para ver o que mudou; compare com o contrato em `docs/contracts/` se houver.
 2. Para cada módulo tocado:
    - api: `cd api && uv run pytest`
-   - videomaker: `cd videomaker && python3 -m pytest -m "not slow"`; render mexido → golden (`tests/golden_render.py`).
+   - videomaker: suspenso (motor será refeito).
    - database:
      - `./database/flyway.sh validate` e `./database/flyway.sh info` (nada `Failed`/`Pending`).
      - `bash database/test-from-zero.sh` (migrations do zero = estrutura do `anonimo`).

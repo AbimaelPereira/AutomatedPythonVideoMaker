@@ -14,6 +14,8 @@ Separar responsabilidades que hoje estão misturadas no `videomaker`:
 
 Meta: o pedido entra na API e sai o MP4 (ou PNG) final. O resto vem depois.
 
+**O motor antigo virou `_videomaker/` (legado, não referenciar); `videomaker/` está vazio e será refeito, nome provisório.**
+
 **Por enquanto a API funciona sozinha, sem ligação com o videomaker** (decisão de 2026-11-27).
 
 1. **Banco mínimo** já criado (marcas, conteúdos, capítulos, cenas).

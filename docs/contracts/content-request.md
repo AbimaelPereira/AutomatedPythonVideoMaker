@@ -2,7 +2,7 @@
 
 Pedido aceito por `POST /contents`. Modelos Pydantic em `api/app/contents/schemas.py`, todos com `model_config = ConfigDict(extra="forbid")`. Gravado inteiro em `app_contents.request`; cada cena em `app_content_scenes.request`.
 
-Referência do formato antigo (só leitura): `_videomaker/.claude/skills/pyvideomaker/reference/*.md` e `examples/*.json`.
+O de/para abaixo descreve o formato antigo só como histórico; não ler nem depender do motor legado.
 
 ## Estrutura
 
@@ -45,7 +45,7 @@ Modelo único `Settings`, todos os campos opcionais:
 
 ## Scene
 
-Campos como no formato antigo (`narration`, `background`, `visual_elements`, `subtitle`, `motion`, `filters`, `transitions` etc., ver `reference/scenes.md`), com as mesmas regras de de/para abaixo.
+Campos `narration`, `background`, `visual_elements`, `subtitle`, `motion`, `filters`, `transitions` etc., com as mesmas regras de de/para abaixo.
 
 ## De/para (formato antigo -> novo)
 
@@ -94,9 +94,10 @@ Ordem: `brand.defaults` -> `request.settings` -> `chapter.settings` -> campos da
 
 | Arquivo | Origem |
 |---|---|
-| `short_scenes.json` | `examples/teste_motion_narracao.json` (cenas sem capítulo, 9:16) |
-| `chapters.json` | `examples/teste_chapters.json` |
-| `placement_16x9.json` | `examples/teste_placement_16x9.json` |
+| `short_scenes.json` | escrita à mão: cenas sem capítulo, 9:16, marca `default` |
+| `chapters.json` | escrita à mão: com capítulos |
+| `placement_16x9.json` | escrita à mão: 16:9 com `placement` |
+| `image_carousel.json` | escrita à mão: `type=image`, 3 cenas, 4:5 |
 | `invalid_*.json` | extra field, `scenes`+`chapters`, chave de asset inexistente, `../` |
 
 Fixtures só podem citar chaves que existem em `storage/assets/` (conferir com `GET /assets`).
