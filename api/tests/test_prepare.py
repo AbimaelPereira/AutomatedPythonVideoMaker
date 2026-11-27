@@ -161,7 +161,8 @@ def test_remote_asset_background_e_elemento(client, session, token, cstorage):
     c, scenes = _run(client, session, token, b)
     bg = scenes[0].resolved["settings"]["background"]["visual"]
     el = scenes[0].resolved["scene"]["visual_elements"][0]
-    assert bg["type"] == "remote_asset" and (cstorage / bg["key"]).is_file() and (cstorage / el["key"]).is_file()
+    assert bg["type"] == "remote_asset" and (cstorage / bg["key"]).is_file()
+    assert bg["key"] == el["key"]  # mesmo spec na mesma cena: gerado uma vez
     assert el["key"].startswith(f"contents/{c.uid}/scenes/01/assets/")  # 1 cena só: pasta da cena
     session.refresh(m)
     assert m.last_used is not None
@@ -223,3 +224,84 @@ def test_background_directory_deterministico(client, session, token, cstorage, s
     _, (s1,) = _run(client, session, token, b)
     k = s1.resolved["settings"]["background"]["audio"]["key"]
     assert k.startswith(f"assets/music/{slug}/") and (cstorage / k).is_file()
+
+
+@pytest.fixture
+def independent_remote(monkeypatch):
+    """Dados do remote_asset commitados numa conexão própria (como em produção, onde o commit do
+    `mark_invalid`/`touch` é independente da transação do job). Limpa no fim."""
+    from sqlalchemy import delete
+    from sqlalchemy.orm import Session
+
+    from app.contents import prepare, service
+    from app.core.db import engine
+    from app.remote_assets.service import SqlRemoteAssets
+
+    ids: list[int] = []
+    own = Session(bind=engine)
+
+    def make(slug, urls):
+        a = RemoteAsset(name=slug, slug=slug)
+        own.add(a)
+        own.flush()
+        ms = [RemoteAssetMedia(id_asset=a.id, url=u, type="image", extension="png", is_invalid=False) for u in urls]
+        own.add_all(ms)
+        own.commit()
+        ids.append(a.id)
+        return ms
+
+    monkeypatch.setattr(service, "find_missing_slugs", lambda *a, **k: [])
+    monkeypatch.setattr(prepare, "remote_repo", lambda session: SqlRemoteAssets(own))
+    yield make, own
+    own.rollback()
+    for i in ids:
+        own.execute(delete(RemoteAssetMedia).where(RemoteAssetMedia.id_asset == i))
+        own.execute(delete(RemoteAsset).where(RemoteAsset.id == i))
+    own.commit()
+    own.close()
+
+
+def _real_http(monkeypatch, fail):
+    from app.core.config import settings
+    from app.generators import media_probe, remote_asset
+
+    monkeypatch.setattr(settings, "FAKE_GENERATORS", False)
+    monkeypatch.setattr(media_probe, "probe", lambda p: media_probe.Probe(10, 20))
+
+    def fake_get(url, **kw):
+        import httpx
+
+        if fail(url):
+            raise httpx.ConnectError("quebrada")
+        return httpx.Response(200, content=b"\x89PNG\r\n\x1a\n", request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(remote_asset.http, "get", fake_get)
+
+
+def test_is_invalid_persiste_quando_o_prepare_falha(client, session, token, cstorage, monkeypatch, independent_remote):
+    make, own = independent_remote
+    (m,) = make("so-quebrada", ["https://x.test/bad.png"])
+    _real_http(monkeypatch, lambda u: True)
+    b = fixture("short_scenes")
+    b["scenes"] = [{"duration": 2, "visual_elements": [{"type": "remote_asset", "slug": "so-quebrada"}]}]
+    c, (s,) = _run(client, session, token, b)
+    job = session.scalar(select(Job).where(Job.content_id == c.id, Job.type == "prepare"))
+    assert job.status == "failed" and s.resolved is None
+    own.rollback()  # novo snapshot
+    assert own.get(RemoteAssetMedia, m.id).is_invalid is True  # sobreviveu ao rollback do worker
+
+
+def test_touch_persiste_mesmo_com_falha_posterior(client, session, token, cstorage, monkeypatch, independent_remote):
+    make, own = independent_remote
+    (m,) = make("boa", ["https://x.test/ok.png"])
+    _real_http(monkeypatch, lambda u: False)
+    from app.generators import ai_image
+
+    monkeypatch.setattr(ai_image, "generate", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("ia fora")))
+    b = fixture("short_scenes")
+    b["scenes"] = [{"duration": 2, "visual_elements": [{"type": "remote_asset", "slug": "boa"},
+                                                      {"type": "ai", "prompt": "x"}]}]
+    c, _ = _run(client, session, token, b)
+    assert session.scalar(select(Job).where(Job.content_id == c.id, Job.type == "prepare")).status == "failed"
+    own.rollback()  # novo snapshot
+    assert own.get(RemoteAssetMedia, m.id).last_used is not None

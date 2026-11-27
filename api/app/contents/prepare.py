@@ -21,6 +21,10 @@ from app.remote_assets.service import SqlRemoteAssets
 
 log = logging.getLogger(__name__)
 
+
+def remote_repo(session: Session) -> SqlRemoteAssets:
+    return SqlRemoteAssets(session)
+
 DEFAULT_BG_AUDIO_VOLUME = 0.2
 MAX_AI_ELEMENT_SIDE = 1024
 _NON_VISUAL = {"placement", "start", "end", "animation"}
@@ -101,7 +105,7 @@ def _generate(session: Session, storage: LocalStorage, m: Material):
             fn = ai_video.generate if m.spec["content_type"] == "video" else ai_image.generate
             return fn(m.spec, storage, stem)
         if m.kind == "remote_asset":
-            return remote_asset.fetch(m.spec["slug"], SqlRemoteAssets(session), storage, stem)
+            return remote_asset.fetch(m.spec["slug"], remote_repo(session), storage, stem)
         return graphics.render(m.spec, storage, stem)
 
     return gen
@@ -148,13 +152,16 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     storage.delete_tree(f"{scene_dir}/assets")  # redo: não deixa sobra de execução anterior
     chapter = chapters.get(scene.chapter_id) if scene.chapter_id else None
 
+    done: dict[str, dict] = {}  # hash -> meta: mesmo spec na mesma cena (fundo + elemento) gera uma vez
+
     def material(slot: str) -> tuple[dict, str]:
         m = mats_by_slot[slot]
-        meta = dedupe.materialize(
-            session, storage, uid=content.uid, h=m.hash, shared=m.hash in shared,
-            scene_dir=scene_dir, slot=slot, generate=_generate(session, storage, m),
-        )
-        return meta, meta["key"]
+        if m.hash not in done:
+            done[m.hash] = dedupe.materialize(
+                session, storage, uid=content.uid, h=m.hash, shared=m.hash in shared,
+                scene_dir=scene_dir, slot=slot, generate=_generate(session, storage, m),
+            )
+        return done[m.hash], done[m.hash]["key"]
 
     # --- narração e duração ---
     narration = None

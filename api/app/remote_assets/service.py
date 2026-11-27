@@ -40,14 +40,19 @@ class SqlRemoteAssets:
         q = _valid(slug).order_by(RemoteAssetMedia.last_used.asc(), RemoteAssetMedia.id.asc())
         return [Media(m.id, m.url, m.type, m.extension) for m in self.session.scalars(q)]
 
+    def _write(self, media_id: int, **values) -> None:
+        """Commit independente do job: sobrevive ao rollback do worker quando o prepare falha
+        (senão o retry tentaria de novo as mesmas URLs quebradas). Em produção o bind é o engine
+        (transação própria); em teste é a conexão do teste (savepoint)."""
+        with Session(bind=self.session.get_bind(), join_transaction_mode="create_savepoint") as s:
+            m = s.get(RemoteAssetMedia, media_id)
+            if m:
+                for k, v in values.items():
+                    setattr(m, k, v)
+                s.commit()
+
     def mark_invalid(self, media_id: int) -> None:
-        m = self.session.get(RemoteAssetMedia, media_id)
-        if m:
-            m.is_invalid = True
-            self.session.flush()
+        self._write(media_id, is_invalid=True)
 
     def touch(self, media_id: int) -> None:
-        m = self.session.get(RemoteAssetMedia, media_id)
-        if m:
-            m.last_used = datetime.now()
-            self.session.flush()
+        self._write(media_id, last_used=datetime.now())
