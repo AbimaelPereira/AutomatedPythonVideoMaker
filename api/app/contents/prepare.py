@@ -11,9 +11,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.contents.defaults import DEFAULT_SCENE_DURATION, output_size
+from app.contents.defaults import DEFAULT_SCENE_DURATION, FILL, output_size
 from app.contents.models import Chapter, Content, Scene
-from app.contents.resolved import RESOLVED_VERSION, resolved_keys, validate_resolved
+from app.contents.resolved import RESOLVED_VERSION, element_target_ms, resolved_keys, validate_resolved
 from app.contents.settings import effective
 from app.core.storage import LocalStorage
 from app.generators import ai_image, ai_video, animated, dedupe, graphics, media_probe, pick, remote_asset, tts
@@ -106,6 +106,36 @@ def _music_scope(content: Content, scene: Scene, chapter: Chapter | None, scope:
     else:
         group = "content"
     return f"{content.uid}|{group}", group
+
+
+def _directory_history(scenes: list[Scene], scene: Scene, source: str, window: int) -> list[str]:
+    """Chaves de segmentos da pasta `source` nas cenas anteriores do conteúdo (ordem de position)."""
+    if window <= 0:
+        return []
+    keys: list[str] = []
+    for s in sorted(scenes, key=lambda x: x.position):
+        r = s.resolved
+        if s.position >= scene.position or not r:
+            continue
+        v = (r.get("settings", {}).get("background") or {}).get("visual") or {}
+        if v.get("type") == "directory" and v.get("source") == source:
+            keys += [x["key"] for x in v["segments"]]
+        for el in r.get("scene", {}).get("visual_elements") or []:
+            if el.get("type") == "directory" and el.get("source") == source:
+                keys += [x["key"] for x in el["segments"]]
+    return keys
+
+
+def _fill_plan(all_scenes: list[Scene], scene: Scene, uid: str, source: str, slot_seed: str, fill: dict | None,
+               target_ms: int, used: list[str]) -> list[dict]:
+    """Plano de segmentos de um `directory` visual (fundo ou elemento). `used`: chaves já usadas nesta cena."""
+    f = {**FILL, **{k: v for k, v in (fill or {}).items() if v is not None}}
+    history = _directory_history(all_scenes, scene, source, f["no_repeat_window"]) + used
+    avoid = history[-f["no_repeat_window"]:] if f["no_repeat_window"] > 0 else []
+    plan = pick.build_plan(source, target_ms, seed=f"{uid}|s{scene.position}|{slot_seed}", strategy=f["strategy"],
+                           image_duration_ms=f["image_duration_ms"], max_clips=f["max_clips"], avoid=avoid)
+    used.extend(x["key"] for x in plan)
+    return plan
 
 
 def _sfx_start_ms(sfx: dict, words: list[dict], duration_ms: int, transitions: dict, position: int, i: int) -> tuple[int, str]:
@@ -235,6 +265,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         if tracks:
             r_bg_audio["tracks"] = tracks
     r_bg_visual = None
+    dir_used: list[str] = []  # chaves de `directory` já usadas nesta cena (fundo + elementos)
     if bg.get("visual"):
         v = bg["visual"]
         if v["type"] == "color":
@@ -246,11 +277,14 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         else:
             key = v["source"]
             vtype = v["type"]
-            if vtype == "directory":
-                key = pick.pick_file(key, seed=f"{content.uid}|{scene.position}|{key}",
-                                     exts=pick.IMAGE_EXT | pick.VIDEO_EXT)
-                vtype = _kind_of_key(key)
-            r_bg_visual = {"type": vtype, "key": key, **_probe_asset(storage, key)}
+            if vtype == "directory" and not is_image:
+                plan = _fill_plan(all_scenes, scene, content.uid, key, "bg", v.get("fill"), duration_ms, dir_used)
+                r_bg_visual = {"type": "directory", "source": key, "segments": plan}
+            else:
+                if vtype == "directory":  # imagem: 1 arquivo de imagem, `fill` ignorado
+                    key = pick.pick_file(key, seed=f"{content.uid}|s{scene.position}|bg", exts=pick.IMAGE_EXT)
+                    vtype = "image"
+                r_bg_visual = {"type": vtype, "key": key, **_probe_asset(storage, key)}
 
     r_settings: dict[str, Any] = {
         "placement": settings["placement"],
@@ -282,6 +316,16 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             elements.append({"type": "image", "source_type": "image", "key": el["source"],
                              **{k: v for k, v in _probe_asset(storage, el["source"]).items() if k != "duration_ms"},
                              **base})
+        elif t == "directory" and not is_image:
+            target = element_target_ms(base["start"], base["end"], duration_ms)
+            if target <= 0:
+                raise ValueError(f"scene {scene.position}: visual_elements[{i}] directory sem janela de tempo")
+            plan = _fill_plan(all_scenes, scene, content.uid, el["source"], f"el{i}", el.get("fill"), target, dir_used)
+            elements.append({"type": "directory", "source": el["source"], "segments": plan, **base})
+        elif t == "directory":  # imagem: 1 arquivo de imagem, `fill` ignorado
+            key = pick.pick_file(el["source"], seed=f"{content.uid}|s{scene.position}|el{i}", exts=pick.IMAGE_EXT)
+            elements.append({"type": "image", "source_type": "directory", "key": key,
+                             **{k: v for k, v in _probe_asset(storage, key).items() if k != "duration_ms"}, **base})
         elif t == "html" and el.get("animated"):
             spec = {k: v for k, v in el.items() if k not in _NON_VISUAL and v is not None}
             spec.setdefault("width", out_w)
