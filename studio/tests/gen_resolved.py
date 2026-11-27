@@ -128,7 +128,52 @@ def text_box_cases():
             placement={"anchor": ["right", "bottom"]})]},
     }
     return out
+# ---- V2 (elementos video/directory)
+def _vel(key, w, h, **kw):
+    return {"type": "video", "source_type": "remote_asset", "key": key, "width": w, "height": h,
+            "start": 0.0, "end": None, "placement": {"anchor": ["center", "center"], "width": "80%"},
+            "animation": None, **kw}
+
+
+def v2():
+    os.makedirs(OUT, exist_ok=True)
+    cases = {}
+    a = base_video({"type": "color", "color": "#1B3A5C"})
+    a["settings"]["subtitle"]["enabled"] = False
+    a["scene"]["visual_elements"] = [_vel("assets/videos/clip.mp4", 320, 568)]
+    cases["el_video_opaque"] = a
+
+    b = base_video({"type": "image", "key": "assets/images/bg.jpg"})
+    b["settings"]["subtitle"]["enabled"] = False
+    b["scene"]["visual_elements"] = [_vel("assets/videos/anim_alpha.mov", 160, 160, source_type="html",
+                                          placement={"anchor": ["center", "top"], "width": 200})]
+    cases["el_video_alpha"] = b
+
+    c = base_video({"type": "color", "color": "#1B3A5C"})
+    c["settings"]["subtitle"]["enabled"] = False
+    c["scene"]["duration_ms"] = 3000
+    c["scene"]["visual_elements"] = [_vel("assets/videos/clip2.mp4", 320, 568)]
+    cases["el_video_short"] = c
+
+    d = base_video({"type": "color", "color": "#1B3A5C"})
+    d["settings"]["subtitle"]["enabled"] = False
+    d["scene"]["visual_elements"] = [{
+        "type": "directory", "source": "assets/videos/",
+        "segments": [
+            {"key": "assets/videos/clip.mp4", "kind": "video", "start_ms": 0, "duration_ms": 1000,
+             "loop": False, "width": 320, "height": 568},
+            {"key": "assets/videos/clip2.mp4", "kind": "video", "start_ms": 0, "duration_ms": 1000,
+             "loop": False, "width": 320, "height": 568},
+        ],
+        "start": 0.0, "end": None, "placement": {"anchor": ["center", "center"], "width": "80%"},
+        "animation": None,
+    }]
+    cases["el_directory"] = d
+    for name, data in cases.items():
+        with open(os.path.join(OUT, name + ".json"), "w") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
 
 
 if __name__ == "__main__":
     main()
+    v2()

@@ -74,7 +74,7 @@ def test_text_box_is_supported(tmp_path, run_studio):
     assert code == 0, res
 
 
-@pytest.mark.parametrize("patch", ["filters", "animation", "video_el", "transition", "motion"])
+@pytest.mark.parametrize("patch", ["filters", "animation", "transition", "motion"])
 def test_v2_features_are_5(patch, tmp_path, run_studio):
     d = load("image_karaoke_element")
     if patch == "filters":
@@ -114,3 +114,8 @@ def test_bad_args_json_error(run_studio, capsys):
     assert main(["frame", "--input", "x"]) == 2
     out = capsys.readouterr().out.strip().splitlines()[-1]
     assert json.loads(out)["code"] == 2
+
+
+def test_video_and_directory_elements_supported(tmp_path, run_studio):
+    for case in ["el_video_opaque", "el_directory"]:
+        assert run_studio("validate", "--input", resolved_path(case))[0] == 0
