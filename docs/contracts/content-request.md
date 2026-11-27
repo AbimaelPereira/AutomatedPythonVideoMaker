@@ -20,7 +20,12 @@ Referência do formato antigo (só leitura): `_videomaker/.claude/skills/pyvideo
 ```
 
 - `scenes` e `chapters` juntos ou ambos ausentes -> 422.
-- `type=image`: aceita N cenas (ex.: carrossel), cada cena = 1 imagem. Formato da cena de imagem: decisão em aberto.
+- `type=image`: aceita N cenas (ex.: carrossel), cada cena = 1 PNG.
+  - Recusa (422) na cena/settings: `narration`, `tts`, `subtitle`, `motion`, `transitions`, `background.audio`, `duration`; e `preview: true`.
+  - Texto/elementos: `visual_elements` como no vídeo (`text_box`, `html`, `icon`, `image`, `remote_asset`, `ai`), sem animação/tempo.
+  - Fundo `video`: usa o primeiro quadro.
+  - Jobs: `prepare` + `render_image` por cena; sem `preview`, `concat_video`, `render_audio`, `mux`.
+- `output.ratio` (vídeo e imagem): `9:16` | `16:9` | `1:1` | `4:5` | `2:3`.
 - `position` não vem no pedido: é a ordem global da cena (1..N), também atravessando capítulos.
 - `id` de cena/capítulo do formato antigo: removido (identidade = `position`).
 
