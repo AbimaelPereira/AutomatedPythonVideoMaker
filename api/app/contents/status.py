@@ -21,11 +21,13 @@ def step_status(jobs: list[Job]) -> str:
     return "pending"
 
 
-def content_status(jobs: list[Job]) -> str:
+def content_status(jobs: list[Job], awaiting_approval: bool = False) -> str:
     if not jobs:
         return "queued"
     if any(j.status == "failed" for j in jobs):
         return "failed"
+    if awaiting_approval and not any(j.status == "running" for j in jobs):
+        return "awaiting_approval"
     if all(j.status == "done" for j in jobs):
         return "rendered"
     prepares = [j for j in jobs if j.type == "prepare"]
@@ -38,11 +40,15 @@ def content_status(jobs: list[Job]) -> str:
     return "queued"
 
 
-def scene_status(jobs: list[Job]) -> str:
-    """`jobs` = jobs vigentes da cena."""
+def scene_status(jobs: list[Job], awaiting_approval: bool = False) -> str:
+    """`jobs` = jobs vigentes da cena. `awaiting_approval` = conteúdo em modo approve e cena sem `approved_at`."""
     by = {j.type: j for j in jobs}
     if any(j.status == "failed" for j in jobs):
         return "failed"
+    if awaiting_approval and "preview" in by and by["preview"].status == "done":
+        render = by.get("render_video")
+        if render is None or render.status == "pending":
+            return "awaiting_approval"
     render = by.get("render_video") or by.get("render_image")
     if render is not None and render.status == "done":
         return "rendered"
@@ -59,6 +65,17 @@ def scene_status(jobs: list[Job]) -> str:
 
 def _first_error(jobs: list[Job]) -> str | None:
     return next((j.error for j in jobs if j.status == "failed"), None)
+
+
+def _awaiting(content: Content, scene: Scene) -> bool:
+    return content.preview_mode == "approve" and scene.approved_at is None
+
+
+def _content_awaiting(content: Content, scenes: list[Scene], jobs: list[Job]) -> bool:
+    return any(
+        scene_status([j for j in jobs if j.scene_id == s.id], _awaiting(content, s)) == "awaiting_approval"
+        for s in scenes
+    )
 
 
 def build_status(session: Session, content: Content) -> ContentStatus:
@@ -81,7 +98,8 @@ def build_status(session: Session, content: Content) -> ContentStatus:
             SceneStatus(
                 position=s.position,
                 chapter=chapter_pos.get(s.chapter_id),
-                status=scene_status(sj),
+                status=scene_status(sj, _awaiting(content, s)),
+                approved_at=s.approved_at.isoformat() if s.approved_at else None,
                 preview_key=s.preview_key,
                 output_key=s.output_key,
                 error=_first_error(sj),
@@ -92,7 +110,8 @@ def build_status(session: Session, content: Content) -> ContentStatus:
         uid=content.uid,
         type=content.type,
         title=content.title,
-        status=content_status(jobs),
+        status=content_status(jobs, _content_awaiting(content, scenes, jobs)),
+        preview_mode=content.preview_mode,
         progress=Progress(done=sum(j.status == "done" for j in jobs), total=len(jobs)),
         steps=steps,
         scenes=scene_out,
@@ -106,10 +125,11 @@ def build_status(session: Session, content: Content) -> ContentStatus:
 def refresh_status(session: Session, content: Content) -> None:
     """Grava os status derivados nas colunas (cache)."""
     jobs = current_jobs(session, content.id)
-    for s in session.scalars(select(Scene).where(Scene.content_id == content.id)):
+    scenes = list(session.scalars(select(Scene).where(Scene.content_id == content.id)))
+    for s in scenes:
         sj = [j for j in jobs if j.scene_id == s.id]
-        s.status = scene_status(sj)
+        s.status = scene_status(sj, _awaiting(content, s))
         s.error = _first_error(sj)
-    content.status = content_status(jobs)
+    content.status = content_status(jobs, _content_awaiting(content, scenes, jobs))
     content.error = _first_error(jobs)
     session.flush()

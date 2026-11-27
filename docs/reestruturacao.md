@@ -31,7 +31,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 2. **Compositor de quadro**: monta um quadro a partir do `resolved` (fundo, elementos, legenda). Serve:
    - ao `preview`, em baixa qualidade, para revisar a cena antes do render;
    - ao `render_image`.
-   - Decidir: o instante da cena que o preview mostra (proposta: meio da cena, com a frase da legenda daquele momento); quadro parado para elemento animado e fundo em vídeo; se o fluxo espera aprovação do preview antes do render.
+   - Resolvido: o preview mostra o meio da cena (t = duração/2) com a frase da legenda daquele instante; quadro parado para elemento animado e fundo em vídeo; aprovação via `preview: "approve"` + `POST /contents/{uid}/approve` (contrato `docs/contracts/2026-11-27-preview-approve.md`).
 3. **`render_video`** por cena (só FFmpeg, ver abaixo).
 4. **`render_audio`, `concat_video` e `mux`** reais.
 5. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
@@ -97,13 +97,13 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 - `id`, `brand_id`, `ig_user_id` (único), `username`, `access_token`, `token_expires_at`, `is_active`, `created_at`, `updated_at`
 
 **`app_contents`**: um vídeo ou uma imagem da marca.
-- `id`, `uid` (ULID, único, identificador público usado na API), `brand_id`, `title`, `type` (video | image), `status` (queued | preparing | prepared | rendering | rendered | failed), `request` (JSON: pedido original inteiro), `settings` (JSON: padrões da marca + pedido, congelados), `video_key` (cenas concatenadas sem áudio), `audio_key` (faixa final: narração + música + SFX), `output_key` (chave do arquivo final no storage; mux de vídeo + áudio), `error`, `created_at`, `updated_at`
+- `id`, `uid` (ULID, único, identificador público usado na API), `brand_id`, `title`, `type` (video | image), `preview_mode` (none | auto | approve; copiado do pedido), `status` (queued | preparing | prepared | awaiting_approval | rendering | rendered | failed), `request` (JSON: pedido original inteiro), `settings` (JSON: padrões da marca + pedido, congelados), `video_key` (cenas concatenadas sem áudio), `audio_key` (faixa final: narração + música + SFX), `output_key` (chave do arquivo final no storage; mux de vídeo + áudio), `error`, `created_at`, `updated_at`
 
 **`app_content_chapters`**: capítulos opcionais do conteúdo.
 - `id`, `content_id`, `position` (único por conteúdo), `title`, `settings` (JSON: ex.: música própria do capítulo), `created_at`, `updated_at`
 
 **`app_content_scenes`**: cenas do conteúdo.
-- `id`, `content_id`, `chapter_id` (NULL quando não há capítulos), `position` (ordem global no conteúdo, única), `request` (JSON: cena como chegou no pedido), `request_hash`, `resolved` (JSON: cena com arquivos já gerados, entrada do studio), `status` (pending | preparing | prepared | previewed | rendering | rendered | failed), `preview_key` (PNG rápido de baixa qualidade, para revisar antes do render), `output_key` (MP4 da cena sem áudio, ou PNG se imagem), `preview_ms`, `render_ms` (tempo em ms de cada etapa), `error`, `created_at`, `updated_at`
+- `id`, `content_id`, `chapter_id` (NULL quando não há capítulos), `position` (ordem global no conteúdo, única), `request` (JSON: cena como chegou no pedido), `request_hash`, `resolved` (JSON: cena com arquivos já gerados, entrada do studio), `status` (pending | preparing | prepared | previewed | awaiting_approval | rendering | rendered | failed), `preview_key` (PNG rápido de baixa qualidade, para revisar antes do render), `approved_at` (quando o preview foi aprovado; só `preview_mode=approve`; NULL = aguardando; zerado ao refazer a cena), `output_key` (MP4 da cena sem áudio, ou PNG se imagem), `preview_ms`, `render_ms` (tempo em ms de cada etapa), `error`, `created_at`, `updated_at`
 
 **`app_jobs`**: fila de tarefas lida pelo worker (processo Python rodando em loop, separado da API).
 - `id`, `content_id`, `scene_id` (NULL = conteúdo inteiro), `type` (prepare | preview | render_video | render_audio | concat_video | mux | render_image), `status` (pending | running | done | failed), `attempts`, `error`, `started_at`, `finished_at`, `created_at`, `updated_at`
@@ -115,8 +115,8 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 | Ordem | `type` | Escopo | Qtd | Pode começar quando |
 |---|---|---|---|---|
 | 1 | `prepare` | cena | 10 | o pedido chegar |
-| 2 | `preview` | cena | 10 | `prepare` da mesma cena terminar (só se o pedido pedir preview) |
-| 3 | `render_video` | cena | 10 | `prepare` da mesma cena terminar |
+| 2 | `preview` | cena | 10 | `prepare` da mesma cena terminar (só se `preview_mode` != `none`) |
+| 3 | `render_video` | cena | 10 | `prepare` da mesma cena terminar; em `preview_mode=approve`, também `preview` da cena `done` e `approved_at` preenchido |
 | 4 | `render_audio` | conteúdo | 1 | todos os `prepare` terminarem (precisa das durações) |
 | 5 | `concat_video` | conteúdo | 1 | todos os `render_video` terminarem |
 | 6 | `mux` | conteúdo | 1 | `concat_video` e `render_audio` terminarem |
@@ -125,7 +125,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 - A API cria o plano inteiro como `pending` quando o pedido chega; o usuário vê tudo desde o início.
 - O worker só pega um job quando as dependências da coluna "Pode começar quando" terminaram. Regra no código, sem coluna nova.
 - Refazer a cena 5: recria `prepare`(5), `render_video`(5), `render_audio`, `concat_video`, `mux`. Mudou motion/SFX da cena: idem (áudio inteiro é remixado, custa segundos; sem `audio_key` na cena).
-- Status derivados dos jobs. Conteúdo: `queued` → `preparing` → `prepared` → `rendering` → `rendered` (ou `failed`). Cena: `pending` → `preparing` → `prepared` → `previewed` → `rendering` → `rendered` (ou `failed`). Publicação tem status próprio (tabela futura), não fica no conteúdo.
+- Status derivados dos jobs. Conteúdo: `queued` → `preparing` → `prepared` → (`awaiting_approval` no modo approve) → `rendering` → `rendered` (ou `failed`). Cena: `pending` → `preparing` → `prepared` → `previewed` | `awaiting_approval` → `rendering` → `rendered` (ou `failed`). Publicação tem status próprio (tabela futura), não fica no conteúdo.
 - Capítulo é só agrupamento (título + `settings`, ex.: música própria); não tem status nem render. O `render_audio` lê o `settings` de cada capítulo.
 
 `GET /contents/{uid}` (etapas sempre na mesma ordem, com contagem):

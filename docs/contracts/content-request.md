@@ -10,7 +10,7 @@ O de/para abaixo descreve o formato antigo só como histórico; não ler nem dep
 {
   "title": "Título interno",            // obrigatório -> app_contents.title
   "type": "video",                      // video | image
-  "preview": false,                     // true = cria jobs `preview` por cena
+  "preview": "auto",                    // none | auto | approve (padrão auto); bool = 422. approve: render_video espera POST /contents/{uid}/approve
   "output": { "ratio": "9:16", "quality": "high" },   // sem `dir`
   "settings": { ... },                  // ver "Settings" (mesmo modelo de app_brands.defaults)
   // exatamente UM dos dois:
@@ -21,7 +21,7 @@ O de/para abaixo descreve o formato antigo só como histórico; não ler nem dep
 
 - `scenes` e `chapters` juntos ou ambos ausentes -> 422.
 - `type=image`: aceita N cenas (ex.: carrossel), cada cena = 1 PNG.
-  - Recusa (422) na cena/settings: `narration`, `tts`, `subtitle`, `motion`, `transitions`, `background.audio`, `duration`; e `preview: true`.
+  - Recusa (422) na cena/settings: `narration`, `tts`, `subtitle`, `motion`, `transitions`, `background.audio`, `duration`; e `preview` (qualquer valor informado).
   - Texto/elementos: `visual_elements` como no vídeo (`text_box`, `html`, `icon`, `image`, `remote_asset`, `ai`), sem animação/tempo.
   - Fundo `video`: usa o primeiro quadro.
   - Jobs: `prepare` + `render_image` por cena; sem `preview`, `concat_video`, `render_audio`, `mux`.

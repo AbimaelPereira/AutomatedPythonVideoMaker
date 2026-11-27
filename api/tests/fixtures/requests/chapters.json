@@ -1,7 +1,7 @@
 {
   "title": "Vídeo com capítulos",
   "type": "video",
-  "preview": true,
+  "preview": "auto",
   "output": {
     "ratio": "9:16",
     "quality": "low"

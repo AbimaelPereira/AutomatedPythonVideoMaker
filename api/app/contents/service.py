@@ -1,6 +1,7 @@
 import hashlib
 import json
 import logging
+from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException
@@ -14,7 +15,7 @@ from app.contents.models import Chapter, Content, Scene
 from app.contents.schemas import ContentCreated, ContentRequest, ContentStatus, Scene as SceneSchema, image_errors
 from app.contents.settings import InvalidBrandDefaults, brand_settings, effective
 from app.core.auth import Principal
-from app.jobs.plan import SceneBusy, build_plan, replan_scene
+from app.jobs.plan import SceneBusy, build_plan, current_jobs, replan_scene
 from app.remote_assets.service import slug_has_media
 
 log = logging.getLogger(__name__)
@@ -112,6 +113,7 @@ def create_content(session: Session, principal: Principal, body: ContentRequest)
         requested_by_user_id=principal.user.id,
         title=body.title,
         type=body.type,
+        preview_mode="none" if body.type == "image" else body.preview,
         status="queued",
         request=_dump(body),
         settings={**merged, "output": body.output.model_dump(mode="json")},
@@ -143,7 +145,7 @@ def create_content(session: Session, principal: Principal, body: ContentRequest)
             add_scene(sc, None)
     session.flush()
 
-    jobs = build_plan(content, scenes, body.preview)
+    jobs = build_plan(content, scenes)
     session.add_all(jobs)
     session.commit()
     return ContentCreated(uid=content.uid, status=content.status, scenes=len(scenes), jobs=len(jobs))
@@ -198,6 +200,8 @@ def redo_scene(
     scene.render_ms = None
     scene.error = None
     scene.status = "pending"
+    if content.preview_mode == "approve":
+        scene.approved_at = None
     if content.type != "image" or scene.position == 1:
         content.output_key = None
     if content.type != "image":
@@ -209,3 +213,31 @@ def redo_scene(
     out = status_mod.build_status(session, content)
     out.replanned = True
     return out
+
+
+def approve(session: Session, principal: Principal, uid: str) -> ContentStatus:
+    """Aprova os previews pendentes (tudo ou nada); libera o render_video das cenas."""
+    content = _own_content(session, principal, uid)
+    if content.preview_mode != "approve":
+        raise HTTPException(409, "Conteúdo não usa aprovação")
+    targets = list(
+        session.scalars(
+            select(Scene).where(Scene.content_id == content.id, Scene.approved_at.is_(None)).order_by(Scene.position)
+        )
+    )
+    if not targets:
+        raise HTTPException(409, "Nada a aprovar")
+    jobs = current_jobs(session, content.id)
+    not_ready = [
+        s.position for s in targets
+        if not any(j.type == "preview" and j.scene_id == s.id and j.status == "done" for j in jobs)
+    ]
+    if not_ready:
+        raise HTTPException(409, f"Preview ainda não pronto: cenas {not_ready}")
+    now = datetime.now()
+    for s in targets:
+        s.approved_at = now
+    session.flush()
+    status_mod.refresh_status(session, content)
+    session.commit()
+    return status_mod.build_status(session, content)
