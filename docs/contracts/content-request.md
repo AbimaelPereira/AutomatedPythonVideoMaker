@@ -39,13 +39,39 @@ Modelo único `Settings`, todos os campos opcionais:
 | `subtitle` | `global_settings.subtitle` (`font_path` -> `font`, chave de storage) |
 | `background.audio`, `background.visual` | idem |
 | `transitions` | idem |
+| `audio` | novo: `ducking` {`enabled` (false), `amount_db` 0..40 (10), `attack_ms` (150), `release_ms` (400), `merge_gap_ms` (300)} e `music_crossfade_ms` (500). Merge igual aos demais; só `type=video` |
 | `placement.safe_area` | `padding_top/bottom/side` -> `{ "top": 960, "bottom": 960, "side": 60 }` |
 
 - Cena pode sobrescrever qualquer um desses campos no próprio objeto (mesma forma).
+- `audio` (ducking) vale só para a música de fundo; SFX e narração só têm `volume`. `audio` em `type=image` -> 422.
+
+### Música de fundo (`background.audio`)
+
+- `type: "file" | "directory"`, `source`, `volume`, `strategy: "loop" | "playlist"` (só `directory`; default `loop`; `file` + `strategy` -> 422).
+- `directory`: a pasta é sorteada **uma vez por escopo**, não por cena: `scene` (a cena define `background.audio`), senão `chapter` (cena em capítulo), senão `content`. Mesmo escopo = mesma música.
+- `playlist`: o `resolved` leva `tracks` (todos os arquivos da pasta, embaralhados pelo seed do escopo, começando pela sorteada).
+- `null` explícito em `background.audio` remove a música herdada.
+
+### Visual `directory` (`background.visual` e `visual_elements[]` com `type: "directory"`)
+
+- `{"type": "directory", "source": "assets/bg/", "fill": {...}}` (elemento também aceita `placement`, `start`, `end`, `animation`).
+- `fill` (só em `directory`; opcional): `strategy` `prefer_single` (default) | `concat` | `single`; `no_repeat_window` (20; 0 desliga; evita repetir arquivos já usados nas cenas anteriores do conteúdo); `image_duration_ms` (4000); `max_clips` (só `concat`).
+- Em `type=image` o `directory` sorteia 1 imagem e `fill` é ignorado.
 
 ## Scene
 
 Campos `narration`, `background`, `visual_elements`, `subtitle`, `motion`, `filters`, `transitions` etc., com as mesmas regras de de/para abaixo.
+
+### `sfx` (só `type=video`; `type=image` -> 422)
+
+```jsonc
+"sfx": [{ "type": "file" | "directory", "source": "assets/sfx/whoosh/", "volume": 1.0,   // 0..1
+          "at": { "ms": 1200 } | { "word_index": 3 } | { "transition": "in" | "out" },    // exatamente um
+          "offset_ms": 0 }]                                                              // soma ao momento; pode ser negativo
+```
+- `word_index`: 0-based em `narration.words` (início da palavra). Fora do intervalo ou cena sem narração: o `prepare` falha (não dá para checar no POST).
+- `directory`: arquivo sorteado de forma estável (redo mantém). `remote_asset` não vale para SFX.
+- `source` inexistente -> 422 no POST (`asset not found`).
 
 ## De/para (formato antigo -> novo)
 

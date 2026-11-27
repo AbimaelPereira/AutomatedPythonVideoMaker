@@ -90,10 +90,42 @@ def _content_scenes(session: Session, content: Content) -> tuple[list[Scene], di
     return scenes, chapters
 
 
-def _effective_for(content: Content, scene: Scene, chapters: dict) -> tuple[dict, dict]:
+def _effective_for(content: Content, scene: Scene, chapters: dict) -> tuple[dict, dict, str]:
     ch = chapters.get(scene.chapter_id) if scene.chapter_id else None
     output = (content.settings or {}).get("output") or {"ratio": "9:16", "quality": "high"}
-    return effective(content.settings, output, ch.settings if ch else None, scene.request, content.type)
+    return effective(content.settings, output, ch.settings if ch else None, scene.request, content.type,
+                     chapter_position=ch.position if ch else None)
+
+
+def _music_scope(content: Content, scene: Scene, chapter: Chapter | None, scope: str) -> tuple[str, str]:
+    """(seed, group) do sorteio da música: uma vez por escopo, não por cena."""
+    if scope == "scene":
+        group = f"s{scene.position}"
+    elif scope == "chapter":
+        group = f"c{chapter.position}"
+    else:
+        group = "content"
+    return f"{content.uid}|{group}", group
+
+
+def _sfx_start_ms(sfx: dict, words: list[dict], duration_ms: int, transitions: dict, position: int, i: int) -> tuple[int, str]:
+    """(start_ms relativo à cena, anchor) de um SFX (contrato 3.3)."""
+    at = sfx["at"]
+    if at.get("ms") is not None:
+        base, anchor = int(at["ms"]), "ms"
+    elif at.get("word_index") is not None:
+        idx = int(at["word_index"])
+        if not words:
+            raise ValueError(f"scene {position}: sfx[{i}] usa word_index mas a cena não tem narração")
+        if idx >= len(words):
+            raise ValueError(f"scene {position}: sfx[{i}] word_index {idx} fora do intervalo (0..{len(words) - 1})")
+        base, anchor = int(words[idx]["start_ms"]), "word"
+    elif at.get("transition") == "in":
+        base, anchor = 0, "transition_in"
+    else:
+        tail = int(round(float(transitions["duration"]) * 1000)) if transitions.get("enabled") else 0
+        base, anchor = duration_ms - tail, "transition_out"
+    return base + int(sfx.get("offset_ms") or 0), anchor
 
 
 # ---------- geração ----------
@@ -142,12 +174,12 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     all_scenes, chapters = _content_scenes(session, content)
     per_scene: dict[int, list[Material]] = {}
     for s in all_scenes:
-        st, sc = _effective_for(content, s, chapters)
+        st, sc, _ = _effective_for(content, s, chapters)
         per_scene[s.id] = scene_materials(st, sc, out_w, out_h)
     shared = dedupe.shared_hashes([m.hash for m in mats] for mats in per_scene.values())
     mats_by_slot = {m.slot: m for m in per_scene.get(scene.id, [])}
 
-    settings, sc = _effective_for(content, scene, chapters)
+    settings, sc, audio_scope = _effective_for(content, scene, chapters)
     scene_dir = f"contents/{content.uid}/scenes/{scene.position:02d}"
     storage.delete_tree(f"{scene_dir}/assets")  # redo: não deixa sobra de execução anterior
     chapter = chapters.get(scene.chapter_id) if scene.chapter_id else None
@@ -189,9 +221,19 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     if bg.get("audio") and not is_image:  # imagem herda a marca, mas não tem áudio
         a = bg["audio"]
         key = a["source"]
+        seed, group = _music_scope(content, scene, chapter, audio_scope)
+        strategy = a.get("strategy") or "loop"
+        tracks = None
         if a["type"] == "directory":
-            key = pick.pick_file(key, seed=f"{content.uid}|{scene.position}|{key}", exts=pick.AUDIO_EXT)
-        r_bg_audio = {"key": key, "volume": a.get("volume") if a.get("volume") is not None else DEFAULT_BG_AUDIO_VOLUME}
+            key = pick.pick_file(key, seed=seed, exts=pick.AUDIO_EXT)
+            if strategy == "playlist":
+                tracks = pick.pick_playlist(a["source"], seed=seed, exts=pick.AUDIO_EXT)
+        else:
+            strategy = "loop"
+        r_bg_audio = {"key": key, "volume": a.get("volume") if a.get("volume") is not None else DEFAULT_BG_AUDIO_VOLUME,
+                      "scope": audio_scope, "group": group, "strategy": strategy}
+        if tracks:
+            r_bg_audio["tracks"] = tracks
     r_bg_visual = None
     if bg.get("visual"):
         v = bg["visual"]
@@ -219,7 +261,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         sub["font"] = {"key": sub["font"]}
         if narration is None:
             sub["enabled"] = False
-        r_settings.update(tts=tts_resolved, subtitle=sub, transitions=settings["transitions"])
+        r_settings.update(tts=tts_resolved, subtitle=sub, transitions=settings["transitions"],
+                          audio=settings["audio"])
 
     # --- elementos visuais ---
     words = (narration or {}).get("words") or []
@@ -259,8 +302,16 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         "visual_elements": elements,
     }
     if not is_image:
+        r_sfx = []
+        for i, fx in enumerate(sc.get("sfx") or []):
+            key = fx["source"]
+            if fx["type"] == "directory":
+                key = pick.pick_file(key, seed=f"{content.uid}|s{scene.position}|sfx{i}", exts=pick.AUDIO_EXT)
+            start_ms, anchor = _sfx_start_ms(fx, words, duration_ms, settings["transitions"], scene.position, i)
+            vol = fx.get("volume")
+            r_sfx.append({"key": key, "volume": 1.0 if vol is None else vol, "start_ms": start_ms, "anchor": anchor})
         scene_body.update(duration_ms=duration_ms, narration=narration, motion=sc.get("motion"),
-                          filters=sc.get("filters"))
+                          filters=sc.get("filters"), sfx=r_sfx)
 
     resolved = {
         "version": RESOLVED_VERSION,

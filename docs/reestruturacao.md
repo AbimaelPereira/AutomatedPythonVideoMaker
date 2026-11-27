@@ -21,6 +21,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 - **Ainda falso**: `preview`, `render_video`, `render_image`, `render_audio`, `concat_video` e `mux` gravam arquivos marcador. Aguardam o motor novo.
 - **Motor**: `videomaker/` vazio, nome provisório. O motor antigo é `_videomaker/` (legado, só referência de leitura).
 - **Teste real do prepare** (2026-11-27, marca `default`):
+  - Áudio no prepare (2026-11-27): música `directory` sorteada por escopo (cena/capítulo/conteúdo) com `loop` ou `playlist`; `settings.audio` (ducking desligado por padrão, `music_crossfade_ms`) no merge e no `resolved`; `sfx` por cena (`at`: ms/word_index/transition) resolvido para `start_ms`; visual `directory` vira `segments` (plano que cobre a cena, anti-repetição só dentro do conteúdo). Contrato: `docs/contracts/2026-11-27-audio-ducking-sfx.md`. O motor ainda não consome nada disso.
   - OK: Edge TTS (timestamps nativos), Kokoro + Whisper, Gemini e ModelScope (imagem), `remote_asset`, icon e html (Playwright), dedupe entre cenas.
   - Falhou por credencial: Pollinations (402), Polly (credencial AWS inválida), Google TTS e Veo (sem service account).
   - Não testados: html `animated`, prepare concorrente em vários workers, vídeo por IA (não gerar por enquanto).

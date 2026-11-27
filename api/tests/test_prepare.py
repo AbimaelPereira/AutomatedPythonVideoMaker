@@ -51,7 +51,8 @@ def test_video_resolved_valido(client, session, token, cstorage):
     assert s1["settings"]["subtitle"]["font"] == {"key": "assets/fonts/Inter/Inter-700.ttf"}
     assert s1["settings"]["background"]["audio"]["key"].startswith("assets/music/inspiration/")
     assert s1["settings"]["background"]["visual"] == {"type": "color", "color": "#F5F4ED", "key": None,
-                                                     "width": None, "height": None, "duration_ms": None}
+                                                     "width": None, "height": None, "duration_ms": None,
+                                                     "source": None, "segments": None}
     bg3 = scenes[2].resolved["settings"]["background"]["visual"]
     assert bg3["type"] == "image" and bg3["key"] == "assets/images/1.png" and bg3["width"] > 0
 

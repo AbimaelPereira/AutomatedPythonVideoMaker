@@ -15,8 +15,11 @@ VIDEO = {
                      "placement": {"anchor": ["center", "70%"], "region": "90%"}},
         "transitions": {"enabled": False, "type": "fade", "duration": 0.5},
         "placement": {"safe_area": {"top": 0, "bottom": 0, "side": 0}},
-        "background": {"audio": {"key": "assets/music/a.mp3", "volume": 0.2},
+        "background": {"audio": {"key": "assets/music/a.mp3", "volume": 0.2, "scope": "content", "group": "content",
+                                 "strategy": "loop"},
                        "visual": {"type": "color", "color": "#000000"}},
+        "audio": {"ducking": {"enabled": False, "amount_db": 10, "attack_ms": 150, "release_ms": 400,
+                              "merge_gap_ms": 300}, "music_crossfade_ms": 500},
     },
     "scene": {
         "position": 1, "chapter_position": None, "duration_ms": 5230,

@@ -18,11 +18,11 @@ def test_safe_area_por_ratio():
 
 
 def test_imagem_sem_tts_subtitle_transitions():
-    assert set(system_defaults(OUT, "image")) == {"placement"}
+    assert set(system_defaults(OUT, "image")) == {"placement"}  # sem audio também
 
 
 def test_ordem_das_camadas():
-    st, sc = effective(
+    st, sc, _ = effective(
         {"subtitle": {"font_size": 70}, "output": OUT},  # marca + pedido
         OUT,
         {"subtitle": {"font_size": 80, "color": "#111111"}},  # capítulo
@@ -34,12 +34,12 @@ def test_ordem_das_camadas():
 
 
 def test_tts_default_sem_voz():
-    st, _ = effective({}, OUT, None, {"narration": "x"})
+    st, _, _ = effective({}, OUT, None, {"narration": "x"})
     assert st["tts"] == {"provider": "edge", "rate": "+15%", "pitch": "+0Hz"}
 
 
 def test_troca_de_provider_nao_herda_campos_do_outro():
-    st, _ = effective({"tts": {"provider": "edge", "voice": "a", "rate": "+5%"}}, OUT, None,
+    st, _, _ = effective({"tts": {"provider": "edge", "voice": "a", "rate": "+5%"}}, OUT, None,
                       {"tts": {"provider": "polly", "voice": "Camila"}})
     assert st["tts"] == {"provider": "polly", "voice": "Camila", "engine": "neural"}
 

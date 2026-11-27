@@ -109,10 +109,16 @@
     "transitions": { "enabled": false, "type": "fade", "duration": 0.5 },
     "placement": { "safe_area": { "top": 0, "bottom": 0, "side": 0 } },
     "background": {
-      "audio":  { "key": "assets/audio/...", "volume": 0.2 } | null,
-      "visual": { "type": "color|image|video|ai|remote_asset", "color": "...",
-                  "key": "...", "width": 0, "height": 0, "duration_ms": 0 } | null
-    }
+      "audio":  { "key": "assets/music/...", "volume": 0.2,
+                  "scope": "scene|chapter|content", "group": "s2|c1|content",
+                  "strategy": "loop|playlist", "tracks": ["k1", "k2"] } | null,   // tracks só em playlist (tracks[0] == key)
+      "visual": { "type": "color|image|video|ai|remote_asset|directory", "color": "...",
+                  "key": "...", "width": 0, "height": 0, "duration_ms": 0,
+                  "source": "assets/bg/", "segments": [ /* só directory, sem key */ ] } | null
+    },
+    "audio": { "ducking": { "enabled": false, "amount_db": 10, "attack_ms": 150,
+                            "release_ms": 400, "merge_gap_ms": 300 },
+               "music_crossfade_ms": 500 }                       // sempre completo em type=video
   },
   "scene": {
     "position": 1,
@@ -127,11 +133,18 @@
         "key": "contents/{uid}/scenes/01/assets/el_00.png", "width": 0, "height": 0,
         "placement": { "anchor": [..], "width": ".." }, "start": 0.0, "end": null, "animation": null }
     ],
-    "motion": { ... } | null
+    "motion": { ... } | null,
+    "sfx": [ { "key": "assets/sfx/whoosh/w2.mp3", "volume": 0.8, "start_ms": 1200,
+               "anchor": "ms|word|transition_in|transition_out" } ]   // [] sem SFX
   }
 }
 ```
-- `type=image`: sem `tts`, `subtitle`, `transitions`, `background.audio`, `narration`, `duration_ms`, `start/end/animation` (`ResolvedImageScene`).
+- `visual_elements[]` também aceita `{ "type": "directory", "source": "assets/bg/", "segments": [...], "placement", "start", "end", "animation" }` (sem `key`, `source_type`).
+- `segment`: `{ "key", "kind": "video|image", "start_ms", "duration_ms", "loop", "width", "height" }`; em ordem, contíguos; a soma de `duration_ms` == duração alvo (fundo: `scene.duration_ms`; elemento: `(end ou duration) - start`). O motor só materializa (trim/concat/loop), não sorteia. Validado no schema.
+- `sfx[].start_ms`: relativo à cena (pode ser < 0 ou > `duration_ms`); `transition_out` = `duration_ms - transitions.duration*1000` (transições ligadas) ou `duration_ms`; sempre `+ offset_ms`. Referencia a chave do storage, sem copiar.
+- Música: o motor agrupa cenas consecutivas com mesma `key` **e** mesmo `group` (música contínua), faz crossfade de `music_crossfade_ms` na troca; `loop` repete `key`, `playlist` toca `tracks` em ordem. Ducking: janelas derivadas de `narration.words` (fala = união dos intervalos, fundindo gaps < `merge_gap_ms`), só na música; usa a config da cena em que a fala está.
+- `tracks` e `segments[].key` entram na checagem de existência no storage.
+- `type=image`: sem `tts`, `subtitle`, `transitions`, `audio`, `sfx`, `background.audio`, `narration`, `duration_ms`, `start/end/animation` (`ResolvedImageScene`).
 - `text_box` não tem `key`; vai `text`/`font.key`/`font_size`.
 - Material compartilhado entre cenas (dedupe): `contents/{uid}/assets/{hash}.{ext}`.
 - Chaves geradas em `contents/{uid}/scenes/NN/` (`narration.mp3`, `timestamps.json`, `assets/<slot>.<ext>`).

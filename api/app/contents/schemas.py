@@ -115,6 +115,41 @@ class BackgroundAudio(Strict):
     type: Literal["file", "directory"]
     source: AssetKey
     volume: float | None = Field(None, ge=0, le=1)
+    strategy: Literal["loop", "playlist"] | None = None  # só directory (default loop)
+
+    @model_validator(mode="after")
+    def _strategy(self):
+        if self.strategy is not None and self.type != "directory":
+            raise ValueError("`strategy` só vale para type=directory")
+        return self
+
+
+class Ducking(Strict):
+    enabled: bool | None = None
+    amount_db: float | None = Field(None, ge=0, le=40)
+    attack_ms: int | None = Field(None, ge=0)
+    release_ms: int | None = Field(None, ge=0)
+    merge_gap_ms: int | None = Field(None, ge=0)
+
+
+class AudioSettings(Strict):
+    ducking: Ducking | None = None
+    music_crossfade_ms: int | None = Field(None, ge=0)
+
+
+class Fill(Strict):
+    """Plano de preenchimento de `directory` visual (fundo e elemento)."""
+
+    strategy: Literal["prefer_single", "concat", "single"] | None = None
+    no_repeat_window: int | None = Field(None, ge=0)
+    image_duration_ms: int | None = Field(None, gt=0)
+    max_clips: int | None = Field(None, gt=0)
+
+    @model_validator(mode="after")
+    def _max_clips(self):
+        if self.max_clips is not None and self.strategy not in (None, "concat"):
+            raise ValueError("`max_clips` só vale com strategy=concat")
+        return self
 
 
 AiContentType = Literal["image", "video"]
@@ -137,9 +172,12 @@ class BackgroundVisual(Strict):
     content_type: AiContentType | None = None  # ai (default image)
     provider: str | None = None  # ai
     params: dict[str, Any] | None = None  # ai
+    fill: Fill | None = None  # directory
 
     @model_validator(mode="after")
     def _by_type(self):
+        if self.fill is not None and self.type != "directory":
+            raise ValueError("`fill` só vale para type=directory")
         need = {"color": "color", "image": "source", "video": "source", "directory": "source",
                 "remote_asset": "slug", "ai": "prompt"}[self.type]
         if getattr(self, need) is None:
@@ -170,6 +208,7 @@ class Settings(Strict):
     background: Background | None = None
     transitions: Transitions | None = None
     placement: GlobalPlacement | None = None
+    audio: AudioSettings | None = None
 
 
 # ---------- elementos visuais ----------
@@ -222,6 +261,12 @@ class VisualImage(_VisualBase):
     source: AssetKey
 
 
+class VisualDirectory(_VisualBase):
+    type: Literal["directory"]
+    source: AssetKey
+    fill: Fill | None = None
+
+
 class VisualRemoteAsset(_VisualBase):
     type: Literal["remote_asset"]
     slug: str = Field(min_length=1)
@@ -241,7 +286,7 @@ class VisualAi(_VisualBase):
 
 
 VisualElement = Annotated[
-    VisualTextBox | VisualHtml | VisualIcon | VisualImage | VisualRemoteAsset | VisualAi,
+    VisualTextBox | VisualHtml | VisualIcon | VisualImage | VisualDirectory | VisualRemoteAsset | VisualAi,
     Field(discriminator="type"),
 ]
 
@@ -254,12 +299,35 @@ class Motion(Strict):
 # ---------- cena, capítulo, pedido ----------
 
 
+class SfxAt(Strict):
+    """Momento do SFX: exatamente um entre `ms`, `word_index` e `transition`."""
+
+    ms: int | None = Field(None, ge=0)
+    word_index: int | None = Field(None, ge=0)
+    transition: Literal["in", "out"] | None = None
+
+    @model_validator(mode="after")
+    def _one(self):
+        if sum(v is not None for v in (self.ms, self.word_index, self.transition)) != 1:
+            raise ValueError("`at` exige exatamente um de `ms`, `word_index`, `transition`")
+        return self
+
+
+class Sfx(Strict):
+    type: Literal["file", "directory"]
+    source: AssetKey
+    volume: float = Field(1.0, ge=0, le=1)
+    at: SfxAt
+    offset_ms: int = 0
+
+
 class Scene(Settings):
     narration: str | None = None
     duration: float | None = Field(None, gt=0)
     visual_elements: list[VisualElement] | None = None
     motion: Motion | None = None
     filters: list[str] | None = None
+    sfx: list[Sfx] | None = None
 
 
 class Chapter(Strict):
@@ -273,8 +341,8 @@ class Output(Strict):
     quality: Literal["low", "medium", "high"] = "high"
 
 
-_IMAGE_FORBIDDEN_SETTINGS = ("tts", "subtitle", "transitions")
-_IMAGE_FORBIDDEN_SCENE = ("narration", "motion", "duration")
+_IMAGE_FORBIDDEN_SETTINGS = ("tts", "subtitle", "transitions", "audio")
+_IMAGE_FORBIDDEN_SCENE = ("narration", "motion", "duration", "sfx")
 
 
 def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
