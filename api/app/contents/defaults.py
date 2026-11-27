@@ -41,6 +41,17 @@ SUBTITLE = {
     "placement": {"anchor": ["center", "70%"], "region": "90%"},
 }
 
+# Sombra da legenda: completa campos omitidos quando `subtitle.shadow` existe (sem shadow = sem sombra).
+SUBTITLE_SHADOW = {"color": "#000000", "opacity": 0.6, "blur": 6, "offset": [0, 4]}
+
+# text_box: font/font_size/color vêm da legenda; background_color default = null (sem fundo).
+TEXT_BOX = {"padding": 24, "radius": 16, "align": "center", "stroke_color": None, "stroke_width": 0,
+            "background_color": None}
+
+# animation de elemento
+ANIMATION_DURATION_MS = 400
+MOTION_INTENSITY = 0.1
+
 TRANSITIONS = {"enabled": False, "type": "fade", "duration": 0.5}
 
 AUDIO = {

@@ -36,7 +36,7 @@ class InvalidBrandDefaults(Exception):
 
 def brand_settings(brand: Brand, request: ContentRequest) -> dict[str, Any]:
     """`deep_merge(brand.defaults, request.settings)`, revalidado com `Settings`."""
-    req = request.settings.model_dump(mode="json", exclude_unset=True) if request.settings else None
+    req = request.settings.model_dump(mode="json", exclude_unset=True, by_alias=True) if request.settings else None
     merged = deep_merge(brand.defaults, req)
     try:
         Settings.model_validate(merged)

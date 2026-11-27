@@ -103,6 +103,13 @@ Mesmo formato do motor antigo. Três modelos, cada um aceito só no seu lugar (c
 | `subtitle.placement` | `SubtitlePlacement` | `anchor`, `region` |
 | `visual_elements[].placement` | `VisualPlacement` | `anchor`, `width` |
 
+### Elementos: animação, motion, text_box, sombra da legenda (studio V2)
+
+- `animation` (só vídeo; `type=image` -> 422): string = atalho de entrada (`"fade_in"` = `{"in": "fade_in"}`) ou `{"in": nome|null, "out": nome|null, "duration": 0.4}` (s). Nomes não são validados na API (desconhecido -> erro 5 no motor). O `resolved` traz sempre `{in, out, duration_ms}` com sufixo `_in`/`_out` removido (`fade_in` -> `fade`, `zoom_out` -> `zoom`; `slide_*` e `pop` intactos); `none`/ambos nulos -> `null`.
+- `motion` do elemento (só vídeo; `type=image` -> 422): `{"type": "zoom_in|zoom_out|pan_*", "intensity": 0.1}`; `intensity` default 0.1 no `resolved`.
+- `text_box`: `padding` (24), `radius` (16), `align` `left|center|right` (center), `stroke_color` (null), `stroke_width` (0). `font`, `font_size`, `color` omitidos herdam de `subtitle` (efetivo); `background_color` default null.
+- `subtitle.shadow`: `{"color": "#000000", "opacity": 0.6, "blur": 6, "offset": [0, 4]}`; campos omitidos recebem esses defaults; é mesclada campo a campo entre marca/pedido/capítulo/cena; `null` remove (sem sombra).
+
 Legenda: `subtitle.style` = `classic`|`karaoke` (default `classic`), `subtitle.max_words` = 1..12 (default 3); valor inválido -> 422.
 
 ```jsonc

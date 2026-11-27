@@ -100,6 +100,15 @@ Tts = Annotated[TtsEdge | TtsGoogle | TtsPolly | TtsKokoro | TtsLocalFile, Field
 # ---------- legenda, fundo, transições ----------
 
 
+class SubtitleShadow(Strict):
+    """Sombra da legenda. Campos parciais são mesclados com o que vem de cima; `shadow: null` remove."""
+
+    color: str | None = None
+    opacity: float | None = Field(None, ge=0, le=1)
+    blur: int | None = Field(None, ge=0)
+    offset: tuple[int, int] | None = None
+
+
 class Subtitle(Strict):
     enabled: bool | None = None
     font: AssetKey | None = None
@@ -111,6 +120,7 @@ class Subtitle(Strict):
     style: Literal["classic", "karaoke"] | None = None
     max_words: int | None = Field(None, ge=1, le=12)
     placement: SubtitlePlacement | None = None
+    shadow: SubtitleShadow | None = None
 
 
 class BackgroundAudio(Strict):
@@ -216,11 +226,25 @@ class Settings(Strict):
 # ---------- elementos visuais ----------
 
 
+class Motion(Strict):
+    type: str
+    intensity: float | None = Field(None, ge=0)
+
+
+class Animation(Strict):
+    """Animação de elemento (objeto). `in`/`out`: nome do catálogo do motor; `duration` em segundos."""
+
+    in_: str | None = Field(None, alias="in")
+    out: str | None = None
+    duration: float | None = Field(None, gt=0)
+
+
 class _VisualBase(Strict):
     placement: VisualPlacement | None = None
     start: float | None = Field(None, ge=0)
     end: float | None = Field(None, ge=0)
-    animation: str | None = None
+    animation: str | Animation | None = None  # string = atalho para {"in": string}
+    motion: Motion | None = None
 
 
 class VisualTextBox(_VisualBase):
@@ -230,6 +254,11 @@ class VisualTextBox(_VisualBase):
     font_size: int | None = Field(None, gt=0)
     color: str | None = None
     background_color: str | None = None
+    padding: int | None = Field(None, ge=0)
+    radius: int | None = Field(None, ge=0)
+    align: Literal["left", "center", "right"] | None = None
+    stroke_color: str | None = None
+    stroke_width: int | None = Field(None, ge=0)
 
 
 class VisualHtml(_VisualBase):
@@ -291,11 +320,6 @@ VisualElement = Annotated[
     VisualTextBox | VisualHtml | VisualIcon | VisualImage | VisualDirectory | VisualRemoteAsset | VisualAi,
     Field(discriminator="type"),
 ]
-
-
-class Motion(Strict):
-    type: str
-    intensity: float | None = Field(None, ge=0)
 
 
 # ---------- cena, capítulo, pedido ----------
@@ -365,8 +389,8 @@ def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
                 errs.append(f"{where}.visual_elements[{i}]: `animated` não é permitido em type=image")
             if el.type == "ai" and el.content_type == "video":
                 errs.append(f"{where}.visual_elements[{i}]: `content_type=video` não é permitido em type=image")
-            if el.start is not None or el.end is not None or el.animation is not None:
-                errs.append(f"{where}.visual_elements[{i}]: tempo/animação não são permitidos em type=image")
+            if el.start is not None or el.end is not None or el.animation is not None or el.motion is not None:
+                errs.append(f"{where}.visual_elements[{i}]: tempo/animação/motion não são permitidos em type=image")
     return errs
 
 
