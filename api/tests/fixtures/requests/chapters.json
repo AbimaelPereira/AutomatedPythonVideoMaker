@@ -18,8 +18,11 @@
               "text": "Abertura.",
               "font": "assets/fonts/Inter/Inter-700.ttf",
               "placement": {
-                "anchor": "center",
-                "width": 0.8
+                "anchor": [
+                  "center",
+                  "center"
+                ],
+                "width": "80%"
               }
             }
           ]
@@ -32,8 +35,11 @@
               "text": "Contexto.",
               "font": "assets/fonts/Inter/Inter-700.ttf",
               "placement": {
-                "anchor": "center",
-                "width": 0.8
+                "anchor": [
+                  "center",
+                  "center"
+                ],
+                "width": "80%"
               }
             }
           ]
@@ -60,8 +66,11 @@
               "text": "Ponto um.",
               "font": "assets/fonts/Inter/Inter-700.ttf",
               "placement": {
-                "anchor": "center",
-                "width": 0.8
+                "anchor": [
+                  "center",
+                  "center"
+                ],
+                "width": "80%"
               }
             }
           ]
@@ -74,8 +83,11 @@
               "text": "Ponto dois.",
               "font": "assets/fonts/Inter/Inter-700.ttf",
               "placement": {
-                "anchor": "center",
-                "width": 0.8
+                "anchor": [
+                  "center",
+                  "center"
+                ],
+                "width": "80%"
               }
             }
           ]

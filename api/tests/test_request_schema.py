@@ -63,3 +63,47 @@ def test_ratio_invalido():
     d["output"]["ratio"] = "3:1"
     with pytest.raises(ValidationError):
         ContentRequest.model_validate(d)
+
+
+# ---------- placement (formato do motor antigo) ----------
+from pydantic import ValidationError as _VE  # noqa: E402
+
+from app.contents.schemas import GlobalPlacement, SubtitlePlacement, VisualPlacement  # noqa: E402
+
+
+@pytest.mark.parametrize("p", [
+    {"anchor": ["right", "center"], "width": "70%"},
+    {"anchor": ["70%", "50%"], "width": 640},
+    {"anchor": [120, "bottom"]},
+    {"width": "100%"},
+])
+def test_visual_placement_valido(p):
+    VisualPlacement.model_validate(p)
+
+
+@pytest.mark.parametrize("p", [
+    {"anchor": "center"},                  # string solta: formato novo descartado
+    {"anchor": ["top", "left"]},           # eixos trocados
+    {"anchor": ["center"]},
+    {"width": 0.8},                        # fração não é aceita
+    {"width": "120%"},
+    {"width": "100.5%"},
+    {"width": 0},
+    {"region": "30%"},                     # region só na legenda
+    {"safe_area": {"top": 10}},            # safe_area só no global
+])
+def test_visual_placement_invalido(p):
+    with pytest.raises(_VE):
+        VisualPlacement.model_validate(p)
+
+
+def test_subtitle_placement():
+    SubtitlePlacement.model_validate({"anchor": ["left", "bottom"], "region": "30%"})
+    with pytest.raises(_VE):
+        SubtitlePlacement.model_validate({"width": "70%"})
+
+
+def test_global_placement():
+    GlobalPlacement.model_validate({"safe_area": {"top": 960, "bottom": 960, "side": 60}})
+    with pytest.raises(_VE):
+        GlobalPlacement.model_validate({"anchor": ["center", "center"]})

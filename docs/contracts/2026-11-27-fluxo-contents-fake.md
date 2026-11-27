@@ -1,5 +1,7 @@
 # Fluxo de conteúdo ponta a ponta com worker falso
 
+> **Status: implementado** (2026-11-27, branch `reestruturacao`). Onde este plano diverge de `content-request.md`, vale o contrato. Visão geral: `docs/api-contents.md`.
+
 ## 1. Objetivo
 - `POST /contents` valida e grava pedido, capítulos, cenas e jobs; worker falso executa o plano respeitando dependências; `GET /contents/{uid}` mostra status; refazer cena recria só o necessário.
 - Sem videomaker (decisão de 2026-11-27). Contrato do pedido: `docs/contracts/content-request.md`.

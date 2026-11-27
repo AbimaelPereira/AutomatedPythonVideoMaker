@@ -1,0 +1,56 @@
+# API de conteúdos (estado atual)
+
+Fluxo ponta a ponta já funciona **com worker falso** (gera arquivos marcador, não mídia). Motor de render novo ainda não existe.
+Contrato do pedido: `docs/contracts/content-request.md`. Plano original: `docs/contracts/2026-11-27-fluxo-contents-fake.md`.
+
+## Endpoints (Bearer token; marca vem do token)
+
+| Método | Rota | Faz |
+|---|---|---|
+| `POST` | `/contents` | Valida (`ContentRequest`), checa assets, grava conteúdo + capítulos + cenas + jobs numa transação. 201 `{uid, status, scenes, jobs}`; 422 com `loc`. |
+| `GET` | `/contents/{uid}` | Status derivado dos jobs: `steps` por etapa, `scenes[]`, chaves de saída. Outra marca -> 404. |
+| `PUT` | `/contents/{uid}/scenes/{position}` | Refaz cena. Body `{request: Scene\|null, force}`. Mesmo hash sem `force` -> `replanned: false`. Job `running` -> 409. |
+| `GET` | `/assets` | Lista chaves de asset (já existia). |
+
+## Jobs
+
+- Vídeo: `prepare`×N, `preview`×N (se `preview`), `render_video`×N, `render_audio`, `concat_video`, `mux` → 2N+3 (3N+3 com preview).
+- Imagem: `prepare`×N, `render_image`×N.
+- Dependências em `api/app/jobs/plan.py` (`DEPENDENCIES`, `ready_jobs`):
+  - `preview`/`render_video`/`render_image` ← `prepare` da cena
+  - `render_audio` ← todos `prepare` · `concat_video` ← todos `render_video` · `mux` ← `concat_video` + `render_audio`
+- Refazer cena: jobs novos; antigos `status=superseded`, `superseded_by=<novo>`. Status só conta jobs vigentes.
+- Falha: retry automático até `MAX_RETRIES=2`, depois `failed`; dependentes ficam `pending`.
+
+## Status
+
+- Conteúdo: `queued` → `preparing` → `prepared` → `rendering` → `rendered` | `failed`.
+- Cena: `pending` → `preparing` → `prepared` → `previewed` → `rendering` → `rendered` | `failed`.
+- Calculado em `api/app/contents/status.py`; o worker grava como cache nas colunas `status`.
+
+## Worker
+
+- `cd api && uv run python -m worker` (loop) ou `--once` (esvazia a fila e sai).
+- Claim com `FOR UPDATE SKIP LOCKED`; executores falsos em `api/worker/executors.py`; storage local em `settings.STORAGE_DIR` (`storage/contents/{uid}/...`).
+- Falha simulada: env `FAKE_FAIL_JOB_TYPES=render_video`.
+- Para plugar o motor real: trocar os executores de `executors.py` mantendo chaves e colunas da tabela do plano.
+
+## Código
+
+| Arquivo | Conteúdo |
+|---|---|
+| `api/app/contents/schemas.py` | `ContentRequest`, `Settings`, `Scene`, `VisualElement*`, `*Placement` |
+| `api/app/contents/settings.py` | `deep_merge`, `brand_settings` |
+| `api/app/contents/service.py` / `router.py` | POST/GET/PUT |
+| `api/app/contents/status.py` | status derivado |
+| `api/app/jobs/plan.py` | `build_plan`, `replan_scene`, dependências, retry |
+| `api/worker/` | `__main__`, `loop`, `executors`, `storage` |
+| `api/tests/` | 83 testes; fixtures em `tests/fixtures/requests/` |
+
+## Decisões tomadas
+
+- Contrato vence o plano: superseded (não reset), retry 2×, imagem com N cenas.
+- `output.quality`: `low|medium|high`; `output` opcional (padrão `9:16`/`high`).
+- Placement no formato do motor antigo (ver contrato).
+- Defaults da marca não passam pela checagem de existência de assets.
+- `loc` do 422 de asset inexistente sem prefixo `body`; erros de schema do FastAPI trazem `body`.

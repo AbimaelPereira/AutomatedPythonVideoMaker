@@ -25,30 +25,37 @@ class Strict(BaseModel):
 
 
 # ---------- placement ----------
+# Mesmo formato do motor antigo:
+#   anchor: [x, y]  x: left|center|right|"70%"|px  •  y: top|center|bottom|"50%"|px
+#   width:  "70%" | px   (só visual; é teto, a proporção do elemento vence)
+#   region: "30%" | px   (só legenda; largura da faixa, começa onde anchor[0] indica)
+#   safe_area: px        (só em settings.placement; substitui padding_top/bottom/side)
 
-Anchor = Literal[
-    "top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right"
-]
+Percent = Annotated[str, Field(pattern=r"^(100(\.0+)?|[1-9]?[0-9](\.[0-9]+)?)%$")]
+Px = Annotated[int, Field(ge=0)]
+AnchorX = Literal["left", "center", "right"] | Percent | Px
+AnchorY = Literal["top", "center", "bottom"] | Percent | Px
+Size = Percent | Annotated[int, Field(gt=0)]
 
 
 class SafeArea(Strict):
-    top: int | None = Field(None, ge=0)
-    bottom: int | None = Field(None, ge=0)
-    side: int | None = Field(None, ge=0)
+    top: Px | None = None
+    bottom: Px | None = None
+    side: Px | None = None
 
 
-class Region(Strict):
-    x: float = Field(ge=0, le=1)
-    y: float = Field(ge=0, le=1)
-    width: float = Field(gt=0, le=1)
-    height: float = Field(gt=0, le=1)
-
-
-class Placement(Strict):
-    anchor: Anchor | None = None
-    width: float | None = Field(None, gt=0, le=1)
-    region: Region | None = None
+class GlobalPlacement(Strict):
     safe_area: SafeArea | None = None
+
+
+class VisualPlacement(Strict):
+    anchor: tuple[AnchorX, AnchorY] | None = None
+    width: Size | None = None
+
+
+class SubtitlePlacement(Strict):
+    anchor: tuple[AnchorX, AnchorY] | None = None
+    region: Size | None = None
 
 
 # ---------- tts ----------
@@ -101,7 +108,7 @@ class Subtitle(Strict):
     highlight_color: str | None = None
     stroke_color: str | None = None
     stroke_width: int | None = Field(None, ge=0)
-    placement: Placement | None = None
+    placement: SubtitlePlacement | None = None
 
 
 class BackgroundAudio(Strict):
@@ -143,14 +150,14 @@ class Settings(Strict):
     subtitle: Subtitle | None = None
     background: Background | None = None
     transitions: Transitions | None = None
-    placement: Placement | None = None
+    placement: GlobalPlacement | None = None
 
 
 # ---------- elementos visuais ----------
 
 
 class _VisualBase(Strict):
-    placement: Placement | None = None
+    placement: VisualPlacement | None = None
     start: float | None = Field(None, ge=0)
     end: float | None = Field(None, ge=0)
     animation: str | None = None

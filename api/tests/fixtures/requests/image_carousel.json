@@ -21,7 +21,10 @@
           "text": "Slide 1",
           "font": "assets/fonts/Inter/Inter-700.ttf",
           "placement": {
-            "anchor": "center"
+            "anchor": [
+              "center",
+              "center"
+            ]
           }
         }
       ]
@@ -33,7 +36,10 @@
           "text": "Slide 2",
           "font": "assets/fonts/Inter/Inter-700.ttf",
           "placement": {
-            "anchor": "center"
+            "anchor": [
+              "center",
+              "center"
+            ]
           }
         }
       ]
@@ -45,7 +51,10 @@
           "text": "Slide 3",
           "font": "assets/fonts/Inter/Inter-700.ttf",
           "placement": {
-            "anchor": "center"
+            "anchor": [
+              "center",
+              "center"
+            ]
           }
         }
       ]

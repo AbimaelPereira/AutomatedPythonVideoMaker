@@ -15,8 +15,11 @@
     },
     "subtitle": {
       "placement": {
-        "anchor": "bottom",
-        "width": 0.7
+        "anchor": [
+          "center",
+          "bottom"
+        ],
+        "region": "70%"
       }
     }
   },
@@ -28,13 +31,11 @@
           "type": "icon",
           "name": "star",
           "placement": {
-            "anchor": "top_right",
-            "region": {
-              "x": 0.7,
-              "y": 0.05,
-              "width": 0.2,
-              "height": 0.2
-            }
+            "anchor": [
+              "90%",
+              54
+            ],
+            "width": 240
           }
         }
       ]
@@ -47,8 +48,11 @@
           "text": "Outra cena larga.",
           "font": "assets/fonts/Inter/Inter-700.ttf",
           "placement": {
-            "anchor": "center",
-            "width": 0.8
+            "anchor": [
+              "center",
+              "center"
+            ],
+            "width": "80%"
           }
         }
       ]

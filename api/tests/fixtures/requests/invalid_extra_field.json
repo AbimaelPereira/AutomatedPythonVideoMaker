@@ -27,8 +27,11 @@
           "text": "Primeira cena.",
           "font": "assets/fonts/Inter/Inter-700.ttf",
           "placement": {
-            "anchor": "center",
-            "width": 0.8
+            "anchor": [
+              "center",
+              "center"
+            ],
+            "width": "80%"
           }
         }
       ]
@@ -41,8 +44,11 @@
           "text": "Segunda cena.",
           "font": "assets/fonts/Inter/Inter-700.ttf",
           "placement": {
-            "anchor": "center",
-            "width": 0.8
+            "anchor": [
+              "center",
+              "center"
+            ],
+            "width": "80%"
           }
         }
       ],
@@ -59,8 +65,11 @@
           "text": "Terceira cena.",
           "font": "assets/fonts/Inter/Inter-700.ttf",
           "placement": {
-            "anchor": "center",
-            "width": 0.8
+            "anchor": [
+              "center",
+              "center"
+            ],
+            "width": "80%"
           }
         }
       ],

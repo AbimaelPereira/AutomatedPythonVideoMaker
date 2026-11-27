@@ -67,6 +67,27 @@ Campos `narration`, `background`, `visual_elements`, `subtitle`, `motion`, `filt
 | `./assets/images/...` | `assets/images/...` |
 | `tts.audio_file` (`local_file`) | chave em `assets/narrations/...` |
 
+## Placement
+
+Mesmo formato do motor antigo. Três modelos, cada um aceito só no seu lugar (campo fora do lugar -> 422):
+
+| Onde | Modelo | Campos |
+|---|---|---|
+| `settings.placement` | `GlobalPlacement` | `safe_area` |
+| `subtitle.placement` | `SubtitlePlacement` | `anchor`, `region` |
+| `visual_elements[].placement` | `VisualPlacement` | `anchor`, `width` |
+
+```jsonc
+"anchor": ["right", "center"],   // [x, y]; x: left|center|right|"70%"|px · y: top|center|bottom|"50%"|px
+"width":  "70%",                 // visual: % da área segura ou px (>0); é TETO, a proporção do elemento vence
+"region": "30%",                 // legenda: largura da faixa (% ou px); começa onde anchor[0] indica
+"safe_area": { "top": 960, "bottom": 960, "side": 60 }   // px; substitui padding_top/bottom/side
+```
+
+- Percentual: string `0%`..`100%` (decimais ok). Px: inteiro >= 0.
+- `placement` ausente: o motor usa o layout padrão (stack + safe_area da marca/ratio).
+- Regras de cálculo (anchor dentro da área segura, clamp de altura) são do motor; a API só valida forma.
+
 ## Chaves de asset
 
 - Todo campo que aponta para arquivo/pasta usa o tipo `AssetKey` (str, prefixo `assets/`, sem `..`, sem `./`, sem caminho absoluto).
