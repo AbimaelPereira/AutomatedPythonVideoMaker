@@ -12,7 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.contents.defaults import (
-    ANIMATION_DURATION_MS, DEFAULT_SCENE_DURATION, FILL, MOTION_INTENSITY, SUBTITLE, SUBTITLE_SHADOW, TEXT_BOX,
+    ANIMATION_DURATION_MS, DEFAULT_SCENE_DURATION, FILL, JUNCTION_FPS, MOTION_INTENSITY, SUBTITLE, SUBTITLE_SHADOW, TEXT_BOX,
     output_size,
 )
 from app.contents.models import Chapter, Content, Scene
@@ -68,7 +68,29 @@ def _element_motion(motion: dict | None) -> dict | None:
 
 
 def _resolve_shadow(shadow: dict | None) -> dict | None:
-    return None if not shadow else {**SUBTITLE_SHADOW, **shadow}
+    """None -> sem sombra; dict (inclusive `{}`) -> default completado com os campos informados."""
+    return None if shadow is None else {**SUBTITLE_SHADOW, **shadow}
+
+
+def junction_frames(settings: dict) -> int:
+    """T (frames) da emenda do conteúdo; 0 = desligada."""
+    return int(round(float((settings.get("junction") or {}).get("duration") or 0) * JUNCTION_FPS))
+
+
+def junction_sides(positions: list[int], settings_by_pos: dict[int, dict], position: int) -> tuple[int, int, int, str]:
+    """`(T, in_frames, out_frames, type)` da cena: `type` efetivo de N governa N -> N+1; `none` = corte seco."""
+    me = settings_by_pos[position]
+    t = junction_frames(me)
+    if t <= 0:
+        return 0, 0, 0, (me.get("junction") or {}).get("type") or "fade"
+    i = positions.index(position)
+
+    def active(pos: int) -> bool:
+        return (settings_by_pos[pos].get("junction") or {}).get("type") != "none"
+
+    out_f = t if i < len(positions) - 1 and active(position) else 0
+    in_f = t if i > 0 and active(positions[i - 1]) else 0
+    return t, in_f, out_f, (me.get("junction") or {}).get("type") or "fade"
 
 
 # ---------- materiais gerados (com hash para dedupe) ----------
@@ -179,7 +201,8 @@ def _fill_plan(all_scenes: list[Scene], scene: Scene, uid: str, source: str, slo
     return plan
 
 
-def _sfx_start_ms(sfx: dict, words: list[dict], duration_ms: int, transitions: dict, position: int, i: int) -> tuple[int, str]:
+def _sfx_start_ms(sfx: dict, words: list[dict], duration_ms: int, transitions: dict, position: int, i: int,
+                  out_frames: int = 0) -> tuple[int, str]:
     """(start_ms relativo à cena, anchor) de um SFX (contrato 3.3)."""
     at = sfx["at"]
     if at.get("ms") is not None:
@@ -194,7 +217,10 @@ def _sfx_start_ms(sfx: dict, words: list[dict], duration_ms: int, transitions: d
     elif at.get("transition") == "in":
         base, anchor = 0, "transition_in"
     else:
-        tail = int(round(float(transitions["duration"]) * 1000)) if transitions.get("enabled") else 0
+        if out_frames > 0:  # emenda ativa: a saída é a própria emenda
+            tail = int(round(out_frames * 1000 / JUNCTION_FPS))
+        else:
+            tail = int(round(float(transitions["duration"]) * 1000)) if transitions.get("enabled") else 0
         base, anchor = duration_ms - tail, "transition_out"
     return base + int(sfx.get("offset_ms") or 0), anchor
 
@@ -244,8 +270,10 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
 
     all_scenes, chapters = _content_scenes(session, content)
     per_scene: dict[int, list[Material]] = {}
+    eff_by_pos: dict[int, dict] = {}
     for s in all_scenes:
         st, sc, _ = _effective_for(content, s, chapters)
+        eff_by_pos[s.position] = st
         per_scene[s.id] = scene_materials(st, sc, out_w, out_h)
     shared = dedupe.shared_hashes([m.hash for m in mats] for mats in per_scene.values())
     mats_by_slot = {m.slot: m for m in per_scene.get(scene.id, [])}
@@ -266,6 +294,11 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             )
         return done[m.hash], done[m.hash]["key"]
 
+    jn_total, jn_in, jn_out, jn_type = (0, 0, 0, "fade")
+    if not is_image:
+        jn_total, jn_in, jn_out, jn_type = junction_sides(
+            [x.position for x in all_scenes], eff_by_pos, scene.position)
+
     # --- narração e duração ---
     narration = None
     tts_resolved = None
@@ -283,8 +316,13 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         explicit = sc.get("duration")
         if explicit is not None:
             duration_ms = max(duration_ms or 0, int(round(float(explicit) * 1000)))
+        elif duration_ms is not None:
+            duration_ms += int(round(jn_out * 1000 / JUNCTION_FPS))  # a fala não perde o trecho da emenda
         if duration_ms is None:
             duration_ms = int(DEFAULT_SCENE_DURATION * 1000)
+        if jn_total > 0 and int(round(duration_ms * JUNCTION_FPS / 1000)) < 2 * jn_total + 1:
+            raise ValueError(f"scene {scene.position}: duração curta demais para junction.duration "
+                             f"(precisa de pelo menos 2T+1 frames, T={jn_total})")
 
     # --- settings resolvidos ---
     bg = settings.get("background") or {}
@@ -339,6 +377,9 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             sub["enabled"] = False
         r_settings.update(tts=tts_resolved, subtitle=sub, transitions=settings["transitions"],
                           audio=settings["audio"])
+        if jn_total > 0:  # desligada: nenhuma chave nova (compatível com o studio sem junctions)
+            r_settings["transitions"] = {**settings["transitions"], "in": jn_in == 0, "out": jn_out == 0}
+            r_settings["junction"] = {"type": jn_type, "frames": jn_total, "in_frames": jn_in, "out_frames": jn_out}
 
     # --- elementos visuais ---
     words = (narration or {}).get("words") or []
@@ -396,7 +437,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             key = fx["source"]
             if fx["type"] == "directory":
                 key = pick.pick_file(key, seed=f"{content.uid}|s{scene.position}|sfx{i}", exts=pick.AUDIO_EXT)
-            start_ms, anchor = _sfx_start_ms(fx, words, duration_ms, settings["transitions"], scene.position, i)
+            start_ms, anchor = _sfx_start_ms(fx, words, duration_ms, settings["transitions"], scene.position, i, jn_out)
             vol = fx.get("volume")
             r_sfx.append({"key": key, "volume": 1.0 if vol is None else vol, "start_ms": start_ms, "anchor": anchor})
         scene_body.update(duration_ms=duration_ms, narration=narration, motion=sc.get("motion"),
@@ -417,8 +458,14 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
 
 
 def _drop_null_v2_keys(data: dict[str, Any]) -> None:
-    """Omite `subtitle.shadow` e `element.motion` quando null: o schema do studio (extra=forbid) ainda não os
+    """Omite `junction`/`transitions.in|out` com emenda desligada e `subtitle.shadow`/`element.motion` quando null: o schema do studio (extra=forbid) ainda não os
     conhece; ausente == null para ele e para o schema da API (default None)."""
+    if data["settings"].get("junction") is None:
+        data["settings"].pop("junction", None)
+        tr = data["settings"].get("transitions")
+        if tr is not None:
+            tr.pop("in", None)
+            tr.pop("out", None)
     sub = data["settings"].get("subtitle")
     if sub is not None and sub.get("shadow") is None:
         sub.pop("shadow", None)

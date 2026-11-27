@@ -54,6 +54,18 @@ class RTransitions(_S):
     enabled: bool
     type: str
     duration: float = Field(ge=0)
+    # Lados em que a transição de cor vale (false = coberto por emenda). Só emitidos com junction ligada.
+    in_: bool = Field(True, alias="in")
+    out: bool = True
+
+
+class RJunction(_S):
+    """Emenda da cena: `type` = emenda de saída (N -> N+1); `*_frames` = overlap efetivo de cada lado (0 ou `frames`)."""
+
+    type: str
+    frames: int = Field(ge=0)
+    in_frames: int = Field(ge=0)
+    out_frames: int = Field(ge=0)
 
 
 class RSafeArea(_S):
@@ -153,6 +165,7 @@ class RVideoSettings(_S):
     placement: RPlacement
     background: RBackground
     audio: RAudio
+    junction: RJunction | None = None
 
 
 class RImageSettings(_S):
