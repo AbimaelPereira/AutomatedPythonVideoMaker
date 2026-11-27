@@ -31,7 +31,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 2. **Compositor de quadro**: monta um quadro a partir do `resolved` (fundo, elementos, legenda). Serve:
    - ao `preview`, em baixa qualidade, para revisar a cena antes do render;
    - ao `render_image`.
-   - Decidir: o instante da cena que o preview mostra (proposta: meio da cena, com a frase da legenda daquele momento); quadro parado para elemento animado e fundo em vídeo; quadro parado para elemento animado e fundo em vídeo. Resolvido: o preview mostra o meio da cena (t = duração/2) com a frase da legenda daquele instante; aprovação via `preview: "approve"` + `POST /contents/{uid}/approve` (contrato `docs/contracts/2026-11-27-preview-approve.md`).
+   - Resolvido: o preview mostra o meio da cena (t = duração/2) com a frase da legenda daquele instante; quadro parado para elemento animado e fundo em vídeo; aprovação via `preview: "approve"` + `POST /contents/{uid}/approve` (contrato `docs/contracts/2026-11-27-preview-approve.md`).
 3. **`render_video`** por cena (só FFmpeg, ver abaixo).
 4. **`render_audio`, `concat_video` e `mux`** reais.
 5. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
