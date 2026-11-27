@@ -1,0 +1,24 @@
+# studio/
+
+Motor de render novo (desenho em `docs/reestruturacao.md`, contrato em `docs/contracts/2026-11-27-studio-v1.md`). Só compõe e renderiza: recebe o `resolved` + arquivos já prontos no storage e grava arquivos. Sem IA, rede, banco nem import de `api/` ou `_videomaker/`.
+
+## Stack
+- Python 3.12 via `uv`; pydantic v2 (schema do resolved, `extra="forbid"`), Pillow (só medir fonte), FFmpeg/ffprobe do PATH (local: 4.4.2) por subprocess.
+- CLI instalável: `studio` (`studio.cli:main`). stdout = uma linha JSON; stderr = log. Códigos: 0 ok, 1 interno, 2 invalid_input, 3 missing_file, 4 ffmpeg_failed, 5 unsupported.
+
+## Comandos
+- `uv sync` · `uv run pytest` (requer ffmpeg/ffprobe) · `uv run pytest --update-golden` (regrava `tests/golden/*.png`).
+- `uv run studio validate --input r.json [--kind video|image]`
+- `uv run studio frame --input r.json --storage-root <dir> --out x.png [--t-ms N] [--scale 0.5]`
+- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`). Faltam `render-scene`, `render-audio`, `concat`, `mux` (S2-S4).
+
+## Estrutura (`studio/studio/`)
+- `cli.py` comandos e saída JSON · `errors.py` erros com código · `schema.py` resolved + `check_supported` (recursos V2 -> 5).
+- `paths.py` chave -> caminho (normpath, sem symlink; fora da raiz -> 2, inexistente -> 3).
+- `graph.py` `build_scene_graph(resolved, mode, ctx, t_ms) -> (inputs, filter_complex, maps)`: **único compositor**; `frame` usa `mode="frame"` (mesmo grafo + `trim=start=t`, PTS absoluto, `-frames:v 1`); S2 usa `mode="video"`.
+- `layout.py` placement/safe area · `ass.py` legenda (família nameID 1, calibração de tamanho PIL/libass, frases, classic/karaoke) · `quality.py` tabela de encode · `probe.py` ffprobe · `ffmpeg.py` execução.
+
+## Testes
+- `tests/fixtures/` é uma raiz de storage em miniatura (fonte Inter da marca `default`, PNG alpha, jpg, mp4 2 s, wav); regenerar binários: `python tests/make_fixtures.py`, resolved: `python tests/gen_resolved.py`.
+- Golden de quadro por PSNR >= 35 dB (depende da versão do ffmpeg/libass; regravar com `--update-golden` ao trocar de versão).
+- Cuidado: caminhos em filtros ffmpeg vão entre aspas simples (`ass.fq`); expressões de motion usam `t` (scale `eval=frame` e `crop`).

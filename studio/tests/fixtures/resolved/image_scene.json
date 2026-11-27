@@ -1,0 +1,44 @@
+{
+  "version": 1,
+  "output": {
+    "ratio": "9:16",
+    "quality": "low",
+    "width": 360,
+    "height": 640
+  },
+  "settings": {
+    "placement": {
+      "safe_area": {
+        "top": 40,
+        "bottom": 120,
+        "side": 20
+      }
+    },
+    "background": {
+      "visual": {
+        "type": "color",
+        "color": "#336633"
+      }
+    }
+  },
+  "scene": {
+    "position": 1,
+    "chapter_position": null,
+    "visual_elements": [
+      {
+        "type": "image",
+        "source_type": "image",
+        "key": "assets/images/logo.png",
+        "width": 200,
+        "height": 120,
+        "placement": {
+          "anchor": [
+            "right",
+            "bottom"
+          ],
+          "width": 150
+        }
+      }
+    ]
+  }
+}

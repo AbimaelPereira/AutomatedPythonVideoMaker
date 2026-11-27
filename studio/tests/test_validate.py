@@ -1,0 +1,98 @@
+"""Códigos de saída: 2 (inválido), 3 (arquivo ausente), 5 (V2)."""
+
+import json
+
+import pytest
+
+from conftest import FIXTURES, resolved_path
+
+
+def load(name):
+    with open(resolved_path(name)) as f:
+        return json.load(f)
+
+
+def write(tmp_path, data, name="r.json"):
+    p = tmp_path / name
+    p.write_text(json.dumps(data))
+    return p
+
+
+@pytest.mark.parametrize("case", ["color_classic", "image_karaoke_element", "video_segments_zoom", "image_scene"])
+def test_validate_ok(case, run_studio):
+    code, res = run_studio("validate", "--input", resolved_path(case))
+    assert code == 0 and res["ok"] is True
+    assert res["kind"] == ("image" if case == "image_scene" else "video")
+
+
+def test_validate_extra_field_is_2(tmp_path, run_studio):
+    d = load("color_classic")
+    d["scene"]["surprise"] = 1
+    code, res = run_studio("validate", "--input", write(tmp_path, d))
+    assert code == 2 and res["error"] == "invalid_input" and res["ok"] is False
+
+
+def test_validate_bad_values_are_2(tmp_path, run_studio):
+    d = load("color_classic")
+    d["settings"]["subtitle"]["max_words"] = 13
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 2
+    d = load("color_classic")
+    d["settings"]["background"]["visual"] = {"type": "image"}  # sem key
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 2
+    (tmp_path / "bad.json").write_text("{nao json")
+    assert run_studio("validate", "--input", tmp_path / "bad.json")[0] == 2
+
+
+def test_validate_kind_mismatch_is_2(run_studio):
+    assert run_studio("validate", "--input", resolved_path("image_scene"), "--kind", "video")[0] == 2
+
+
+def test_missing_file_is_3(tmp_path, run_studio):
+    d = load("color_classic")
+    d["settings"]["subtitle"]["font"]["key"] = "assets/fonts/Nope/X.ttf"
+    code, res = run_studio("frame", "--input", write(tmp_path, d), "--storage-root", FIXTURES,
+                           "--out", tmp_path / "o.png")
+    assert code == 3 and res["error"] == "missing_file" and "Nope" in res["message"]
+
+
+def test_key_outside_root_is_2(tmp_path, run_studio):
+    d = load("color_classic")
+    d["settings"]["subtitle"]["font"]["key"] = "../../etc/passwd"
+    code, res = run_studio("frame", "--input", write(tmp_path, d), "--storage-root", FIXTURES,
+                           "--out", tmp_path / "o.png")
+    assert code == 2
+
+
+def test_input_not_found_is_3(tmp_path, run_studio):
+    assert run_studio("validate", "--input", tmp_path / "x.json")[0] == 3
+
+
+def test_text_box_is_5(tmp_path, run_studio):
+    d = load("color_classic")
+    d["scene"]["visual_elements"] = [{"type": "text_box", "text": "oi", "start": 0, "end": 1}]
+    code, res = run_studio("validate", "--input", write(tmp_path, d))
+    assert code == 5 and res["error"] == "unsupported"
+
+
+@pytest.mark.parametrize("patch", ["filters", "animation", "video_el", "transition", "motion"])
+def test_v2_features_are_5(patch, tmp_path, run_studio):
+    d = load("image_karaoke_element")
+    if patch == "filters":
+        d["scene"]["filters"] = ["blur"]
+    elif patch == "animation":
+        d["scene"]["visual_elements"][0]["animation"] = "slide_in"
+    elif patch == "video_el":
+        d["scene"]["visual_elements"][0]["type"] = "video"
+    elif patch == "transition":
+        d["settings"]["transitions"] = {"enabled": True, "type": "zoom", "duration": 0.5}
+    else:
+        d["scene"]["motion"] = {"type": "shake"}
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 5
+
+
+def test_bad_args_json_error(run_studio, capsys):
+    from studio.cli import main
+
+    assert main(["frame", "--input", "x"]) == 2
+    out = capsys.readouterr().out.strip().splitlines()[-1]
+    assert json.loads(out)["code"] == 2
