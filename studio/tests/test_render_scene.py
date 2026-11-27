@@ -100,7 +100,7 @@ def test_errors(tmp_path, run_studio):
     assert run_studio("render-scene", "--input", resolved_path("image_scene"), "--storage-root", FIXTURES,
                       "--out", x)[0] == 2
     assert run_studio("render-scene", "--input", resolved_path("color_classic"), "--storage-root", FIXTURES,
-                      "--out", x, "--overlap-frames", "3")[0] == 5
+                      "--out", x, "--junction-frames", "999")[0] == 2  # N < 2T+1
     assert run_studio("render-scene", "--input", resolved_path("color_classic"), "--storage-root",
                       tmp_path, "--out", x)[0] == 3
 
@@ -170,3 +170,53 @@ def test_transition_unknown_is_5(tmp_path, run_studio):
     rp.write_text(json.dumps(d))
     code, res = run_studio("render-scene", "--input", rp, "--storage-root", FIXTURES, "--out", tmp_path / "o.mp4")
     assert code == 5
+
+
+# ---------------- junctions: keyframes e transição por lado ----------------
+def keyframes(path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v", "-show_entries", "packet=flags",
+                        "-of", "csv=p=0", str(path)], capture_output=True, text=True, check=True)
+    return [i for i, ln in enumerate(r.stdout.splitlines()) if ln.startswith("K")]
+
+
+def test_junction_keyframes(tmp_path, run_studio):
+    d = json.load(open(resolved_path("video_segments_zoom")))
+    n = round(d["scene"]["duration_ms"] * 30 / 1000)
+    out = tmp_path / "o.mp4"
+    assert run_studio("render-scene", "--input", resolved_path("video_segments_zoom"), "--storage-root",
+                      FIXTURES, "--out", out, "--junction-frames", "15")[0] == 0
+    kf = keyframes(out)
+    assert {0, 15, n - 15} <= set(kf)
+
+
+def test_junction_too_short(tmp_path, run_studio):
+    d = json.load(open(resolved_path("color_classic")))
+    n = round(d["scene"]["duration_ms"] * 30 / 1000)
+    out = tmp_path / "o.mp4"
+    code, res = run_studio("render-scene", "--input", resolved_path("color_classic"), "--storage-root",
+                           FIXTURES, "--out", out, "--junction-frames", str((n - 1) // 2 + 1))
+    assert code == 2 and res["error"] == "invalid_input" and not out.exists()
+    # no limite (N == 2T+1) passa
+    assert run_studio("render-scene", "--input", resolved_path("color_classic"), "--storage-root",
+                      FIXTURES, "--out", out, "--junction-frames", str((n - 1) // 2))[0] == 0
+
+
+@pytest.mark.parametrize("sides", [(False, True), (True, False), (False, False)])
+def test_transition_per_side(sides, tmp_path, run_studio):
+    d = json.load(open(resolved_path("video_segments_zoom")))
+    d["settings"]["transitions"] = {"enabled": True, "type": "fade", "duration": 0.5, "in": sides[0],
+                                    "out": sides[1]}
+    rp = tmp_path / "r.json"
+    rp.write_text(json.dumps(d))
+    out = tmp_path / "o.mp4"
+    assert run_studio("render-scene", "--input", rp, "--storage-root", FIXTURES, "--out", out)[0] == 0
+    n = round(d["scene"]["duration_ms"] * 30 / 1000)
+    first, last = tmp_path / "f.png", tmp_path / "l.png"
+    extract(str(out), 0, first)
+    extract(str(out), n - 1, last)
+
+    def mean(p):
+        return float(np.asarray(Image.open(p).convert("L")).mean())
+
+    assert (mean(first) < 5) == sides[0]
+    assert (mean(last) < 30) == sides[1]

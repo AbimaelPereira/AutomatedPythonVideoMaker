@@ -14,7 +14,7 @@ import time
 
 from .audio import cmd_render_audio
 from .concat import cmd_concat, cmd_mux
-from .errors import FfmpegFailed, InvalidInput, MissingFile, StudioError, Unsupported
+from .errors import FfmpegFailed, InvalidInput, MissingFile, StudioError
 from .ffmpeg import log, run_ffmpeg
 from .graph import Ctx, build_scene_graph
 from .paths import check_keys
@@ -81,10 +81,9 @@ def _run_atomic(ffmpeg: str, args: list[str], out: str, tmp_ext: str = ".tmp") -
 
 
 def cmd_render_scene(a, work_dir: str) -> dict:
-    if a.overlap_frames < 0:
-        raise InvalidInput("--overlap-frames deve ser >= 0")
-    if a.overlap_frames > 0:
-        raise Unsupported("overlap_frames > 0 (V2)")
+    T = a.junction_frames
+    if T < 0:
+        raise InvalidInput("--junction-frames deve ser >= 0")
     r = parse_resolved(_read_json(a.input))
     if not isinstance(r, ResolvedVideoScene):
         raise InvalidInput("render-scene exige cena de vídeo")
@@ -96,7 +95,9 @@ def cmd_render_scene(a, work_dir: str) -> dict:
     n = scene_frames(r.scene.duration_ms, fps)
     ctx = Ctx(a.storage_root, work_dir, a.ffmpeg, a.ffprobe)
     inputs, fc, maps = build_scene_graph(r, "video", ctx)
-    kf = "expr:eq(n,0)" + (f"+eq(n,{n - a.overlap_frames})" if a.overlap_frames > 0 else "")
+    if T > 0 and n < 2 * T + 1:
+        raise InvalidInput(f"cena com {n} quadros < 2T+1 (T={T}): curta demais para as emendas")
+    kf = "expr:eq(n,0)" + (f"+eq(n,{T})+eq(n,{n - T})" if T > 0 else "")
     args = [x for grp in inputs for x in grp]
     _run_atomic(a.ffmpeg, [*args, "-filter_complex", fc, *maps, "-frames:v", str(n), "-r", str(fps),
                            *encode_args(r.output.quality), "-force_key_frames", kf,
@@ -128,7 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--input", required=True)
     rs.add_argument("--storage-root", required=True)
     rs.add_argument("--out", required=True)
-    rs.add_argument("--overlap-frames", type=int, default=0)
+    rs.add_argument("--junction-frames", type=int, default=0)
     ra = sp.add_parser("render-audio", parents=[common])
     ra.add_argument("--input", required=True)
     ra.add_argument("--storage-root", required=True)

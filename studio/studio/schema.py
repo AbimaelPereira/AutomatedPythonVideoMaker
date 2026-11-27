@@ -65,9 +65,20 @@ class RSubtitle(_S):
 
 
 class RTransitions(_S):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
     enabled: bool
     type: str
     duration: float = Field(ge=0)
+    in_: bool = Field(True, alias="in")    # aplica no início da cena (False: emenda ativa nesse lado)
+    out: bool = True                       # aplica no fim da cena
+
+
+class RJunction(_S):
+    """Emenda com mistura (contrato studio-junctions 3.2). `type` governa a saída (N -> N+1)."""
+    type: str = "fade"
+    frames: int = Field(0, ge=0)
+    in_frames: int = Field(0, ge=0)
+    out_frames: int = Field(0, ge=0)
 
 
 class RSafeArea(_S):
@@ -145,6 +156,7 @@ class RVideoSettings(_S):
     tts: dict[str, Any] | None = None
     subtitle: RSubtitle
     transitions: RTransitions
+    junction: RJunction | None = None
     placement: RPlacement
     background: RBackground
     audio: RAudio | None = None
