@@ -83,6 +83,16 @@ def main():
         }]},
     }
 
+    # --- V5: transições (sem legenda na janela; 1 fixture por tipo)
+    for tt in ("fade", "fade_white", "zoom_in", "zoom_out", "slide_left", "slide_right", "slide_up",
+               "slide_down", "blur"):
+        d = base_video({"type": "image", "key": "assets/images/bg.jpg"})
+        d["settings"]["subtitle"]["enabled"] = False
+        d["settings"]["transitions"] = {"enabled": True, "type": tt, "duration": 0.6}
+        d["scene"]["duration_ms"] = 2000
+        d["scene"]["narration"] = None
+        cases["transition_" + tt] = d
+
     for name, data in cases.items():
         with open(os.path.join(OUT, name + ".json"), "w") as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
