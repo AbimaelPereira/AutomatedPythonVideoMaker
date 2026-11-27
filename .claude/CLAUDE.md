@@ -24,7 +24,7 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 
 ## Agentes e fluxo de feature
 
-- `/feature <descrição>`: `planner` → `db-migration` → `api-dev` (worktree; `studio-dev` suspenso até o motor novo existir) → `qa`. Ver `.claude/skills/feature/SKILL.md`.
+- `/feature <descrição>`: `planner` → `db-migration` → `api-dev` + `studio-dev` (worktree) → `qa`. Ver `.claude/skills/feature/SKILL.md`.
 - Agentes em `.claude/agents/`; contratos entre módulos em `docs/contracts/`.
 - Em worktree: `bash .claude/scripts/worktree-setup.sh` (liga venvs, `.env`, assets do repo principal).
 - `.claude/settings.json`: bloqueia edição dos `.env` e leitura de `tokens/`.

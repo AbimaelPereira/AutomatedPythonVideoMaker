@@ -10,7 +10,7 @@ Passos:
 1. `git diff main...HEAD` e `git status` para ver o que mudou; compare com o contrato em `docs/contracts/` se houver.
 2. Para cada módulo tocado:
    - api: `cd api && uv run pytest`
-   - studio: suspenso (motor será refeito).
+   - studio: `cd studio && uv run pytest` (ou o comando do studio/CLAUDE.md).
    - database:
      - `./database/flyway.sh validate` e `./database/flyway.sh info` (nada `Failed`/`Pending`).
      - `bash database/test-from-zero.sh` (migrations do zero = estrutura do `anonimo`).
