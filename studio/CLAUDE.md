@@ -17,6 +17,7 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contrato em `docs/con
 - `paths.py` chave -> caminho (normpath, sem symlink; fora da raiz -> 2, inexistente -> 3).
 - `graph.py` `build_scene_graph(resolved, mode, ctx, t_ms) -> (inputs, filter_complex, maps)`: **único compositor**; `frame` usa `mode="frame"` (mesmo grafo + `trim=start=t`, PTS absoluto, `-frames:v 1`); S2 usa `mode="video"`.
 - `timeline.py` manifesto + inícios em frames inteiros (1 frame = 1600 amostras a 48k) · `audio.py` `render-audio` (narração em bus, música por blocos loop/playlist, envelope de ducking em wav + `amultiply`, SFX `adelay`, loudnorm 2 passadas, AAC).
+- `concat.py` `concat` (assinatura ffprobe das cenas diferente -> 2; demuxer `-c copy`) e `mux` (copia vídeo e áudio; diferença > 1 frame -> 4).
 - `layout.py` placement/safe area · `ass.py` legenda (família nameID 1, calibração de tamanho PIL/libass, frases, classic/karaoke) · `quality.py` tabela de encode · `probe.py` ffprobe · `ffmpeg.py` execução.
 
 ## Testes
