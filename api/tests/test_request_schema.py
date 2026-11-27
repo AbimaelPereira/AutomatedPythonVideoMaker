@@ -41,7 +41,7 @@ def test_nem_scenes_nem_chapters():
 @pytest.mark.parametrize(
     "patch",
     [
-        lambda d: d.update(preview=True),
+        lambda d: d.update(preview="auto"),
         lambda d: d["scenes"][0].update(narration="oi"),
         lambda d: d["scenes"][0].update(motion={"type": "zoom_in"}),
         lambda d: d["scenes"][0].update(duration=2),
@@ -101,6 +101,20 @@ def test_subtitle_placement():
     SubtitlePlacement.model_validate({"anchor": ["left", "bottom"], "region": "30%"})
     with pytest.raises(_VE):
         SubtitlePlacement.model_validate({"width": "70%"})
+
+
+@pytest.mark.parametrize("val", [True, False, "x"])
+def test_preview_invalido(val):
+    d = fixture("short_scenes")
+    d["preview"] = val
+    with pytest.raises(ValidationError):
+        ContentRequest.model_validate(d)
+
+
+def test_preview_padrao_auto():
+    d = fixture("short_scenes")
+    del d["preview"]
+    assert ContentRequest.model_validate(d).preview == "auto"
 
 
 def test_global_placement():

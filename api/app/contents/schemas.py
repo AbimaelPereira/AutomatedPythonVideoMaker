@@ -303,7 +303,7 @@ def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
 class ContentRequest(Strict):
     title: str = Field(min_length=1, max_length=255)
     type: Literal["video", "image"] = "video"
-    preview: bool = False
+    preview: Literal["none", "auto", "approve"] = "auto"
     output: Output = Field(default_factory=Output)
     settings: Settings | None = None
     scenes: list[Scene] | None = Field(None, min_length=1)
@@ -315,7 +315,7 @@ class ContentRequest(Strict):
             raise ValueError("informe exatamente um de `scenes` ou `chapters`")
         if self.type == "image":
             errs: list[str] = []
-            if self.preview:
+            if "preview" in self.model_fields_set:
                 errs.append("`preview` não é permitido em type=image")
             if self.settings:
                 errs += image_errors(self.settings, "settings", False)
@@ -365,6 +365,7 @@ class SceneStatus(BaseModel):
     preview_key: str | None = None
     output_key: str | None = None
     error: str | None = None
+    approved_at: str | None = None
 
 
 class ContentStatus(BaseModel):
@@ -372,6 +373,7 @@ class ContentStatus(BaseModel):
     type: str
     title: str
     status: str
+    preview_mode: str = "auto"
     progress: Progress
     steps: list[StepStatus]
     scenes: list[SceneStatus]

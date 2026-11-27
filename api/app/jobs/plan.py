@@ -16,7 +16,7 @@ CONTENT_TYPES = {"render_audio", "concat_video", "mux"}
 # type -> o que precisa estar `done` antes (regra em código, sem coluna)
 DEPENDENCIES = {
     "preview": "prepare da mesma cena",
-    "render_video": "prepare da mesma cena",
+    "render_video": "prepare da mesma cena (preview_mode=approve: + preview done e approved_at da cena)",
     "render_image": "prepare da mesma cena",
     "render_audio": "todos os prepare",
     "concat_video": "todos os render_video",
@@ -26,7 +26,7 @@ DEPENDENCIES = {
 MAX_RETRIES = 2  # tentativas automáticas além da primeira
 
 
-def build_plan(content: Content, scenes: list[Scene], preview: bool) -> list[Job]:
+def build_plan(content: Content, scenes: list[Scene]) -> list[Job]:
     """Jobs `pending` do conteúdo inteiro (ainda não persistidos), na ordem de execução."""
     jobs: list[Job] = []
 
@@ -39,7 +39,7 @@ def build_plan(content: Content, scenes: list[Scene], preview: bool) -> list[Job
         for s in scenes:
             add("render_image", s)
         return jobs
-    if preview:
+    if content.preview_mode != "none":
         for s in scenes:
             add("preview", s)
     for s in scenes:
@@ -60,11 +60,15 @@ def current_jobs(session: Session, content_id: int) -> list[Job]:
     )
 
 
-def is_ready(job: Job, jobs: list[Job]) -> bool:
+def is_ready(job: Job, jobs: list[Job], content: Content | None = None, scene: Scene | None = None) -> bool:
     def done(pred) -> bool:
         return all(j.status == "done" for j in jobs if pred(j))
 
     t = job.type
+    if t == "render_video" and content is not None and content.preview_mode == "approve":
+        if scene is None or scene.approved_at is None:
+            return False
+        return done(lambda j: j.type in ("prepare", "preview") and j.scene_id == job.scene_id)
     if t in ("preview", "render_video", "render_image"):
         return done(lambda j: j.type == "prepare" and j.scene_id == job.scene_id)
     if t == "render_audio":
@@ -87,7 +91,8 @@ def ready_jobs(session: Session, limit: int | None = None, content_id: int | Non
     for j in pending:
         if j.content_id not in cache:
             cache[j.content_id] = current_jobs(session, j.content_id)
-        if is_ready(j, cache[j.content_id]):
+        scene = session.get(Scene, j.scene_id) if j.scene_id else None
+        if is_ready(j, cache[j.content_id], session.get(Content, j.content_id), scene):
             out.append(j)
             if limit and len(out) >= limit:
                 break

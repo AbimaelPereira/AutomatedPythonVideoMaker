@@ -16,6 +16,7 @@ class Content(Base):
     requested_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"))
     title: Mapped[str] = mapped_column(String(255))
     type: Mapped[str] = mapped_column(String(20))
+    preview_mode: Mapped[str] = mapped_column(String(10), server_default=text("'auto'"))
     status: Mapped[str] = mapped_column(String(20), server_default=text("'queued'"))
     request: Mapped[dict[str, Any]] = mapped_column(JSON)
     settings: Mapped[dict[str, Any] | None] = mapped_column(JSON)
@@ -51,6 +52,7 @@ class Scene(Base):
     resolved: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(20), server_default=text("'pending'"))
     preview_key: Mapped[str | None] = mapped_column(String(512))
+    approved_at: Mapped[datetime | None]
     output_key: Mapped[str | None] = mapped_column(String(512))
     preview_ms: Mapped[int | None]
     render_ms: Mapped[int | None]

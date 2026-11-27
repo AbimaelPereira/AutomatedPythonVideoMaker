@@ -1,6 +1,7 @@
 {
   "title": "Short de teste",
   "type": "video",
+  "preview": "none",
   "output": {
     "ratio": "9:16",
     "quality": "medium"

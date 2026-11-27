@@ -10,22 +10,23 @@ Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`:
 | `POST` | `/contents` | Valida (`ContentRequest`), checa assets, grava conteúdo + capítulos + cenas + jobs numa transação. 201 `{uid, status, scenes, jobs}`; 422 com `loc`. |
 | `GET` | `/contents/{uid}` | Status derivado dos jobs: `steps` por etapa, `scenes[]`, chaves de saída. Outra marca -> 404. |
 | `PUT` | `/contents/{uid}/scenes/{position}` | Refaz cena. Body `{request: Scene\|null, force}`. Mesmo hash sem `force` -> `replanned: false`. Job `running` -> 409. |
+| `POST` | `/contents/{uid}/approve` | Sem body. Só `preview_mode=approve`: grava `approved_at` nas cenas pendentes, libera `render_video`. 200 `ContentStatus`; 409 se não usa aprovação, nada a aprovar ou preview de alguma cena ainda não `done` (nada é aprovado). |
 | `GET` | `/assets` | Lista chaves de asset (já existia). |
 
 ## Jobs
 
-- Vídeo: `prepare`×N, `preview`×N (se `preview`), `render_video`×N, `render_audio`, `concat_video`, `mux` → 2N+3 (3N+3 com preview).
+- Vídeo: `prepare`×N, `preview`×N (se `preview` != `none`), `render_video`×N, `render_audio`, `concat_video`, `mux` → 2N+3 (3N+3 com preview).
 - Imagem: `prepare`×N, `render_image`×N.
 - Dependências em `api/app/jobs/plan.py` (`DEPENDENCIES`, `ready_jobs`):
-  - `preview`/`render_video`/`render_image` ← `prepare` da cena
+  - `preview`/`render_video`/`render_image` ← `prepare` da cena; `render_video` em `preview_mode=approve` ← também `preview` `done` + `approved_at`
   - `render_audio` ← todos `prepare` · `concat_video` ← todos `render_video` · `mux` ← `concat_video` + `render_audio`
 - Refazer cena: jobs novos; antigos `status=superseded`, `superseded_by=<novo>`. Status só conta jobs vigentes.
 - Falha: retry automático até `MAX_RETRIES=2`, depois `failed`; dependentes ficam `pending`.
 
 ## Status
 
-- Conteúdo: `queued` → `preparing` → `prepared` → `rendering` → `rendered` | `failed`.
-- Cena: `pending` → `preparing` → `prepared` → `previewed` → `rendering` → `rendered` | `failed`.
+- Conteúdo: `queued` → `preparing` → `prepared` → `awaiting_approval` (só approve) → `rendering` → `rendered` | `failed`.
+- Cena: `pending` → `preparing` → `prepared` → `previewed` | `awaiting_approval` → `rendering` → `rendered` | `failed`.
 - Calculado em `api/app/contents/status.py`; o worker grava como cache nas colunas `status`.
 
 ## Worker

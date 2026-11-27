@@ -25,3 +25,8 @@ def get(uid: str, principal: CurrentPrincipal, session: SessionDep) -> ContentSt
 @router.put("/{uid}/scenes/{position}", response_model=ContentStatus)
 def redo_scene(uid: str, position: int, body: SceneRedo, principal: CurrentPrincipal, session: SessionDep) -> ContentStatus:
     return service.redo_scene(session, principal, uid, position, body.request, body.force)
+
+
+@router.post("/{uid}/approve", response_model=ContentStatus)
+def approve(uid: str, principal: CurrentPrincipal, session: SessionDep) -> ContentStatus:
+    return service.approve(session, principal, uid)
