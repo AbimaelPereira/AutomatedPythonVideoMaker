@@ -151,9 +151,11 @@ def redo_scene(
     scene.render_ms = None
     scene.error = None
     scene.status = "pending"
-    content.video_key = None
-    content.audio_key = None
-    content.output_key = None
+    if content.type != "image" or scene.position == 1:
+        content.output_key = None
+    if content.type != "image":
+        content.video_key = None
+        content.audio_key = None
     content.error = None
     status_mod.refresh_status(session, content)
     session.commit()

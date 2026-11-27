@@ -3,8 +3,8 @@
 **/*.pyc
 **/*.pyo
 *.egg-info/
-.venv/
-**/.venv/
+.venv
+**/.venv
 venv/
 **/venv/
 venv-whisper/

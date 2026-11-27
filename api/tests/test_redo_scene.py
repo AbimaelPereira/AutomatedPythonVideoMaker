@@ -80,3 +80,16 @@ def test_asset_inexistente_422(client, session, token, cstorage):
     uid, _ = _rendered(client, session, token)
     body = {"request": {"background": {"visual": {"type": "image", "source": "assets/images/nao_existe.png"}}}}
     assert client.put(f"/contents/{uid}/scenes/1", json=body, headers=auth(token)).status_code == 422
+
+
+def test_redo_imagem_cena2_mantem_output(client, session, token, cstorage):
+    uid = client.post("/contents", json=fixture("image_carousel"), headers=auth(token)).json()["uid"]
+    c = session.scalar(select(Content).where(Content.uid == uid))
+    drain(session, content_id=c.id)
+    before = client.get(f"/contents/{uid}", headers=auth(token)).json()["output_key"]
+    assert before
+    r = client.put(f"/contents/{uid}/scenes/2", json={"force": True}, headers=auth(token))
+    assert r.status_code == 200, r.text
+    drain(session, content_id=c.id)
+    d = client.get(f"/contents/{uid}", headers=auth(token)).json()
+    assert d["status"] == "rendered" and d["output_key"] == before

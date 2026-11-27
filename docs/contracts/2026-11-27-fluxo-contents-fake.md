@@ -76,7 +76,7 @@ INSERT INTO app_brands (slug, name, defaults) VALUES
   - `render_audio` <- todos `prepare`
   - `concat_video` <- todos `render_video`
   - `mux` <- `concat_video` + `render_audio`
-- Falha: `status='failed'`, `error`, `finished_at`; sem retry automático nesta fase. Dependentes ficam `pending`.
+- Falha: `status='failed'`, `error`, `finished_at`; retry automático até `MAX_RETRIES=2` (`plan.py`), depois `failed`. Dependentes ficam `pending`.
 - Executores falsos (driver de storage local, `settings.STORAGE_DIR`), chaves gravadas:
 
 | type | arquivo | coluna |
@@ -103,10 +103,10 @@ INSERT INTO app_brands (slug, name, defaults) VALUES
 - `cd api && uv run pytest` verde.
 - `./database/flyway.sh validate` + `bash database/test-from-zero.sh` (se D1 existir).
 - Manual: token via `uv run python -m app.cli create-token`; `POST /contents` com cada fixture -> 201; inválidas -> 422 com `loc`.
-- `GET` logo após POST: `status=queued`, todos `pending`, `progress.total` = 3N+3 (sem preview).
+- `GET` logo após POST: `status=queued`, todos `pending`, `progress.total` = 2N+3 (sem preview; 3N+3 com preview).
 - Rodar worker até esvaziar: arquivos da tabela existem em `storage/contents/{uid}/`; conteúdo `rendered`; nenhum job roda antes das dependências (conferir `started_at` vs `finished_at` das deps).
 - Forçar falha em `render_video` da cena 2: conteúdo `failed`, `concat_video`/`mux` continuam `pending`.
-- `PUT .../scenes/2` com request alterado: só 5 jobs voltam a `pending`; outros continuam `done`; worker leva de volta a `rendered`. Mesmo request sem `force` -> sem mudança. Job `running` -> 409.
+- `PUT .../scenes/2` com request alterado: 5 jobs novos `pending` (antigos `superseded`, `superseded_by`=novo); outros continuam `done`; worker leva de volta a `rendered`. Mesmo request sem `force` -> sem mudança. Job `running` -> 409.
 - Token de outra marca -> 404 em GET/PUT.
 - `SELECT` via MCP em `anonimo_reestruturacao.*` não deixa resíduo dos testes.
 
