@@ -105,12 +105,7 @@ def build_scene_graph(
     c, cur = filters.apply(r.scene.filters if is_video else None, cur, env)
     chains.extend(c)
 
-    # ---------------- 4. transição (só render; `frame` mostra a cena sem transição)
-    if is_video:
-        c, cur = transitions.apply(r.settings.transitions, cur, env)
-        chains.extend(c)
-
-    # ---------------- 5. legenda
+    # ---------------- 4. legenda
     if is_video and r.settings.subtitle.enabled and r.scene.narration and r.scene.narration.words:
         sub = r.settings.subtitle
         font_path = resolve_key(ctx.storage_root, sub.font.key)
@@ -125,6 +120,12 @@ def build_scene_graph(
             f"[{cur}]ass={_q(ass_path)}:fontsdir={_q(os.path.dirname(font_path))}[sub]"
         )
         cur = "sub"
+
+    # ---------------- 5. transição por último: cobre a cena inteira, legenda inclusa (como no legado).
+    # Só render; `frame` mostra a cena sem transição.
+    if is_video:
+        c, cur = transitions.apply(r.settings.transitions, cur, env)
+        chains.extend(c)
 
     # ---------------- saída
     tail = []
