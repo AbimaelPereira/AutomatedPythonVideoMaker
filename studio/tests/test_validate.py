@@ -80,7 +80,7 @@ def test_v2_features_are_5(patch, tmp_path, run_studio):
     if patch == "filters":
         d["scene"]["filters"] = ["nao_existe"]
     elif patch == "animation":
-        d["scene"]["visual_elements"][0]["animation"] = {"in": "slide_in", "out": None, "duration_ms": 400}
+        d["scene"]["visual_elements"][0]["animation"] = {"in": "spin", "out": None, "duration_ms": 400}
     elif patch == "video_el":
         d["scene"]["visual_elements"][0]["type"] = "video"
     elif patch == "transition":
@@ -96,6 +96,8 @@ def test_v2_resolved_fields_accepted_then_5(tmp_path, run_studio):
     assert run_studio("validate", "--input", write(tmp_path, d))[0] == 0  # V6: sombra suportada
     d = load("image_karaoke_element")
     d["scene"]["visual_elements"][0]["motion"] = {"type": "zoom_in", "intensity": 0.1}
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 0  # V3: motion de elemento aceito
+    d["scene"]["visual_elements"][0]["motion"] = {"type": "shake", "intensity": 0.1}
     assert run_studio("validate", "--input", write(tmp_path, d))[0] == 5
     d = load("image_karaoke_element")
     d["scene"]["visual_elements"][0]["animation"] = {"in": None, "out": None, "duration_ms": 400}
