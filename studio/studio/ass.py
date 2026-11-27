@@ -6,7 +6,7 @@ import re
 import struct
 import tempfile
 
-from .errors import InvalidInput
+from .errors import InvalidInput, Unsupported
 from .ffmpeg import log, run_ffmpeg
 from .layout import SubtitleBox
 from .schema import RSubtitle, Word
@@ -247,3 +247,9 @@ def build_ass(
         pos = f"{{\\an{box.an}\\pos({box.cx},{box.y})}}"
         lines.append(f"Dialogue: 0,{_t(s)},{_t(e)},Default,,{ml},{mr},0,,{pos}{txt}")
     return head + "\n".join(lines) + "\n"
+
+
+def check_subtitle(sub: RSubtitle) -> None:
+    """Recursos de legenda ainda não suportados -> 5. V6 remove o bloco da sombra."""
+    if sub.shadow is not None:
+        raise Unsupported("subtitle.shadow")

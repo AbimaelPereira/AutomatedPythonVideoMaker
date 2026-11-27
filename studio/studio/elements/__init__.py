@@ -1,0 +1,26 @@
+"""Registro de tipos de `visual_elements`: `type -> ElementSpec`.
+
+Para adicionar um tipo (V1 text_box, V2 video/directory): criar `elements/<tipo>.py` com
+`build(el, ec: ElementCtx) -> ElementOut` (e `check(el)` opcional, levanta `Unsupported`) e acrescentar
+UMA linha em `REGISTRY`. `check_supported` e `graph.py` só consultam este registro.
+"""
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from . import image
+
+
+@dataclass(frozen=True)
+class ElementSpec:
+    build: Callable[[Any, Any], Any]  # (el, ElementCtx) -> ElementOut
+    check: Callable[[Any], None] | None = None  # (el) -> None | raise Unsupported
+
+
+REGISTRY: dict[str, ElementSpec] = {
+    "image": ElementSpec(image.build, image.check),
+    # V1: "text_box": ElementSpec(text_box.build, text_box.check),
+    # V2: "video": ElementSpec(video.build, video.check),
+    # V2: "directory": ElementSpec(directory.build, directory.check),
+}

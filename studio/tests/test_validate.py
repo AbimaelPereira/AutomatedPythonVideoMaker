@@ -80,7 +80,7 @@ def test_v2_features_are_5(patch, tmp_path, run_studio):
     if patch == "filters":
         d["scene"]["filters"] = ["blur"]
     elif patch == "animation":
-        d["scene"]["visual_elements"][0]["animation"] = "slide_in"
+        d["scene"]["visual_elements"][0]["animation"] = {"in": "slide_in", "out": None, "duration_ms": 400}
     elif patch == "video_el":
         d["scene"]["visual_elements"][0]["type"] = "video"
     elif patch == "transition":
@@ -88,6 +88,24 @@ def test_v2_features_are_5(patch, tmp_path, run_studio):
     else:
         d["scene"]["motion"] = {"type": "shake"}
     assert run_studio("validate", "--input", write(tmp_path, d))[0] == 5
+
+
+def test_v2_resolved_fields_accepted_then_5(tmp_path, run_studio):
+    d = load("image_karaoke_element")
+    d["settings"]["subtitle"]["shadow"] = {"color": "#000000", "opacity": 0.6, "blur": 6, "offset": [0, 4]}
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 5
+    d = load("image_karaoke_element")
+    d["scene"]["visual_elements"][0]["motion"] = {"type": "zoom_in", "intensity": 0.1}
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 5
+    d = load("image_karaoke_element")
+    d["scene"]["visual_elements"][0]["animation"] = {"in": None, "out": None, "duration_ms": 400}
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 0
+
+
+def test_animation_string_is_invalid(tmp_path, run_studio):
+    d = load("image_karaoke_element")
+    d["scene"]["visual_elements"][0]["animation"] = "fade_in"
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 2
 
 
 def test_bad_args_json_error(run_studio, capsys):

@@ -17,8 +17,6 @@ AnchorX = Literal["left", "center", "right"] | Percent | Px
 AnchorY = Literal["top", "center", "bottom"] | Percent | Px
 Size = Percent | Annotated[int, Field(gt=0)]
 
-SUPPORTED_MOTIONS = ("zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down")
-
 
 class _S(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -45,6 +43,13 @@ class KeyRef(_S):
     key: str = Field(min_length=1)
 
 
+class RShadow(_S):
+    color: str
+    opacity: float = Field(ge=0, le=1)
+    blur: float = Field(ge=0)
+    offset: tuple[int, int]
+
+
 class RSubtitle(_S):
     enabled: bool
     font: KeyRef
@@ -56,6 +61,7 @@ class RSubtitle(_S):
     placement: SubtitlePlacement
     style: Literal["classic", "karaoke"] = "classic"
     max_words: int = Field(3, ge=1, le=12)
+    shadow: RShadow | None = None
 
 
 class RTransitions(_S):
@@ -186,10 +192,23 @@ class _ElBase(_S):
     placement: VisualPlacement | None = None
 
 
+class RElAnimation(_S):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    in_: str | None = Field(None, alias="in")
+    out: str | None = None
+    duration_ms: int = Field(400, ge=0)
+
+
+class RMotion(_S):
+    type: str
+    intensity: float | None = None
+
+
 class _Timing(_S):
     start: float = Field(0.0, ge=0)
     end: float | None = Field(None, ge=0)
-    animation: str | None = None
+    animation: RElAnimation | None = None
+    motion: RMotion | None = None
 
 
 class _MediaFields(_S):
@@ -207,6 +226,11 @@ class _TextFields(_S):
     font_size: int | None = Field(None, gt=0)
     color: str | None = None
     background_color: str | None = None
+    padding: int = Field(24, ge=0)
+    radius: int = Field(16, ge=0)
+    align: Literal["left", "center", "right"] = "center"
+    stroke_color: str | None = None
+    stroke_width: int = Field(0, ge=0)
 
 
 class _DirFields(_S):
@@ -237,11 +261,6 @@ class ResolvedImageTextBox(_TextFields, _ElBase):
 
 class ResolvedImageDirectoryElement(_DirFields, _ElBase):
     pass
-
-
-class RMotion(_S):
-    type: str
-    intensity: float | None = None
 
 
 class ResolvedVideoSceneBody(_S):
@@ -313,18 +332,28 @@ def parse_resolved(data: Any, kind: str | None = None) -> Resolved:
 
 
 def check_supported(r: Resolved) -> None:
-    """Recursos fora da V1 (contrato 3.5) -> erro 5."""
+    """Recursos que o studio ainda não renderiza -> erro 5 (D9: nome fora do catálogo também).
+
+    Consulta o registro de elementos (`elements.REGISTRY`) e os catálogos de `fx/*`.
+    """
+    from . import ass
+    from .elements import REGISTRY
+    from .fx import animation, filters, motion, transitions
+
     for el in r.scene.visual_elements:
-        if el.type != "image":
-            raise Unsupported(f"visual_element type={el.type} (V2)")
-        if getattr(el, "animation", None) is not None:
-            raise Unsupported("visual_element.animation (V2)")
+        spec = REGISTRY.get(el.type)
+        if spec is None:
+            raise Unsupported(f"visual_element type={el.type}")
+        if spec.check:
+            spec.check(el)
+        animation.check(getattr(el, "animation", None))
+        emo = getattr(el, "motion", None)
+        if emo is not None:
+            motion.check(emo)
+            if not motion.element_supported(emo):
+                raise Unsupported("visual_element.motion")
     if isinstance(r, ResolvedVideoScene):
-        if r.scene.filters:
-            raise Unsupported("scene.filters (V2)")
-        t = r.settings.transitions
-        if t.enabled and t.type != "fade":
-            raise Unsupported(f"transitions.type={t.type} (V2)")
-        m = r.scene.motion
-        if m is not None and m.type not in SUPPORTED_MOTIONS:
-            raise Unsupported(f"motion.type={m.type}")
+        filters.check(r.scene.filters)
+        transitions.check(r.settings.transitions)
+        motion.check(r.scene.motion)
+        ass.check_subtitle(r.settings.subtitle)

@@ -1,0 +1,64 @@
+"""Tipos compartilhados entre `graph.py`, `elements/` e `fx/` (sem import de schema: evita ciclo)."""
+
+from dataclasses import dataclass, field
+from typing import Any
+
+from .layout import Rect
+
+
+@dataclass
+class Ctx:
+    storage_root: str
+    work_dir: str
+    ffmpeg: str = "ffmpeg"
+    ffprobe: str = "ffprobe"
+    out_scale: float = 1.0  # só mode="frame": reduz o PNG final
+    extra: dict = field(default_factory=dict)
+
+
+@dataclass
+class SceneEnv:
+    """Dados da cena que builders de elemento e efeitos precisam (somente leitura)."""
+
+    ctx: Ctx
+    mode: str  # "frame" | "video"
+    W: int
+    H: int
+    fps: int
+    dur_ms: int  # duração da cena
+    safe: Rect  # área segura
+    is_video: bool
+
+    @property
+    def D(self) -> float:  # duração em segundos
+        return self.dur_ms / 1000
+
+
+@dataclass
+class ElementCtx:
+    """Contexto de um elemento. `index` = posição em visual_elements; `first_input` = índice do
+    primeiro `-i` que o builder adicionar; `prefix` = prefixo único para rótulos intermediários."""
+
+    env: SceneEnv
+    index: int
+    first_input: int
+
+    @property
+    def prefix(self) -> str:
+        return f"e{self.index}"
+
+    @property
+    def label(self) -> str:  # rótulo final que o builder deve produzir
+        return f"e{self.index}"
+
+
+@dataclass
+class ElementOut:
+    """Saída de um builder. `inputs`: grupos de args (opções + -i), na ordem; nos `chains` o input j
+    é `ec.first_input + j`. `chains`: trechos de filter_complex; o último produz `[ec.label]`
+    (RGBA, já no tamanho de `rect`). `rect`: posição/tamanho finais na cena."""
+
+    inputs: list[list[str]]
+    chains: list[str]
+    rect: Rect
+    extra: dict[str, Any] = field(default_factory=dict)

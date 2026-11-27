@@ -1,6 +1,6 @@
 # studio/
 
-Motor de render novo (desenho em `docs/reestruturacao.md`, contrato em `docs/contracts/2026-11-27-studio-v1.md`). Só compõe e renderiza: recebe o `resolved` + arquivos já prontos no storage e grava arquivos. Sem IA, rede, banco nem import de `api/` ou `_videomaker/`.
+Motor de render novo (desenho em `docs/reestruturacao.md`, contratos em `docs/contracts/2026-11-27-studio-v1.md` e `...-studio-v2.md` (V0 feita: estrutura pronta para V1-V6)). Só compõe e renderiza: recebe o `resolved` + arquivos já prontos no storage e grava arquivos. Sem IA, rede, banco nem import de `api/` ou `_videomaker/`.
 
 ## Stack
 - Python 3.12 via `uv`; pydantic v2 (schema do resolved, `extra="forbid"`), Pillow (só medir fonte), FFmpeg/ffprobe do PATH (local: 4.4.2) por subprocess.
@@ -13,9 +13,12 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contrato em `docs/con
 - Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`), S2 (`render-scene --input r.json --storage-root <dir> --out x.mp4 [--overlap-frames 0]`), S3 (`render-audio`), S4 (`concat --input c.json --storage-root <dir> --out v.mp4`, `mux --video v.mp4 --audio a.m4a --out o.mp4`). V1 do studio completa.
 
 ## Estrutura (`studio/studio/`)
-- `cli.py` comandos e saída JSON · `errors.py` erros com código · `schema.py` resolved + `check_supported` (recursos V2 -> 5).
+- `cli.py` comandos e saída JSON · `errors.py` erros com código · `schema.py` resolved + `check_supported` (consulta `elements.REGISTRY` e catálogos `fx/*`; nome fora do catálogo ou ainda não implementado -> 5).
 - `paths.py` chave -> caminho (normpath, sem symlink; fora da raiz -> 2, inexistente -> 3).
-- `graph.py` `build_scene_graph(resolved, mode, ctx, t_ms) -> (inputs, filter_complex, maps)`: **único compositor**; `frame` usa `mode="frame"` (mesmo grafo + `trim=start=t`, PTS absoluto, `-frames:v 1`); S2 usa `mode="video"`.
+- `graph.py` `build_scene_graph(resolved, mode, ctx, t_ms) -> (inputs, filter_complex, maps)`: **único compositor, só orquestra** (ordem fixa: fundo -> elementos -> filtros -> transição -> legenda); `frame` usa `mode="frame"` (mesmo grafo + `trim=start=t`, PTS absoluto, `-frames:v 1`); S2 usa `mode="video"`.
+- `context.py` `Ctx`, `SceneEnv`, `ElementCtx`, `ElementOut` · `segments.py` `bg_segments` + `segments_chain` (concat de segmentos, reutilizável) · `timing.py` `sec`.
+- `elements/` registro `REGISTRY[type] = ElementSpec(build, check)`; `build(el, ec: ElementCtx) -> ElementOut(inputs, chains, rect)` (o último chain produz `[ec.label]` RGBA no tamanho de `rect`). Hoje só `image.py`; V1 `text_box.py`, V2 `video.py`/`directory.py` = 1 linha no registro.
+- `fx/` cada módulo com `CATALOG`, `check`, `apply`: `motion.py` (`apply_background`; `apply_element` e `element_supported` stubs V3), `animation.py` (V3), `filters.py` (V4), `transitions.py` (`fade`; V5). `ass.check_subtitle` recusa `shadow` até V6.
 - `timeline.py` manifesto + inícios em frames inteiros (1 frame = 1600 amostras a 48k) · `audio.py` `render-audio` (narração em bus, música por blocos loop/playlist, envelope de ducking em wav + `amultiply`, SFX `adelay`, loudnorm 2 passadas, AAC).
 - `concat.py` `concat` (assinatura ffprobe das cenas diferente -> 2; demuxer `-c copy`) e `mux` (copia vídeo e áudio; diferença > 1 frame -> 4).
 - `layout.py` placement/safe area · `ass.py` legenda (família nameID 1, calibração de tamanho PIL/libass, frases, classic/karaoke) · `quality.py` tabela de encode · `probe.py` ffprobe · `ffmpeg.py` execução.
