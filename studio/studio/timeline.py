@@ -26,10 +26,16 @@ class TimelineScene(_S):
     resolved: ResolvedVideoScene
 
 
+class TimelineJunction(_S):
+    after_position: int = Field(ge=1)  # emenda entre `after_position` e a cena seguinte
+    frames: int = Field(ge=0)
+
+
 class Timeline(_S):
     version: Literal[1] = 1
     fps: int = FPS
     overlap_frames: int = Field(0, ge=0)
+    junctions: list[TimelineJunction] = []
     scenes: list[TimelineScene] = Field(min_length=1)
 
 
@@ -66,25 +72,36 @@ def parse_timeline(data) -> Timeline:
         if fps_for(s.resolved.output.quality) != tl.fps:
             raise InvalidInput(
                 f"fps {tl.fps} diverge da tabela de qualidade ({fps_for(s.resolved.output.quality)})")
+    if tl.junctions and tl.overlap_frames:
+        raise InvalidInput("`junctions` e `overlap_frames` > 0 são excludentes")
+    pos = {s.position for s in tl.scenes}
+    jp = [j.after_position for j in tl.junctions]
+    if len(set(jp)) != len(jp):
+        raise InvalidInput("junctions duplicadas na timeline")
+    for j in tl.junctions:
+        if j.after_position not in pos:
+            raise InvalidInput(f"junction após a cena {j.after_position}: posição inexistente")
     if tl.fps != FPS:
         raise InvalidInput(f"fps {tl.fps} não suportado (tabela 3.3: {FPS})")
     return tl
 
 
 def build_slots(tl: Timeline) -> list[SceneSlot]:
-    """Cenas em ordem de `position`; início = soma de (N_j - overlap) das anteriores."""
+    """Cenas em ordem de `position`; `start(i+1) = start(i) + N_i - ov_i` (ov por par: junctions[] ou
+    `overlap_frames` global; par ausente = 0). Última cena: slot = N."""
     scenes = sorted(tl.scenes, key=lambda s: s.position)
     if len({s.position for s in scenes}) != len(scenes):
         raise InvalidInput("positions duplicadas na timeline")
-    ov = tl.overlap_frames
+    by_pos = {j.after_position: j.frames for j in tl.junctions}
     slots: list[SceneSlot] = []
     start = 0
     for i, s in enumerate(scenes):
         n = frames_of(s.resolved.scene.duration_ms)
-        if n <= ov and i < len(scenes) - 1:
-            raise InvalidInput(f"overlap_frames={ov} >= duração da cena {s.position} ({n} frames)")
         last = i == len(scenes) - 1
-        slots.append(SceneSlot(s.resolved, n, start, n if last else n - ov))
+        ov = 0 if last else by_pos.get(s.position, tl.overlap_frames)
+        if ov >= n and not last:
+            raise InvalidInput(f"overlap de {ov} quadros >= duração da cena {s.position} ({n} quadros)")
+        slots.append(SceneSlot(s.resolved, n, start, n - ov))
         start += n - ov
     return slots
 
