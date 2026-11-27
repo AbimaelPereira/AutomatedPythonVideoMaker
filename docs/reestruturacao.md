@@ -107,7 +107,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 - `id`, `content_id`, `chapter_id` (NULL quando não há capítulos), `position` (ordem global no conteúdo, única), `request` (JSON: cena como chegou no pedido), `request_hash`, `resolved` (JSON: cena com arquivos já gerados, entrada do studio), `status` (pending | preparing | prepared | previewed | awaiting_approval | rendering | rendered | failed), `preview_key` (PNG rápido de baixa qualidade, para revisar antes do render), `approved_at` (quando o preview foi aprovado; só `preview_mode=approve`; NULL = aguardando; zerado ao refazer a cena), `output_key` (MP4 da cena sem áudio, ou PNG se imagem), `preview_ms`, `render_ms` (tempo em ms de cada etapa), `error`, `created_at`, `updated_at`
 
 **`app_jobs`**: fila de tarefas lida pelo worker (processo Python rodando em loop, separado da API).
-- `id`, `content_id`, `scene_id` (NULL = conteúdo inteiro), `type` (prepare | preview | render_video | render_audio | concat_video | mux | render_image), `status` (pending | running | done | failed), `attempts`, `error`, `started_at`, `finished_at`, `created_at`, `updated_at`
+- `id`, `content_id`, `scene_id` (NULL = conteúdo inteiro), `type` (prepare | preview | render_video | render_junction | render_audio | concat_video | mux | render_image), `status` (pending | running | done | failed), `attempts`, `error`, `started_at`, `finished_at`, `created_at`, `updated_at`
 - Fluxo: ver "Jobs do conteúdo" abaixo.
 
 ### Jobs do conteúdo
@@ -118,14 +118,15 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 | 1 | `prepare` | cena | 10 | o pedido chegar |
 | 2 | `preview` | cena | 10 | `prepare` da mesma cena terminar (só se `preview_mode` != `none`) |
 | 3 | `render_video` | cena | 10 | `prepare` da mesma cena terminar; em `preview_mode=approve`, também `preview` da cena `done` e `approved_at` preenchido |
-| 4 | `render_audio` | conteúdo | 1 | todos os `prepare` terminarem (precisa das durações) |
-| 5 | `concat_video` | conteúdo | 1 | todos os `render_video` terminarem |
-| 6 | `mux` | conteúdo | 1 | `concat_video` e `render_audio` terminarem |
+| 4 | `render_junction` | cena (a da esquerda) | 9 | só com `junction.duration` > 0: `render_video` das cenas N e N+1 terminarem; par com `type: none` termina `done` sem arquivo (saída em `contents/<uid>/junctions/NN-MM.mp4`) |
+| 5 | `render_audio` | conteúdo | 1 | todos os `prepare` terminarem (precisa das durações) |
+| 6 | `concat_video` | conteúdo | 1 | todos os `render_video` e `render_junction` terminarem |
+| 7 | `mux` | conteúdo | 1 | `concat_video` e `render_audio` terminarem |
 
 - Imagem: `prepare` → `render_image`.
 - A API cria o plano inteiro como `pending` quando o pedido chega; o usuário vê tudo desde o início.
 - O worker só pega um job quando as dependências da coluna "Pode começar quando" terminaram. Regra no código, sem coluna nova.
-- Refazer a cena 5: recria `prepare`(5), `render_video`(5), `render_audio`, `concat_video`, `mux`. Mudou motion/SFX da cena: idem (áudio inteiro é remixado, custa segundos; sem `audio_key` na cena).
+- Refazer a cena 5: recria `prepare`(5), `render_video`(5), as `render_junction` vizinhas (4-5 e 5-6; só 1 nas pontas), `render_audio`, `concat_video`, `mux`. Mudou motion/SFX da cena: idem (áudio inteiro é remixado, custa segundos; sem `audio_key` na cena).
 - `prepare` da cena de `position` N só começa quando os `prepare` das cenas com `position` < N do mesmo conteúdo estão `done` (a anti-repetição de `directory` depende da ordem). Refazer isolado não é afetado (as anteriores já estão `done`).
 - Refazer uma cena NÃO refaz as cenas seguintes: o prepare novo não reescreve o resolved delas, então a anti-repetição de `directory` pode divergir do que um prepare sequencial do zero produziria.
 - `resolved.version` = 2 (A1: `subtitle.style` e `subtitle.max_words` obrigatórios). Resolved v1 (conteúdos antigos) não valida mais: precisa de novo prepare.

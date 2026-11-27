@@ -54,3 +54,11 @@ database/backups/
 storage/*
 !storage/.gitkeep
 .venv-whisper
+/.claude/projects
+/.claude/worktrees
+/_videomaker/assets/sem-fundo
+/_videomaker/libs/Whisper/venv-whisper
+/_videomaker/tests/_work
+/_videomaker/tests/baseline
+/_videomaker/tests/fixtures/assets
+/database/backups

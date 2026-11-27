@@ -8,7 +8,12 @@ from app.contents.prepare import _resolve_shadow
 from app.contents.resolved import ResolvedVideoScene
 from app.contents.schemas import ContentRequest
 from tests.helpers import auth, fixture
+from sqlalchemy import select
+
+from app.contents.models import Content, Scene
+from app.jobs.models import Job
 from tests.test_prepare import _run
+from worker.loop import drain
 
 
 def _body(scenes, settings=None, chapters=None):
@@ -164,3 +169,132 @@ def test_sfx_out_ancora_na_emenda(client, session, token, cstorage):
     b = _body([_d({"sfx": [sfx]}), _d()], settings={**JD, "transitions": {"enabled": True, "duration": 0.9}})
     _, sc = _run(client, session, token, b)
     assert sc[0].resolved["scene"]["sfx"][0]["start_ms"] == 3000 - 500
+
+
+# ---- A3: jobs ----
+
+
+def _jobs(session, c, type_=None):
+    js = list(session.scalars(select(Job).where(Job.content_id == c.id).order_by(Job.id)))
+    js = [j for j in js if j.superseded_by is None and j.status != "superseded"]
+    return [j for j in js if type_ is None or j.type == type_]
+
+
+def _create(client, session, token, body):
+    uid = client.post("/contents", json=body, headers=auth(token)).json()["uid"]
+    return session.scalar(select(Content).where(Content.uid == uid))
+
+
+def test_plano_tres_cenas_duas_emendas(client, session, token, cstorage):
+    c = _create(client, session, token, _body([_d(), _d(), _d()], settings=JD))
+    order = [j.type for j in _jobs(session, c)]
+    assert order == ["prepare"] * 3 + ["render_video"] * 3 + ["render_junction"] * 2 + ["render_audio", "concat_video", "mux"]
+    sc = {s.id: s.position for s in session.scalars(select(Scene).where(Scene.content_id == c.id))}
+    assert sorted(sc[j.scene_id] for j in _jobs(session, c, "render_junction")) == [1, 2]
+
+
+def test_plano_sem_junction_igual_a_antes(client, session, token, cstorage):
+    c = _create(client, session, token, _body([_d(), _d(), _d()]))
+    assert not _jobs(session, c, "render_junction")
+
+
+def test_is_ready_e_concat(client, session, token, cstorage):
+    from app.jobs.plan import current_jobs, is_ready
+
+    c = _create(client, session, token, _body([_d(), _d(), _d()], settings=JD))
+    scenes = list(session.scalars(select(Scene).where(Scene.content_id == c.id).order_by(Scene.position)))
+    pos = {s.id: s.position for s in scenes}
+    jobs = current_jobs(session, c.id)
+    j12 = next(j for j in jobs if j.type == "render_junction" and pos[j.scene_id] == 1)
+    concat = next(j for j in jobs if j.type == "concat_video")
+
+    def ready(j):
+        return is_ready(j, jobs, c, next((s for s in scenes if s.id == j.scene_id), None), pos)
+
+    for j in jobs:
+        if j.type == "prepare" or (j.type == "render_video" and pos[j.scene_id] == 1):
+            j.status = "done"
+    assert not ready(j12)  # falta o render_video da cena 2
+    for j in jobs:
+        if j.type == "render_video":
+            j.status = "done"
+    assert ready(j12) and not ready(concat)  # concat espera as emendas
+    for j in jobs:
+        if j.type == "render_junction":
+            j.status = "done"
+    assert ready(concat)
+
+
+def test_redo_substitui_emendas_vizinhas(client, session, token, cstorage):
+    c = _create(client, session, token, _body([_d(), _d(), _d()], settings=JD))
+    drain(session, content_id=c.id)
+    assert all(j.status == "done" for j in _jobs(session, c))
+    old_ids = {j.id for j in _jobs(session, c, "render_junction")}
+    sc = {s.position: s.id for s in session.scalars(select(Scene).where(Scene.content_id == c.id))}
+
+    def redo(pos):
+        r = client.put(f"/contents/{c.uid}/scenes/{pos}", json={"request": {"narration": f"novo {pos}", "duration": 3}},
+                       headers=auth(token))
+        assert r.status_code == 200, r.text
+        session.expire_all()
+        return sorted(j.scene_id for j in _jobs(session, c, "render_junction") if j.status == "pending")
+
+    assert redo(2) == sorted([sc[1], sc[2]])
+    assert len(_jobs(session, c, "render_junction")) == 2
+    assert not ({j.id for j in _jobs(session, c, "render_junction")} & old_ids)
+    drain(session, content_id=c.id)
+    assert redo(1) == [sc[1]]
+    drain(session, content_id=c.id)
+    assert redo(3) == [sc[2]]
+    assert len(_jobs(session, c, "render_junction")) == 2
+
+
+def test_executores_fake_emenda_none_sem_arquivo(client, session, token, cstorage):
+    b = _body([_d({"junction": {"type": "none"}}), _d({"junction": {"type": "wipeleft"}}), _d()], settings=JD)
+    c = _create(client, session, token, b)
+    drain(session, content_id=c.id)
+    assert all(j.status == "done" for j in _jobs(session, c))
+    jd = cstorage / "contents" / c.uid / "junctions"
+    assert not (jd / "01-02.mp4").exists() and (jd / "02-03.mp4").is_file()
+
+
+def test_executores_manifestos_com_junction(client, session, token, cstorage, monkeypatch):
+    """Sem studio real: confere argumentos e manifestos que o worker monta."""
+    import json
+
+    from app.core.config import settings as cfg
+    from worker import executors
+    from worker.storage import LocalStorage
+
+    calls = []
+
+    def fake_run(cmd, args):
+        calls.append((cmd, args))
+        return {"ok": True, "elapsed_ms": 1}
+
+    c = _create(client, session, token, _body([_d(), _d({"junction": {"type": "none"}}), _d()], settings=JD))
+    drain(session, content_id=c.id)  # prepare + fakes
+    monkeypatch.setattr(executors, "run_studio", fake_run)
+    monkeypatch.setattr(cfg, "FAKE_STUDIO", False)
+    scenes = list(session.scalars(select(Scene).where(Scene.content_id == c.id).order_by(Scene.position)))
+    for s in scenes:
+        s.output_key = f"contents/{c.uid}/scenes/{s.position:02d}/output.mp4"
+    storage = LocalStorage()
+    job = Job(content_id=c.id, type="x")
+    executors.render_video(session, job, c, scenes[0], storage)
+    assert calls[-1][1][-2:] == ["--junction-frames", "15"]
+    executors.render_junction(session, job, c, scenes[0], storage)
+    assert calls[-1][0] == "render-junction"
+    jj = json.loads((cstorage / "contents" / c.uid / "junctions" / "01-02.json").read_text())
+    assert (jj["type"], jj["frames"], jj["a"]["position"], jj["b"]["position"]) == ("dissolve", 15, 1, 2)
+    n = len(calls)
+    executors.render_junction(session, job, c, scenes[1], storage)  # none: não chama o studio
+    assert len(calls) == n
+    executors.render_audio(session, job, c, None, storage)
+    tl = json.loads((cstorage / "contents" / c.uid / "timeline.json").read_text())
+    assert tl["overlap_frames"] == 0 and tl["junctions"] == [{"after_position": 1, "frames": 15}]
+    executors.concat_video(session, job, c, None, storage)
+    cj = json.loads((cstorage / "contents" / c.uid / "concat.json").read_text())
+    assert cj["version"] == 2
+    assert [(s["head_frames"], s["tail_frames"]) for s in cj["scenes"]] == [(0, 15), (15, 0), (0, 0)]
+    assert cj["junctions"] == [{"after_position": 1, "key": f"contents/{c.uid}/junctions/01-02.mp4", "frames": 15}]
