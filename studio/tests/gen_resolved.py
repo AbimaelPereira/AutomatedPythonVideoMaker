@@ -12,7 +12,7 @@ WORDS = "Isto é um teste de legenda com várias palavras para quebrar linhas.".
 def base_video(bg, **scene):
     words = [{"word": x, "start_ms": 200 + i * 220, "end_ms": 200 + i * 220 + 200} for i, x in enumerate(WORDS)]
     return {
-        "version": 1,
+        "version": 2,
         "output": {"ratio": "9:16", "quality": "low", "width": 360, "height": 640},
         "settings": {
             "tts": {"provider": "edge", "voice": "pt-BR-AntonioNeural"},
@@ -71,7 +71,7 @@ def main():
     cases["video_segments_zoom"] = v
 
     cases["image_scene"] = {
-        "version": 1,
+        "version": 2,
         "output": {"ratio": "9:16", "quality": "low", "width": 360, "height": 640},
         "settings": {
             "placement": {"safe_area": {"top": 40, "bottom": 120, "side": 20}},

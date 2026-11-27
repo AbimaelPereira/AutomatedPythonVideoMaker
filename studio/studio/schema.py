@@ -272,14 +272,14 @@ class ResolvedImageSceneBody(_S):
 
 
 class ResolvedVideoScene(_S):
-    version: Literal[1] = 1
+    version: Literal[2] = 2
     output: ROutput
     settings: RVideoSettings
     scene: ResolvedVideoSceneBody
 
 
 class ResolvedImageScene(_S):
-    version: Literal[1] = 1
+    version: Literal[2] = 2
     output: ROutput
     settings: RImageSettings
     scene: ResolvedImageSceneBody
