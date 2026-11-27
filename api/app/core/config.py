@@ -1,3 +1,4 @@
+import shlex
 from functools import cached_property
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -37,6 +38,13 @@ class Settings(BaseSettings):
     MODELSCOPE_TOKEN: str | None = None
     POLLINATIONS_API_TOKEN: str | None = None
     HTML_ANIM_WORKERS: int = 4
+
+    # Studio (motor de render): CLI por subprocess. Default = `uv run` no projeto `studio/` do repo.
+    # Pode ter argumentos (separados como em shell), ex.: `/opt/studio/bin/studio`.
+    STUDIO_BIN: str = "uv run --quiet --project " + shlex.quote(str(Path(__file__).resolve().parents[3] / "studio")) + " studio"
+    STUDIO_TIMEOUT_S: int = 1800
+    # `FAKE_STUDIO=1`: executores de render gravam arquivos marcador (testes da API sem FFmpeg).
+    FAKE_STUDIO: bool = False
 
     @cached_property
     def database_url(self) -> str:

@@ -10,6 +10,7 @@ from app.jobs.models import Job
 from app.jobs.plan import MAX_RETRIES, ready_jobs
 from worker.executors import execute
 from worker.storage import LocalStorage
+from worker.studio import StudioError
 
 
 def claim(session: Session, content_id: int | None = None) -> Job | None:
@@ -44,7 +45,12 @@ def run_one(session: Session, storage: LocalStorage | None = None, content_id: i
     except Exception as e:  # noqa: BLE001
         session.rollback()
         job = session.get(Job, job_id)
-        job.error = f"{type(e).__name__}: {e}"
+        if isinstance(e, StudioError):
+            job.error = str(e)  # "studio <cmd> exit <code>: <message>"
+            if not e.retryable:
+                job.attempts = MAX_RETRIES + 1
+        else:
+            job.error = f"{type(e).__name__}: {e}"
         if job.attempts <= MAX_RETRIES:
             job.status = "pending"  # retry automático
         else:

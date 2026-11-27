@@ -1,14 +1,19 @@
-"""Executores. `prepare` é real (geradores); os demais ainda são falsos: gravam um marcador, sem render."""
+"""Executores. `prepare` é real (geradores); render chama a CLI do studio (`worker/studio.py`).
+`FAKE_STUDIO=1` grava marcadores no lugar do render."""
 
+import json
 import os
 from collections.abc import Callable
 
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.contents.models import Content, Scene
 from app.contents.prepare import prepare_scene, resolved_json
+from app.core.config import settings
 from app.jobs.models import Job
 from worker.storage import LocalStorage
+from worker.studio import run_studio
 
 
 def _fake(storage: LocalStorage, key: str, job: Job) -> str:
@@ -26,33 +31,109 @@ def prepare(session: Session, job: Job, content: Content, scene: Scene, storage:
     scene.resolved = resolved
 
 
+def _studio_args(storage: LocalStorage, out_key: str, input_path=None) -> list[str]:
+    args = ["--storage-root", str(storage.root), "--out", str(storage.path(out_key))]
+    return args + (["--input", str(input_path)] if input_path else [])
+
+
+def _resolved_path(storage: LocalStorage, content: Content, scene: Scene):
+    """`resolved.json` da cena (gravado no prepare); regrava a partir do banco se faltar."""
+    key = f"{_scene_dir(content, scene)}/resolved.json"
+    if not storage.exists(key):
+        storage.put(key, resolved_json(scene.resolved))
+    return storage.path(key)
+
+
+def _scene_frame(storage, content, scene, out_key: str, scale: float | None) -> int:
+    args = _studio_args(storage, out_key, _resolved_path(storage, content, scene))
+    if scale:
+        args += ["--scale", str(scale)]
+    return run_studio("frame", args)["elapsed_ms"]
+
+
 def preview(session, job, content, scene, storage) -> None:
-    scene.preview_key = _fake(storage, f"{_scene_dir(content, scene)}/preview.png", job)
-    scene.preview_ms = 1
+    if settings.FAKE_STUDIO:
+        scene.preview_key = _fake(storage, f"{_scene_dir(content, scene)}/preview.png", job)
+        scene.preview_ms = 1
+        return
+    key = f"{_scene_dir(content, scene)}/preview.png"
+    scene.preview_ms = _scene_frame(storage, content, scene, key, 0.5)  # t = meio da cena (default do studio)
+    scene.preview_key = key
 
 
 def render_video(session, job, content, scene, storage) -> None:
-    scene.output_key = _fake(storage, f"{_scene_dir(content, scene)}/output.mp4", job)
-    scene.render_ms = 1
+    key = f"{_scene_dir(content, scene)}/output.mp4"
+    if settings.FAKE_STUDIO:
+        scene.output_key = _fake(storage, key, job)
+        scene.render_ms = 1
+        return
+    out = run_studio("render-scene", _studio_args(storage, key, _resolved_path(storage, content, scene)))
+    scene.render_ms = out["elapsed_ms"]
+    scene.output_key = key
 
 
 def render_image(session, job, content, scene, storage) -> None:
-    scene.output_key = _fake(storage, f"{_scene_dir(content, scene)}/output.png", job)
-    scene.render_ms = 1
+    key = f"{_scene_dir(content, scene)}/output.png"
+    if settings.FAKE_STUDIO:
+        scene.output_key = _fake(storage, key, job)
+        scene.render_ms = 1
+    else:
+        scene.render_ms = _scene_frame(storage, content, scene, key, None)
+        scene.output_key = key
     if scene.position == 1:
         content.output_key = scene.output_key
 
 
+def _scenes(session: Session, content: Content) -> list[Scene]:
+    return list(session.scalars(select(Scene).where(Scene.content_id == content.id).order_by(Scene.position)))
+
+
 def render_audio(session, job, content, scene, storage) -> None:
-    content.audio_key = _fake(storage, f"contents/{content.uid}/audio.m4a", job)
+    key = f"contents/{content.uid}/audio.m4a"
+    if settings.FAKE_STUDIO:
+        content.audio_key = _fake(storage, key, job)
+        return
+    manifest = {
+        "version": 1,
+        "fps": 30,
+        "overlap_frames": 0,
+        "scenes": [{"position": s.position, "resolved": s.resolved} for s in _scenes(session, content)],
+    }
+    tl = storage.put(f"contents/{content.uid}/timeline.json", json.dumps(manifest, ensure_ascii=False, indent=1).encode())
+    run_studio("render-audio", _studio_args(storage, key, storage.path(tl)))
+    content.audio_key = key
 
 
 def concat_video(session, job, content, scene, storage) -> None:
-    content.video_key = _fake(storage, f"contents/{content.uid}/video.mp4", job)
+    key = f"contents/{content.uid}/video.mp4"
+    if settings.FAKE_STUDIO:
+        content.video_key = _fake(storage, key, job)
+        return
+    scenes = _scenes(session, content)
+    missing = [s.position for s in scenes if not s.output_key]
+    if missing:
+        raise RuntimeError(f"cenas sem output_key: {missing}")
+    manifest = {
+        "version": 1,
+        "overlap_frames": 0,
+        "scenes": [{"position": s.position, "key": s.output_key} for s in scenes],
+    }
+    cj = storage.put(f"contents/{content.uid}/concat.json", json.dumps(manifest, indent=1).encode())
+    run_studio("concat", _studio_args(storage, key, storage.path(cj)))
+    content.video_key = key
 
 
 def mux(session, job, content, scene, storage) -> None:
-    content.output_key = _fake(storage, f"contents/{content.uid}/output.mp4", job)
+    key = f"contents/{content.uid}/output.mp4"
+    if settings.FAKE_STUDIO:
+        content.output_key = _fake(storage, key, job)
+        return
+    run_studio(
+        "mux",
+        ["--video", str(storage.path(content.video_key)), "--audio", str(storage.path(content.audio_key)),
+         "--out", str(storage.path(key))],
+    )
+    content.output_key = key
 
 
 EXECUTORS: dict[str, Callable] = {

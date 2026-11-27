@@ -9,9 +9,17 @@ from app.core.config import settings
 
 
 class LocalStorage:
+    @property
+    def root(self) -> Path:
+        return Path(os.path.abspath(settings.STORAGE_DIR))
+
+    def path(self, key: str) -> Path:
+        """Caminho absoluto no disco da chave (normpath, sem seguir symlink; fora da raiz -> ValueError)."""
+        return self._path(key)
+
     def _path(self, key: str) -> Path:
         # normpath (sem seguir symlinks): `assets/` pode ser link para outra pasta
-        root = Path(os.path.abspath(settings.STORAGE_DIR))
+        root = self.root
         p = Path(os.path.normpath(root / key))
         if not p.is_relative_to(root) or p == root:
             raise ValueError(f"chave fora do storage: {key}")

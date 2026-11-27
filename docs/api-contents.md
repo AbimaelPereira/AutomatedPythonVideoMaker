@@ -1,6 +1,6 @@
 # API de conteúdos (estado atual)
 
-Fluxo ponta a ponta funciona: `prepare` é real (gera TTS, IA, remote_asset, html/icon e grava o `resolved`); os demais executores ainda são falsos (arquivos marcador). Motor de render novo ainda não existe.
+Fluxo ponta a ponta funciona: `prepare` é real (gera TTS, IA, remote_asset, html/icon e grava o `resolved`); o render (`preview`, `render_*`, `concat_video`, `mux`) chama a CLI do `studio/` (`FAKE_STUDIO=1` = marcadores).
 Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`: `docs/contracts/2026-11-27-prepare-resolved.md`.
 
 ## Endpoints (Bearer token; marca vem do token)
@@ -32,7 +32,7 @@ Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`:
 ## Worker
 
 - `cd api && uv run python -m worker` (loop) ou `--once` (esvazia a fila e sai).
-- Claim com `FOR UPDATE SKIP LOCKED`; executores em `api/worker/executors.py`: `prepare` real (chama `app/contents/prepare.py`), os demais falsos. Storage local em `app/core/storage.py`, pasta `settings.STORAGE_DIR` (`storage/contents/{uid}/...`).
+- Claim com `FOR UPDATE SKIP LOCKED`; executores em `api/worker/executors.py`: `prepare` real (chama `app/contents/prepare.py`), os demais chamam `worker/studio.py` (`run_studio`; códigos 2/3/5 falham sem retry, 1/4 usam o retry normal; `job.error = "studio <cmd> exit <code>: <msg>"`). Storage local em `app/core/storage.py`, pasta `settings.STORAGE_DIR` (`storage/contents/{uid}/...`).
 - Falha simulada: env `FAKE_FAIL_JOB_TYPES=render_video`.
 - Para plugar o motor real: trocar os executores de `executors.py` mantendo chaves e colunas da tabela do plano.
 

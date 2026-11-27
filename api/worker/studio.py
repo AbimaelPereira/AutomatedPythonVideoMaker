@@ -1,0 +1,52 @@
+"""Chamada à CLI do studio (subprocess). stdout = uma linha JSON; código de saída mapeia o erro."""
+
+import json
+import os
+import shlex
+import signal
+import subprocess
+
+from app.core.config import settings
+
+# Sem retry: entrada inválida (2), arquivo faltando (3), recurso não suportado (5).
+NO_RETRY_CODES = {2, 3, 5}
+
+
+class StudioError(RuntimeError):
+    def __init__(self, cmd: str, code: int, message: str, error: str | None = None):
+        super().__init__(f"studio {cmd} exit {code}: {message}")
+        self.cmd, self.code, self.error, self.message = cmd, code, error, message
+
+    @property
+    def retryable(self) -> bool:
+        return self.code not in NO_RETRY_CODES
+
+
+def run_studio(cmd: str, args: list[str]) -> dict:
+    """Roda `studio <cmd> <args>`; devolve o JSON do stdout (`ok: true`) ou levanta `StudioError`."""
+    argv = [*shlex.split(settings.STUDIO_BIN), cmd, *args]
+    try:
+        proc = subprocess.Popen(
+            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True
+        )
+    except OSError as e:
+        raise StudioError(cmd, 1, f"não foi possível executar {settings.STUDIO_BIN!r}: {e}") from e
+    try:
+        out, err = proc.communicate(timeout=settings.STUDIO_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        os.killpg(proc.pid, signal.SIGKILL)
+        proc.communicate()
+        raise StudioError(cmd, 4, f"timeout após {settings.STUDIO_TIMEOUT_S}s", "timeout") from None
+    data = None
+    for line in reversed(out.strip().splitlines()):
+        try:
+            data = json.loads(line)
+            break
+        except ValueError:
+            continue
+    if proc.returncode == 0 and isinstance(data, dict) and data.get("ok"):
+        return data
+    if isinstance(data, dict) and not data.get("ok", True):
+        raise StudioError(cmd, proc.returncode or int(data.get("code", 1)), data.get("message", ""), data.get("error"))
+    tail = (err or out).strip()[-500:]
+    raise StudioError(cmd, proc.returncode or 1, f"saída inesperada do studio: {tail}", "internal")

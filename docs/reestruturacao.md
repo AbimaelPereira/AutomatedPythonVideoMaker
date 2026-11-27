@@ -18,7 +18,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
   - banco (marcas, conteúdos, capítulos, cenas, jobs);
   - API com `POST/GET/PUT /contents`, plano de jobs e status derivado;
   - worker com o **`prepare` real** (contrato do pedido: `docs/contracts/content-request.md`; contrato do `resolved`: `docs/contracts/2026-11-27-prepare-resolved.md`; uso: `docs/api-contents.md`).
-- **Ainda falso**: `preview`, `render_video`, `render_image`, `render_audio`, `concat_video` e `mux` gravam arquivos marcador. Aguardam o motor novo.
+- **Render real**: `preview`, `render_video`, `render_image`, `render_audio`, `concat_video` e `mux` chamam a CLI do `studio/` por subprocess (`api/worker/studio.py`; contrato `docs/contracts/2026-11-27-studio-v1.md`). `FAKE_STUDIO=1` volta aos marcadores (testes sem FFmpeg).
 - **Motor**: `videomaker/` vazio, nome provisório. O motor antigo é `_videomaker/` (legado, só referência de leitura).
 - **Teste real do prepare** (2026-11-27, marca `default`):
   - Áudio no prepare (2026-11-27): música `directory` sorteada por escopo (cena/capítulo/conteúdo) com `loop` ou `playlist`; `settings.audio` (ducking desligado por padrão, `music_crossfade_ms`) no merge e no `resolved`; `sfx` por cena (`at`: ms/word_index/transition) resolvido para `start_ms`; visual `directory` vira `segments` (plano que cobre a cena, anti-repetição só dentro do conteúdo). Contrato: `docs/contracts/2026-11-27-audio-ducking-sfx.md`. O motor ainda não consome nada disso.
