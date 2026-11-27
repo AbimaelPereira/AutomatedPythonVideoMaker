@@ -21,10 +21,8 @@ def _chains(motion, label: str, W: int, H: int, D: float, out: str, rnd: str = "
     i_ = f"{inten:.4f}"
     if motion.type in ("zoom_in", "zoom_out"):
         z = f"(1+{i_}*{p})" if motion.type == "zoom_in" else f"(1+{i_}*(1-{p}))"
-        if rnd == "trunc":  # fundo (V1): offset por in_w (golden existente)
-            cx, cy = f"(in_w-{W})/2", f"(in_h-{H})/2"
-        else:  # elemento: in_w fica fixo na configuração do crop; calcula o tamanho pela expressão
-            cx, cy = f"({rnd}({W}*{z}/2)*2-{W})/2", f"({rnd}({H}*{z}/2)*2-{H})/2"
+        # in_w fica fixo na configuração do crop; o offset central usa o tamanho pela expressão
+        cx, cy = f"({rnd}({W}*{z}/2)*2-{W})/2", f"({rnd}({H}*{z}/2)*2-{H})/2"
         c = (
             f"[{label}]scale=w='{rnd}({W}*{z}/2)*2':h='{rnd}({H}*{z}/2)*2':eval=frame,"
             f"crop={W}:{H}:'{cx}':'{cy}'[{out}]"
