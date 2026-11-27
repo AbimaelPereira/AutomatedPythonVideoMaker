@@ -21,11 +21,19 @@ def _chains(motion, label: str, W: int, H: int, D: float, out: str, rnd: str = "
     i_ = f"{inten:.4f}"
     if motion.type in ("zoom_in", "zoom_out"):
         z = f"(1+{i_}*{p})" if motion.type == "zoom_in" else f"(1+{i_}*(1-{p}))"
-        # in_w fica fixo na configuração do crop; o offset central usa o tamanho pela expressão
-        cx, cy = f"({rnd}({W}*{z}/2)*2-{W})/2", f"({rnd}({H}*{z}/2)*2-{H})/2"
+        # Offset central pelo tamanho da expressão (in_w fica fixo no crop). No fundo (yuv420p) o crop
+        # arredonda x/y para par, mas no `frame` (saída rgb) o negociador de formatos pode cortar em rgb24
+        # (sem arredondar): 1px de diferença entre `frame` e render. O offset já sai par, então os dois
+        # modos cortam no mesmo lugar. (format=yuv420p entre scale e crop zera o offset: não usar.)
+        if rnd == "trunc":
+            cx = f"trunc(({rnd}({W}*{z}/2)*2-{W})/4)*2"
+            cy = f"trunc(({rnd}({H}*{z}/2)*2-{H})/4)*2"
+            fmt = ""
+        else:
+            cx, cy, fmt = f"({rnd}({W}*{z}/2)*2-{W})/2", f"({rnd}({H}*{z}/2)*2-{H})/2", ""
         c = (
-            f"[{label}]scale=w='{rnd}({W}*{z}/2)*2':h='{rnd}({H}*{z}/2)*2':eval=frame,"
-            f"crop={W}:{H}:'{cx}':'{cy}'[{out}]"
+            f"[{label}]scale=w='{rnd}({W}*{z}/2)*2':h='{rnd}({H}*{z}/2)*2':eval=frame,{fmt}"
+            f"crop={W}:{H}:'{cx}':'{cy}',setsar=1[{out}]"
         )
     else:
         bw, bh = int(W * (1 + inten) / 2) * 2, int(H * (1 + inten) / 2) * 2
