@@ -88,7 +88,7 @@
   - POST de vídeo da marca `default` gera `resolved` válido com todas as `key` existentes no storage;
   - `duration_ms` real vem do TTS (stub em teste).
 
-### videomaker-dev
+### studio-dev
 - Nenhuma tarefa (motor vazio). O contrato da seção 3.2 é a entrada futura do motor.
 
 ## 3. Contrato

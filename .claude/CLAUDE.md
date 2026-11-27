@@ -5,7 +5,7 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 | Módulo | O que é | Instruções |
 |---|---|---|
 | `api/` | API nova: FastAPI + SQLAlchemy 2.0 + MySQL (conteúdos, jobs, IA, uploads) | `api/CLAUDE.md` |
-| `videomaker/` | Motor de render: **vazio, será refeito** (nome provisório) | `videomaker/README.md` |
+| `studio/` | Motor de render (estúdio): **vazio, será refeito** | `studio/README.md` |
 | `database/` | Migrations Flyway do MySQL (dono da estrutura do banco) | `database/CLAUDE.md` |
 
 ## Como os módulos conversam
@@ -24,7 +24,7 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 
 ## Agentes e fluxo de feature
 
-- `/feature <descrição>`: `planner` → `db-migration` → `api-dev` (worktree; `videomaker-dev` suspenso até o motor novo existir) → `qa`. Ver `.claude/skills/feature/SKILL.md`.
+- `/feature <descrição>`: `planner` → `db-migration` → `api-dev` (worktree; `studio-dev` suspenso até o motor novo existir) → `qa`. Ver `.claude/skills/feature/SKILL.md`.
 - Agentes em `.claude/agents/`; contratos entre módulos em `docs/contracts/`.
 - Em worktree: `bash .claude/scripts/worktree-setup.sh` (liga venvs, `.env`, assets do repo principal).
 - `.claude/settings.json`: bloqueia edição dos `.env` e leitura de `tokens/`.

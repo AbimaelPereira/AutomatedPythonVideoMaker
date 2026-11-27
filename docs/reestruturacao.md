@@ -4,9 +4,9 @@ Resumo da conversa de planejamento (iniciada em 2026-11-26). Branch `reestrutura
 
 ## Objetivo
 
-Separar responsabilidades que hoje estão misturadas no `videomaker`:
+Separar responsabilidades que hoje estão misturadas no motor legado (`_videomaker`):
 
-- **videomaker** passa a ser só composição e renderização: recebe arquivos já prontos (imagens, vídeos, áudios, timestamps) e um JSON com caminhos, e gera o PNG ou o MP4. Nada de chamar API externa.
+- **studio** (motor novo) passa a ser só composição e renderização: recebe arquivos já prontos (imagens, vídeos, áudios, timestamps) e um JSON com caminhos, e gera o PNG ou o MP4. Nada de chamar API externa.
 - **API nova**, criada do zero pelo usuário (não é adaptar a `api/` atual): tudo que é IA (imagem, vídeo, texto, TTS, transcrição), downloads, remote assets e uploads (YouTube, Instagram, R2, futuramente Pinterest).
 - **Banco** no lugar dos JSONs espalhados (channels_config, caches, manifest etc.).
 
@@ -45,7 +45,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
    - tudo salvo separado por cena;
    - ao final, gera o JSON resolvido (só caminhos/chaves) para o editor;
    - vale para vídeo e para imagem.
-3. **Composição e render** (videomaker):
+3. **Composição e render** (studio):
    - imagem: gera o PNG final;
    - vídeo: preview de baixa qualidade de todas as cenas (rápido) → MP4 de cada cena → MP4 final;
    - tem que ser possível refazer só uma cena (ex.: cena 5) e reconcatenar o vídeo.
@@ -62,7 +62,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 - `api/.env`: `MYSQL_*`, `ENVIRONMENT` e as variáveis dos geradores (ver `api/.env.example`). JWT e `FRONTEND_URL` removidos.
 
 ### Motor de vídeo: tudo via FFmpeg
-- O videomaker novo renderiza **tudo** por filtergraph do FFmpeg (`filter_complex`): fundo, zoom/pan, overlays, fade/transições, motion e áudio. Legendas em `.ass` (libass).
+- O studio renderiza **tudo** por filtergraph do FFmpeg (`filter_complex`): fundo, zoom/pan, overlays, fade/transições, motion e áudio. Legendas em `.ass` (libass).
 - **Sem MoviePy** e sem composição frame a frame em Python/numpy. Elemento que o FFmpeg não faz direto é pré-renderizado (PNG ou vídeo com alpha) e entra como overlay.
 - Motivo (benchmark de 2026-11-27, cena de 18s em 1080p): render da cena levou ~27s pelo FFmpeg e ~155s pelo MoviePy.
 - Linguagem continua Python: o ganho vem do FFmpeg, não da linguagem.
@@ -79,7 +79,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 ### Divisão de responsabilidades
 - TTS vai para a API como IA: endpoint tipo `/ai/tts`.
 - Whisper vai para a API com endpoint próprio de transcrição, e também como etapa opcional dentro do TTS (para provedores que não geram timestamps por palavra) e para narração já gravada.
-- Elementos `html/icon` (Chromium) e `SilenceRemover` ficam na API (parte do prepare); o videomaker recebe os arquivos já gerados.
+- Elementos `html/icon` (Chromium) e `SilenceRemover` ficam na API (parte do prepare); o studio recebe os arquivos já gerados.
 
 ### Branches e bancos
 - `main` resetada para `b611a40` (force push) e usa o banco `anonimo`, restaurado ao estado desse commit.
@@ -103,7 +103,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 - `id`, `content_id`, `position` (único por conteúdo), `title`, `settings` (JSON: ex.: música própria do capítulo), `created_at`, `updated_at`
 
 **`app_content_scenes`**: cenas do conteúdo.
-- `id`, `content_id`, `chapter_id` (NULL quando não há capítulos), `position` (ordem global no conteúdo, única), `request` (JSON: cena como chegou no pedido), `request_hash`, `resolved` (JSON: cena com arquivos já gerados, entrada do videomaker), `status` (pending | preparing | prepared | previewed | rendering | rendered | failed), `preview_key` (PNG rápido de baixa qualidade, para revisar antes do render), `output_key` (MP4 da cena sem áudio, ou PNG se imagem), `preview_ms`, `render_ms` (tempo em ms de cada etapa), `error`, `created_at`, `updated_at`
+- `id`, `content_id`, `chapter_id` (NULL quando não há capítulos), `position` (ordem global no conteúdo, única), `request` (JSON: cena como chegou no pedido), `request_hash`, `resolved` (JSON: cena com arquivos já gerados, entrada do studio), `status` (pending | preparing | prepared | previewed | rendering | rendered | failed), `preview_key` (PNG rápido de baixa qualidade, para revisar antes do render), `output_key` (MP4 da cena sem áudio, ou PNG se imagem), `preview_ms`, `render_ms` (tempo em ms de cada etapa), `error`, `created_at`, `updated_at`
 
 **`app_jobs`**: fila de tarefas lida pelo worker (processo Python rodando em loop, separado da API).
 - `id`, `content_id`, `scene_id` (NULL = conteúdo inteiro), `type` (prepare | preview | render_video | render_audio | concat_video | mux | render_image), `status` (pending | running | done | failed), `attempts`, `error`, `started_at`, `finished_at`, `created_at`, `updated_at`
@@ -157,7 +157,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 - Banco guarda só a **chave** relativa (ex.: `contents/{uid}/scenes/05/output.mp4`), nunca caminho absoluto.
 
 ### Assets no storage
-- Assets saíram de `videomaker/assets/` para `storage/assets/{fonts,music,sfx,images,videos,narrations}/`. Ficaram no videomaker só `models/`, `temp/` e `sem-fundo/`. Pastas de stock externas ficam fora da reestruturação.
+- Assets saíram de `_videomaker/assets/` para `storage/assets/{fonts,music,sfx,images,videos,narrations}/`. Ficaram no `_videomaker` só `models/`, `temp/` e `sem-fundo/`. Pastas de stock externas ficam fora da reestruturação.
 - Sem tabela e sem vínculo com marca (vem depois, com identidade visual). O catálogo é a própria pasta.
 - `GET /assets?kind=&q=` lista chave, tipo e tamanho. No JSON de conteúdo, o asset é referenciado pela chave (`assets/fonts/Inter/Inter-Bold.ttf`); pasta vale para `type: directory`. Chave inexistente → 422 (`resolve_key` em `api/app/assets/service.py`).
 - Fontes ficam locais (29 MB); o render precisa do arquivo.
@@ -166,7 +166,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 ### Decisões de modelagem
 - Padrão de nome `app_brand_account_{integração}`: uma tabela por plataforma.
 - `app_contents` usa `uid` (ULID) e não `slug`.
-- Nada de caminho absoluto no banco: só **chaves de storage** (`contents/{uid}/scenes/05/preview.png`). Um driver (`STORAGE=local|r2|s3`) resolve a chave; o videomaker trabalha numa pasta temporária, baixa insumos, renderiza e sobe o resultado.
+- Nada de caminho absoluto no banco: só **chaves de storage** (`contents/{uid}/scenes/05/preview.png`). Um driver (`STORAGE=local|r2|s3`) resolve a chave; o studio trabalha numa pasta temporária, baixa insumos, renderiza e sobe o resultado.
 - `output_key` mantido como coluna (não derivado do `uid`).
 - Capítulos são opcionais: short só tem cenas; vídeo longo pode ter capítulos com cenas dentro. Sem mistura no mesmo conteúdo (a API valida).
 - Ordem de mesclagem: `brand.defaults` → `content.settings` → `chapter.settings` → `scene.request`.
