@@ -36,6 +36,8 @@ SUBTITLE = {
     "highlight_color": "#FFD400",
     "stroke_color": "#000000",
     "stroke_width": 4,
+    "style": "classic",
+    "max_words": 3,
     "placement": {"anchor": ["center", "70%"], "region": "90%"},
 }
 

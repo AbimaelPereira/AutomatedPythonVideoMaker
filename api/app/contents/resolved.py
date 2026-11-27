@@ -10,7 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.contents.schemas import SubtitlePlacement, Tts, VisualPlacement
 
-RESOLVED_VERSION = 1
+# 2: subtitle.style e subtitle.max_words obrigatórios (A1). resolved v1 não valida mais: re-prepare.
+RESOLVED_VERSION = 2
 
 
 class _S(BaseModel):
@@ -36,6 +37,8 @@ class RSubtitle(_S):
     highlight_color: str
     stroke_color: str
     stroke_width: int = Field(ge=0)
+    style: Literal["classic", "karaoke"]
+    max_words: int = Field(ge=1, le=12)
     placement: SubtitlePlacement
 
 
@@ -256,7 +259,7 @@ class ResolvedImageSceneBody(_S):
 
 
 class ResolvedVideoScene(_S):
-    version: Literal[1] = RESOLVED_VERSION
+    version: Literal[2] = RESOLVED_VERSION
     output: ROutput
     settings: RVideoSettings
     scene: ResolvedVideoSceneBody
@@ -277,7 +280,7 @@ class ResolvedVideoScene(_S):
 
 
 class ResolvedImageScene(_S):
-    version: Literal[1] = RESOLVED_VERSION
+    version: Literal[2] = RESOLVED_VERSION
     output: ROutput
     settings: RImageSettings
     scene: ResolvedImageSceneBody

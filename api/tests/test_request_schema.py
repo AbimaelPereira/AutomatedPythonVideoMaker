@@ -121,3 +121,17 @@ def test_global_placement():
     GlobalPlacement.model_validate({"safe_area": {"top": 960, "bottom": 960, "side": 60}})
     with pytest.raises(_VE):
         GlobalPlacement.model_validate({"anchor": ["center", "center"]})
+
+
+@pytest.mark.parametrize("sub", [{"style": "outro"}, {"max_words": 0}, {"max_words": 13}, {"max_words": "x"}])
+def test_subtitle_style_max_words_invalidos(sub):
+    d = copy.deepcopy(fixture("short_scenes"))
+    d.setdefault("settings", {})["subtitle"] = sub
+    with pytest.raises(ValidationError):
+        ContentRequest.model_validate(d)
+
+
+def test_subtitle_style_max_words_validos():
+    d = copy.deepcopy(fixture("short_scenes"))
+    d.setdefault("settings", {})["subtitle"] = {"style": "karaoke", "max_words": 5}
+    ContentRequest.model_validate(d)

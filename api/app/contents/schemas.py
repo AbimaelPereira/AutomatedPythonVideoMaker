@@ -27,7 +27,7 @@ class Strict(BaseModel):
 # ---------- placement ----------
 # Mesmo formato do motor antigo:
 #   anchor: [x, y]  x: left|center|right|"70%"|px  •  y: top|center|bottom|"50%"|px
-#   width:  "70%" | px   (só visual; é teto, a proporção do elemento vence)
+#   width:  "70%" | px   (só visual; é ALVO: amplia/reduz o elemento até essa largura, limitado à safe area, proporção mantida)
 #   region: "30%" | px   (só legenda; largura da faixa, começa onde anchor[0] indica)
 #   safe_area: px        (só em settings.placement; substitui padding_top/bottom/side)
 
@@ -108,6 +108,8 @@ class Subtitle(Strict):
     highlight_color: str | None = None
     stroke_color: str | None = None
     stroke_width: int | None = Field(None, ge=0)
+    style: Literal["classic", "karaoke"] | None = None
+    max_words: int | None = Field(None, ge=1, le=12)
     placement: SubtitlePlacement | None = None
 
 
