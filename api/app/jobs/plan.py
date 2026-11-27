@@ -60,7 +60,8 @@ def current_jobs(session: Session, content_id: int) -> list[Job]:
     )
 
 
-def is_ready(job: Job, jobs: list[Job], content: Content | None = None, scene: Scene | None = None) -> bool:
+def is_ready(job: Job, jobs: list[Job], content: Content | None = None, scene: Scene | None = None,
+             positions: dict[int, int] | None = None) -> bool:
     def done(pred) -> bool:
         return all(j.status == "done" for j in jobs if pred(j))
 
@@ -69,6 +70,11 @@ def is_ready(job: Job, jobs: list[Job], content: Content | None = None, scene: S
         if scene is None or scene.approved_at is None:
             return False
         return done(lambda j: j.type in ("prepare", "preview") and j.scene_id == job.scene_id)
+    if t == "prepare" and job.scene_id is not None and scene is not None:
+        # anti-repetição de directory depende da ordem: prepare N só após os das cenas com position < N
+        pos = positions or {}
+        return done(lambda j: j.type == "prepare" and j.scene_id is not None
+                    and pos.get(j.scene_id, scene.position) < scene.position)
     if t in ("preview", "render_video", "render_image"):
         return done(lambda j: j.type == "prepare" and j.scene_id == job.scene_id)
     if t == "render_audio":
@@ -87,12 +93,16 @@ def ready_jobs(session: Session, limit: int | None = None, content_id: int | Non
         q = q.where(Job.content_id == content_id)
     pending = list(session.scalars(q.order_by(Job.id).with_for_update(skip_locked=True)))
     cache: dict[int, list[Job]] = defaultdict(list)
+    pos_cache: dict[int, dict[int, int]] = {}
     out = []
     for j in pending:
         if j.content_id not in cache:
             cache[j.content_id] = current_jobs(session, j.content_id)
+        if j.content_id not in pos_cache:
+            pos_cache[j.content_id] = dict(
+                session.execute(select(Scene.id, Scene.position).where(Scene.content_id == j.content_id)).all())
         scene = session.get(Scene, j.scene_id) if j.scene_id else None
-        if is_ready(j, cache[j.content_id], session.get(Content, j.content_id), scene):
+        if is_ready(j, cache[j.content_id], session.get(Content, j.content_id), scene, pos_cache[j.content_id]):
             out.append(j)
             if limit and len(out) >= limit:
                 break

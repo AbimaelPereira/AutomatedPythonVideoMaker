@@ -48,3 +48,10 @@ def test_nao_muta_entrada():
     content = {"subtitle": {"font_size": 70}}
     effective(content, OUT, None, {"subtitle": {"font_size": 1}})
     assert content == {"subtitle": {"font_size": 70}}
+
+
+def test_subtitle_style_max_words_default_e_merge():
+    st, _, _ = effective({}, OUT, None, {"narration": "x"})
+    assert st["subtitle"]["style"] == "classic" and st["subtitle"]["max_words"] == 3
+    st, _, _ = effective({"subtitle": {"style": "karaoke"}}, OUT, {"subtitle": {"max_words": 5}}, {"narration": "x"})
+    assert st["subtitle"]["style"] == "karaoke" and st["subtitle"]["max_words"] == 5

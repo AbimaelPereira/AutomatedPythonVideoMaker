@@ -126,6 +126,9 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final.
 - A API cria o plano inteiro como `pending` quando o pedido chega; o usuário vê tudo desde o início.
 - O worker só pega um job quando as dependências da coluna "Pode começar quando" terminaram. Regra no código, sem coluna nova.
 - Refazer a cena 5: recria `prepare`(5), `render_video`(5), `render_audio`, `concat_video`, `mux`. Mudou motion/SFX da cena: idem (áudio inteiro é remixado, custa segundos; sem `audio_key` na cena).
+- `prepare` da cena de `position` N só começa quando os `prepare` das cenas com `position` < N do mesmo conteúdo estão `done` (a anti-repetição de `directory` depende da ordem). Refazer isolado não é afetado (as anteriores já estão `done`).
+- Refazer uma cena NÃO refaz as cenas seguintes: o prepare novo não reescreve o resolved delas, então a anti-repetição de `directory` pode divergir do que um prepare sequencial do zero produziria.
+- `resolved.version` = 2 (A1: `subtitle.style` e `subtitle.max_words` obrigatórios). Resolved v1 (conteúdos antigos) não valida mais: precisa de novo prepare.
 - Status derivados dos jobs. Conteúdo: `queued` → `preparing` → `prepared` → (`awaiting_approval` no modo approve) → `rendering` → `rendered` (ou `failed`). Cena: `pending` → `preparing` → `prepared` → `previewed` | `awaiting_approval` → `rendering` → `rendered` (ou `failed`). Publicação tem status próprio (tabela futura), não fica no conteúdo.
 - Capítulo é só agrupamento (título + `settings`, ex.: música própria); não tem status nem render. O `render_audio` lê o `settings` de cada capítulo.
 

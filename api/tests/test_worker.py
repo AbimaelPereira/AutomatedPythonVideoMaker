@@ -98,3 +98,10 @@ def test_falha_por_env(client, session, token, cstorage, monkeypatch):
     session.refresh(c)
     assert c.status == "failed"
     assert {j.status for j in session.scalars(select(Job).where(Job.content_id == c.id, Job.type == "mux"))} == {"pending"}
+
+
+def test_prepare_so_apos_cenas_anteriores(client, session, token, cstorage):
+    c = _content(session, _create(client, token))
+    pos = dict(session.execute(select(Scene.id, Scene.position).where(Scene.content_id == c.id)).all())
+    ready = ready_jobs(session, content_id=c.id)
+    assert [pos[j.scene_id] for j in ready] == [min(pos.values())]

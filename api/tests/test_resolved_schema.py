@@ -6,12 +6,12 @@ from pydantic import ValidationError
 from app.contents.resolved import ResolvedImageScene, ResolvedVideoScene
 
 VIDEO = {
-    "version": 1,
+    "version": 2,
     "output": {"ratio": "9:16", "quality": "high", "width": 1080, "height": 1920},
     "settings": {
         "tts": {"provider": "edge", "voice": "pt-BR-AntonioNeural", "rate": "+15%", "pitch": "+0Hz"},
         "subtitle": {"enabled": False, "font": {"key": "assets/fonts/a.ttf"}, "font_size": 64, "color": "#FFFFFF",
-                     "highlight_color": "#FFD400", "stroke_color": "#000000", "stroke_width": 4,
+                     "highlight_color": "#FFD400", "stroke_color": "#000000", "stroke_width": 4, "style": "classic", "max_words": 3,
                      "placement": {"anchor": ["center", "70%"], "region": "90%"}},
         "transitions": {"enabled": False, "type": "fade", "duration": 0.5},
         "placement": {"safe_area": {"top": 0, "bottom": 0, "side": 0}},
@@ -36,7 +36,7 @@ VIDEO = {
     },
 }
 IMAGE = {
-    "version": 1,
+    "version": 2,
     "output": {"ratio": "4:5", "quality": "high", "width": 1080, "height": 1350},
     "settings": {"placement": {"safe_area": {"top": 0, "bottom": 0, "side": 0}},
                  "background": {"audio": None, "visual": {"type": "image", "key": "assets/images/1.png",
@@ -73,7 +73,7 @@ def test_imagem_valida():
     lambda d: d["settings"].pop("subtitle"),
     lambda d: d["settings"]["subtitle"].update(font_size=None),
     lambda d: d["output"].pop("width"),
-    lambda d: d.update(version=2),
+    lambda d: d.update(version=1),
 ])
 def test_video_invalido(mutate):
     with pytest.raises(ValidationError):

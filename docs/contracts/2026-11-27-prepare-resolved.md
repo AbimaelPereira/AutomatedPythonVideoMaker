@@ -99,13 +99,13 @@
 ### 3.2 `resolved` (por cena; gravado em `scene.resolved` e `contents/{uid}/scenes/NN/resolved.json`)
 ```jsonc
 {
-  "version": 1,
+  "version": 2,   // v2: subtitle.style e subtitle.max_words obrigatórios; resolved v1 exige re-prepare
   "output": { "ratio": "9:16", "quality": "high", "width": 1080, "height": 1920 },
   "settings": {                       // config efetiva, defaults já aplicados, nada nulo
     "tts": { "provider": "edge", "voice": "...", "rate": "+15%", "pitch": "+0Hz" } | null,   // null quando a cena não tem narração (aí subtitle.enabled=false)
     "subtitle": { "enabled": false, "font": { "key": "assets/fonts/..." }, "font_size": 64,
                   "color": "#FFFFFF", "highlight_color": "...", "stroke_color": "#000000",
-                  "stroke_width": 4, "placement": { "anchor": ["center","70%"], "region": "90%" } },
+                  "stroke_width": 4, "style": "classic", "max_words": 3, "placement": { "anchor": ["center","70%"], "region": "90%" } },
     "transitions": { "enabled": false, "type": "fade", "duration": 0.5 },
     "placement": { "safe_area": { "top": 0, "bottom": 0, "side": 0 } },
     "background": {

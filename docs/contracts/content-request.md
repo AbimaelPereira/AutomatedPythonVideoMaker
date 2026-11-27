@@ -103,6 +103,8 @@ Mesmo formato do motor antigo. Três modelos, cada um aceito só no seu lugar (c
 | `subtitle.placement` | `SubtitlePlacement` | `anchor`, `region` |
 | `visual_elements[].placement` | `VisualPlacement` | `anchor`, `width` |
 
+Legenda: `subtitle.style` = `classic`|`karaoke` (default `classic`), `subtitle.max_words` = 1..12 (default 3); valor inválido -> 422.
+
 ```jsonc
 "anchor": ["right", "center"],   // [x, y]; x: left|center|right|"70%"|px · y: top|center|bottom|"50%"|px
 "width":  "70%",                 // visual: % da área segura ou px (>0); é TETO, a proporção do elemento vence
