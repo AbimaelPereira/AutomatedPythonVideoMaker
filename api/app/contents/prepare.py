@@ -170,14 +170,13 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     if not is_image:
         tts_cfg = settings.get("tts") or {}
         has_voice = bool(tts_cfg.get("voice") or tts_cfg.get("audio_file"))
-        if has_voice:
-            tts_resolved = tts_cfg
         text = (sc.get("narration") or "").strip()
         if text and has_voice:
             n = tts.narrate(text, tts_cfg, storage, scene_dir)
             narration = {"text": text, "audio_key": n["audio_key"], "timestamps_key": n["timestamps_key"],
                          "timestamps_source": n["timestamps_source"], "words": n["words"]}
             duration_ms = n["duration_ms"]
+            tts_resolved = tts_cfg  # sem narração: tts=null e legenda desligada
         explicit = sc.get("duration")
         if explicit is not None:
             duration_ms = max(duration_ms or 0, int(round(float(explicit) * 1000)))
@@ -218,6 +217,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     if not is_image:
         sub = dict(settings["subtitle"])
         sub["font"] = {"key": sub["font"]}
+        if narration is None:
+            sub["enabled"] = False
         r_settings.update(tts=tts_resolved, subtitle=sub, transitions=settings["transitions"])
 
     # --- elementos visuais ---

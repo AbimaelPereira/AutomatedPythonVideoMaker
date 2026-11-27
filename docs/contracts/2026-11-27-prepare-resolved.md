@@ -102,7 +102,7 @@
   "version": 1,
   "output": { "ratio": "9:16", "quality": "high", "width": 1080, "height": 1920 },
   "settings": {                       // config efetiva, defaults já aplicados, nada nulo
-    "tts": { "provider": "edge", "voice": "...", "rate": "+15%", "pitch": "+0Hz" } | null,
+    "tts": { "provider": "edge", "voice": "...", "rate": "+15%", "pitch": "+0Hz" } | null,   // null quando a cena não tem narração (aí subtitle.enabled=false)
     "subtitle": { "enabled": false, "font": { "key": "assets/fonts/..." }, "font_size": 64,
                   "color": "#FFFFFF", "highlight_color": "...", "stroke_color": "#000000",
                   "stroke_width": 4, "placement": { "anchor": ["center","70%"], "region": "90%" } },

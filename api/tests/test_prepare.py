@@ -78,6 +78,8 @@ def test_sem_narracao_com_duration(client, session, token, cstorage):
     _, scenes = _run(client, session, token, b)
     sc = scenes[0].resolved["scene"]
     assert sc["narration"] is None and sc["duration_ms"] == 2500
+    st = scenes[0].resolved["settings"]
+    assert st["tts"] is None and st["subtitle"]["enabled"] is False
 
 
 def test_duration_explicita_nao_encurta_a_narracao(client, session, token, cstorage):
