@@ -50,5 +50,25 @@ def main():
         json.dump(ts, f)
 
 
+def audio():
+    """Músicas 4 s (tons), SFX 0,3 s (rajada de ruído) em wav 8 kHz mono."""
+    import math
+    import random
+
+    def wr(path, samples):
+        with wave.open(path, "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(8000)
+            w.writeframes(b"".join(int(max(-1, min(1, x)) * 32767).to_bytes(2, "little", signed=True)
+                                   for x in samples))
+
+    for name, f in (("a", 220.0), ("b", 330.0)):
+        wr(p("assets", "music", f"{name}.wav"),
+           [0.5 * math.sin(2 * math.pi * f * i / 8000) for i in range(8000 * 4)])
+    rnd = random.Random(7)
+    wr(p("assets", "sfx", "hit.wav"), [0.8 * (rnd.random() * 2 - 1) for _ in range(int(8000 * 0.3))])
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(audio() if "--audio" in sys.argv else main())

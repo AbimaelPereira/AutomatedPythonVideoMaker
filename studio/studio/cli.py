@@ -12,6 +12,7 @@ import sys
 import tempfile
 import time
 
+from .audio import cmd_render_audio
 from .errors import FfmpegFailed, InvalidInput, MissingFile, StudioError, Unsupported
 from .ffmpeg import log, run_ffmpeg
 from .graph import Ctx, build_scene_graph
@@ -127,6 +128,10 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--storage-root", required=True)
     rs.add_argument("--out", required=True)
     rs.add_argument("--overlap-frames", type=int, default=0)
+    ra = sp.add_parser("render-audio", parents=[common])
+    ra.add_argument("--input", required=True)
+    ra.add_argument("--storage-root", required=True)
+    ra.add_argument("--out", required=True)
     return p
 
 
@@ -147,7 +152,8 @@ def main(argv: list[str] | None = None) -> int:
     os.makedirs(work_dir, exist_ok=True)
     try:
         res = {"validate": cmd_validate, "frame": cmd_frame,
-               "render-scene": cmd_render_scene}[a.command](a, work_dir)
+               "render-scene": cmd_render_scene,
+               "render-audio": cmd_render_audio}[a.command](a, work_dir)
         _emit({"ok": True, "command": a.command, **res, "elapsed_ms": round((time.monotonic() - t0) * 1000)})
         return 0
     except StudioError as e:
