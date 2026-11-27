@@ -1,0 +1,342 @@
+"""Contrato do pedido de conteúdo (docs/contracts/content-request.md). `extra="forbid"` em tudo."""
+
+from typing import Annotated, Any, Literal
+
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+
+
+def _check_asset_key(v: str) -> str:
+    if (
+        not v.startswith("assets/")
+        or ".." in v.split("/")
+        or "./" in v
+        or "\\" in v
+        or v.rstrip("/") == "assets"
+    ):
+        raise ValueError("chave de asset inválida (esperado `assets/...`, sem `..`, `./` ou caminho absoluto)")
+    return v
+
+
+AssetKey = Annotated[str, AfterValidator(_check_asset_key)]
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# ---------- placement ----------
+
+Anchor = Literal[
+    "top_left", "top", "top_right", "left", "center", "right", "bottom_left", "bottom", "bottom_right"
+]
+
+
+class SafeArea(Strict):
+    top: int | None = Field(None, ge=0)
+    bottom: int | None = Field(None, ge=0)
+    side: int | None = Field(None, ge=0)
+
+
+class Region(Strict):
+    x: float = Field(ge=0, le=1)
+    y: float = Field(ge=0, le=1)
+    width: float = Field(gt=0, le=1)
+    height: float = Field(gt=0, le=1)
+
+
+class Placement(Strict):
+    anchor: Anchor | None = None
+    width: float | None = Field(None, gt=0, le=1)
+    region: Region | None = None
+    safe_area: SafeArea | None = None
+
+
+# ---------- tts ----------
+
+
+class TtsEdge(Strict):
+    provider: Literal["edge"]
+    voice: str
+    rate: str | None = None
+    pitch: str | None = None
+    volume: str | None = None
+
+
+class TtsGoogle(Strict):
+    provider: Literal["google"]
+    voice: str
+    language_code: str | None = None
+    speaking_rate: float | None = Field(None, gt=0)
+    pitch: float | None = None
+
+
+class TtsPolly(Strict):
+    provider: Literal["polly"]
+    voice: str
+    engine: Literal["standard", "neural", "long-form", "generative"] | None = None
+
+
+class TtsKokoro(Strict):
+    provider: Literal["kokoro"]
+    voice: str
+    speed: float | None = Field(None, gt=0)
+
+
+class TtsLocalFile(Strict):
+    provider: Literal["local_file"]
+    audio_file: AssetKey
+
+
+Tts = Annotated[TtsEdge | TtsGoogle | TtsPolly | TtsKokoro | TtsLocalFile, Field(discriminator="provider")]
+
+
+# ---------- legenda, fundo, transições ----------
+
+
+class Subtitle(Strict):
+    enabled: bool | None = None
+    font: AssetKey | None = None
+    font_size: int | None = Field(None, gt=0)
+    color: str | None = None
+    highlight_color: str | None = None
+    stroke_color: str | None = None
+    stroke_width: int | None = Field(None, ge=0)
+    placement: Placement | None = None
+
+
+class BackgroundAudio(Strict):
+    type: Literal["file", "directory"]
+    source: AssetKey
+    volume: float | None = Field(None, ge=0, le=1)
+
+
+class BackgroundVisual(Strict):
+    type: Literal["color", "image", "video", "directory", "remote_asset", "ai"]
+    color: str | None = None
+    source: AssetKey | None = None
+    query: str | None = None  # remote_asset
+    prompt: str | None = None  # ai
+    provider: str | None = None
+
+    @model_validator(mode="after")
+    def _by_type(self):
+        need = {"color": "color", "image": "source", "video": "source", "directory": "source",
+                "remote_asset": "query", "ai": "prompt"}[self.type]
+        if getattr(self, need) is None:
+            raise ValueError(f"`{need}` é obrigatório para type={self.type}")
+        return self
+
+
+class Background(Strict):
+    audio: BackgroundAudio | None = None
+    visual: BackgroundVisual | None = None
+
+
+class Transitions(Strict):
+    enabled: bool | None = None
+    type: str | None = None
+    duration: float | None = Field(None, ge=0)
+
+
+class Settings(Strict):
+    tts: Tts | None = None
+    subtitle: Subtitle | None = None
+    background: Background | None = None
+    transitions: Transitions | None = None
+    placement: Placement | None = None
+
+
+# ---------- elementos visuais ----------
+
+
+class _VisualBase(Strict):
+    placement: Placement | None = None
+    start: float | None = Field(None, ge=0)
+    end: float | None = Field(None, ge=0)
+    animation: str | None = None
+
+
+class VisualTextBox(_VisualBase):
+    type: Literal["text_box"]
+    text: str
+    font: AssetKey | None = None
+    font_size: int | None = Field(None, gt=0)
+    color: str | None = None
+    background_color: str | None = None
+
+
+class VisualHtml(_VisualBase):
+    type: Literal["html"]
+    html: str | None = None
+    template: str | None = None
+    data: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _one(self):
+        if (self.html is None) == (self.template is None):
+            raise ValueError("informe `html` ou `template`")
+        return self
+
+
+class VisualIcon(_VisualBase):
+    type: Literal["icon"]
+    name: str
+    color: str | None = None
+    size: int | None = Field(None, gt=0)
+
+
+class VisualImage(_VisualBase):
+    type: Literal["image"]
+    source: AssetKey
+
+
+class VisualRemoteAsset(_VisualBase):
+    type: Literal["remote_asset"]
+    query: str
+    provider: str | None = None
+
+
+class VisualAi(_VisualBase):
+    type: Literal["ai"]
+    prompt: str
+    kind: Literal["image", "video"] | None = None
+
+
+VisualElement = Annotated[
+    VisualTextBox | VisualHtml | VisualIcon | VisualImage | VisualRemoteAsset | VisualAi,
+    Field(discriminator="type"),
+]
+
+
+class Motion(Strict):
+    type: str
+    intensity: float | None = Field(None, ge=0)
+
+
+# ---------- cena, capítulo, pedido ----------
+
+
+class Scene(Settings):
+    narration: str | None = None
+    duration: float | None = Field(None, gt=0)
+    visual_elements: list[VisualElement] | None = None
+    motion: Motion | None = None
+    filters: list[str] | None = None
+
+
+class Chapter(Strict):
+    title: str
+    settings: Settings | None = None
+    scenes: list[Scene] = Field(min_length=1)
+
+
+class Output(Strict):
+    ratio: Literal["9:16", "16:9", "1:1", "4:5", "2:3"] = "9:16"
+    quality: Literal["low", "medium", "high"] = "high"
+
+
+_IMAGE_FORBIDDEN_SETTINGS = ("tts", "subtitle", "transitions")
+_IMAGE_FORBIDDEN_SCENE = ("narration", "motion", "duration")
+
+
+def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
+    """Campos proibidos em type=image (settings, capítulo ou cena)."""
+    errs = []
+    names = _IMAGE_FORBIDDEN_SETTINGS + (_IMAGE_FORBIDDEN_SCENE if scene else ())
+    for n in names:
+        if getattr(obj, n, None) is not None:
+            errs.append(f"{where}: `{n}` não é permitido em type=image")
+    if obj.background is not None and obj.background.audio is not None:
+        errs.append(f"{where}: `background.audio` não é permitido em type=image")
+    if scene:
+        for i, el in enumerate(getattr(obj, "visual_elements", None) or []):
+            if el.start is not None or el.end is not None or el.animation is not None:
+                errs.append(f"{where}.visual_elements[{i}]: tempo/animação não são permitidos em type=image")
+    return errs
+
+
+class ContentRequest(Strict):
+    title: str = Field(min_length=1, max_length=255)
+    type: Literal["video", "image"] = "video"
+    preview: bool = False
+    output: Output = Field(default_factory=Output)
+    settings: Settings | None = None
+    scenes: list[Scene] | None = Field(None, min_length=1)
+    chapters: list[Chapter] | None = Field(None, min_length=1)
+
+    @model_validator(mode="after")
+    def _shape(self):
+        if (self.scenes is None) == (self.chapters is None):
+            raise ValueError("informe exatamente um de `scenes` ou `chapters`")
+        if self.type == "image":
+            errs: list[str] = []
+            if self.preview:
+                errs.append("`preview` não é permitido em type=image")
+            if self.settings:
+                errs += image_errors(self.settings, "settings", False)
+            for ci, ch in enumerate(self.chapters or []):
+                if ch.settings:
+                    errs += image_errors(ch.settings, f"chapters[{ci}].settings", False)
+            for pos, sc in enumerate(self.all_scenes(), 1):
+                errs += image_errors(sc, f"scene {pos}", True)
+            if errs:
+                raise ValueError("; ".join(errs))
+        return self
+
+    def all_scenes(self) -> list[Scene]:
+        if self.scenes is not None:
+            return self.scenes
+        return [s for ch in self.chapters or [] for s in ch.scenes]
+
+
+# ---------- respostas ----------
+
+
+class ContentCreated(BaseModel):
+    uid: str
+    status: str
+    scenes: int
+    jobs: int
+
+
+class Progress(BaseModel):
+    done: int
+    total: int
+
+
+class StepStatus(BaseModel):
+    step: str
+    status: str
+    done: int
+    total: int
+
+
+class SceneStatus(BaseModel):
+    model_config = ConfigDict(extra="allow")  # um campo por etapa de cena (prepare, preview, ...)
+
+    position: int
+    chapter: int | None
+    status: str
+    preview_key: str | None = None
+    output_key: str | None = None
+    error: str | None = None
+
+
+class ContentStatus(BaseModel):
+    uid: str
+    type: str
+    title: str
+    status: str
+    progress: Progress
+    steps: list[StepStatus]
+    scenes: list[SceneStatus]
+    video_key: str | None = None
+    audio_key: str | None = None
+    output_key: str | None = None
+    error: str | None = None
+    replanned: bool | None = None
+
+
+class SceneRedo(Strict):
+    request: Scene | None = None
+    force: bool = False

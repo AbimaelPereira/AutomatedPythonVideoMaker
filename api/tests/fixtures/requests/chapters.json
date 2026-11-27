@@ -1,0 +1,86 @@
+{
+  "title": "Vídeo com capítulos",
+  "type": "video",
+  "preview": true,
+  "output": {
+    "ratio": "9:16",
+    "quality": "low"
+  },
+  "chapters": [
+    {
+      "title": "Intro",
+      "scenes": [
+        {
+          "narration": "Abertura.",
+          "visual_elements": [
+            {
+              "type": "text_box",
+              "text": "Abertura.",
+              "font": "assets/fonts/Inter/Inter-700.ttf",
+              "placement": {
+                "anchor": "center",
+                "width": 0.8
+              }
+            }
+          ]
+        },
+        {
+          "narration": "Contexto.",
+          "visual_elements": [
+            {
+              "type": "text_box",
+              "text": "Contexto.",
+              "font": "assets/fonts/Inter/Inter-700.ttf",
+              "placement": {
+                "anchor": "center",
+                "width": 0.8
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "title": "Desenvolvimento",
+      "settings": {
+        "background": {
+          "audio": {
+            "type": "file",
+            "source": "assets/music/inspiration/Future Glider - Brian Bolger.mp3",
+            "volume": 0.2
+          }
+        }
+      },
+      "scenes": [
+        {
+          "narration": "Ponto um.",
+          "visual_elements": [
+            {
+              "type": "text_box",
+              "text": "Ponto um.",
+              "font": "assets/fonts/Inter/Inter-700.ttf",
+              "placement": {
+                "anchor": "center",
+                "width": 0.8
+              }
+            }
+          ]
+        },
+        {
+          "narration": "Ponto dois.",
+          "visual_elements": [
+            {
+              "type": "text_box",
+              "text": "Ponto dois.",
+              "font": "assets/fonts/Inter/Inter-700.ttf",
+              "placement": {
+                "anchor": "center",
+                "width": 0.8
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

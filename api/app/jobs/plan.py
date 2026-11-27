@@ -1,0 +1,119 @@
+"""Plano de jobs de um conteúdo, dependências e refazer cena (docs/reestruturacao.md, "Jobs do conteúdo")."""
+
+from collections import defaultdict
+
+from sqlalchemy import select, update
+from sqlalchemy.orm import Session
+
+from app.contents.models import Content, Scene
+from app.jobs.models import Job
+
+VIDEO_STEPS = ["prepare", "preview", "render_video", "render_audio", "concat_video", "mux"]
+IMAGE_STEPS = ["prepare", "render_image"]
+SCENE_TYPES = {"prepare", "preview", "render_video", "render_image"}
+CONTENT_TYPES = {"render_audio", "concat_video", "mux"}
+
+# type -> o que precisa estar `done` antes (regra em código, sem coluna)
+DEPENDENCIES = {
+    "preview": "prepare da mesma cena",
+    "render_video": "prepare da mesma cena",
+    "render_image": "prepare da mesma cena",
+    "render_audio": "todos os prepare",
+    "concat_video": "todos os render_video",
+    "mux": "concat_video e render_audio",
+}
+
+MAX_RETRIES = 2  # tentativas automáticas além da primeira
+
+
+def build_plan(content: Content, scenes: list[Scene], preview: bool) -> list[Job]:
+    """Jobs `pending` do conteúdo inteiro (ainda não persistidos), na ordem de execução."""
+    jobs: list[Job] = []
+
+    def add(type_: str, scene: Scene | None = None) -> None:
+        jobs.append(Job(content_id=content.id, scene_id=scene.id if scene else None, type=type_, status="pending"))
+
+    for s in scenes:
+        add("prepare", s)
+    if content.type == "image":
+        for s in scenes:
+            add("render_image", s)
+        return jobs
+    if preview:
+        for s in scenes:
+            add("preview", s)
+    for s in scenes:
+        add("render_video", s)
+    add("render_audio")
+    add("concat_video")
+    add("mux")
+    return jobs
+
+
+def current_jobs(session: Session, content_id: int) -> list[Job]:
+    """Jobs vigentes (sem os substituídos)."""
+    return list(
+        session.scalars(
+            select(Job).where(Job.content_id == content_id, Job.superseded_by.is_(None), Job.status != "superseded")
+            .order_by(Job.id)
+        )
+    )
+
+
+def is_ready(job: Job, jobs: list[Job]) -> bool:
+    def done(pred) -> bool:
+        return all(j.status == "done" for j in jobs if pred(j))
+
+    t = job.type
+    if t in ("preview", "render_video", "render_image"):
+        return done(lambda j: j.type == "prepare" and j.scene_id == job.scene_id)
+    if t == "render_audio":
+        return done(lambda j: j.type == "prepare")
+    if t == "concat_video":
+        return done(lambda j: j.type == "render_video")
+    if t == "mux":
+        return done(lambda j: j.type in ("concat_video", "render_audio"))
+    return True  # prepare
+
+
+def ready_jobs(session: Session, limit: int | None = None, content_id: int | None = None) -> list[Job]:
+    """Jobs `pending` com dependências prontas, na ordem do id. Trava as linhas (SKIP LOCKED)."""
+    q = select(Job).where(Job.status == "pending", Job.superseded_by.is_(None))
+    if content_id is not None:
+        q = q.where(Job.content_id == content_id)
+    pending = list(session.scalars(q.order_by(Job.id).with_for_update(skip_locked=True)))
+    cache: dict[int, list[Job]] = defaultdict(list)
+    out = []
+    for j in pending:
+        if j.content_id not in cache:
+            cache[j.content_id] = current_jobs(session, j.content_id)
+        if is_ready(j, cache[j.content_id]):
+            out.append(j)
+            if limit and len(out) >= limit:
+                break
+    return out
+
+
+class SceneBusy(Exception):
+    """Algum job a refazer está `running`."""
+
+
+def replan_scene(session: Session, content: Content, scene: Scene) -> list[Job]:
+    """Refazer cena: cria jobs novos (cena + dependentes do conteúdo) e marca os antigos
+    `superseded` com `superseded_by` = job novo. Levanta SceneBusy se algum está `running`."""
+    old = [
+        j for j in current_jobs(session, content.id)
+        if (j.scene_id == scene.id and j.type in SCENE_TYPES) or (j.scene_id is None and j.type in CONTENT_TYPES)
+    ]
+    if any(j.status == "running" for j in old):
+        raise SceneBusy
+    new_jobs = []
+    for j in old:
+        n = Job(content_id=content.id, scene_id=j.scene_id, type=j.type, status="pending")
+        session.add(n)
+        new_jobs.append((j, n))
+    session.flush()
+    for j, n in new_jobs:
+        session.execute(update(Job).where(Job.id == j.id).values(status="superseded", superseded_by=n.id))
+        session.refresh(j)
+    return [n for _, n in new_jobs]

@@ -1,0 +1,54 @@
+{
+  "title": "Carrossel",
+  "type": "image",
+  "output": {
+    "ratio": "4:5",
+    "quality": "high"
+  },
+  "settings": {
+    "background": {
+      "visual": {
+        "type": "color",
+        "color": "#F5F4ED"
+      }
+    }
+  },
+  "scenes": [
+    {
+      "visual_elements": [
+        {
+          "type": "text_box",
+          "text": "Slide 1",
+          "font": "assets/fonts/Inter/Inter-700.ttf",
+          "placement": {
+            "anchor": "center"
+          }
+        }
+      ]
+    },
+    {
+      "visual_elements": [
+        {
+          "type": "text_box",
+          "text": "Slide 2",
+          "font": "assets/fonts/Inter/Inter-700.ttf",
+          "placement": {
+            "anchor": "center"
+          }
+        }
+      ]
+    },
+    {
+      "visual_elements": [
+        {
+          "type": "text_box",
+          "text": "Slide 3",
+          "font": "assets/fonts/Inter/Inter-700.ttf",
+          "placement": {
+            "anchor": "center"
+          }
+        }
+      ]
+    }
+  ]
+}

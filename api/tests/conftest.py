@@ -12,6 +12,7 @@ import pytest  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 from sqlalchemy.orm import Session  # noqa: E402
 
+from app.core.config import settings  # noqa: E402
 from app.core.db import engine, get_session  # noqa: E402
 from app.main import app  # noqa: E402
 
@@ -34,3 +35,21 @@ def client(session):
     app.dependency_overrides[get_session] = lambda: session
     yield TestClient(app)
     app.dependency_overrides.clear()
+
+
+@pytest.fixture
+def cstorage(tmp_path, monkeypatch):
+    """Storage temporário com `assets/` apontando para os assets reais (só leitura)."""
+    from tests.helpers import REAL_ASSETS
+
+    (tmp_path / "assets").symlink_to(REAL_ASSETS)
+    monkeypatch.setattr(settings, "STORAGE_DIR", tmp_path)
+    monkeypatch.delenv("FAKE_FAIL_JOB_TYPES", raising=False)
+    return tmp_path
+
+
+@pytest.fixture
+def token(session):
+    from tests.helpers import token_for
+
+    return token_for(session)

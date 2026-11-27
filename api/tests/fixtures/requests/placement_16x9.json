@@ -1,0 +1,57 @@
+{
+  "title": "Paisagem",
+  "type": "video",
+  "output": {
+    "ratio": "16:9",
+    "quality": "high"
+  },
+  "settings": {
+    "placement": {
+      "safe_area": {
+        "top": 60,
+        "bottom": 120,
+        "side": 120
+      }
+    },
+    "subtitle": {
+      "placement": {
+        "anchor": "bottom",
+        "width": 0.7
+      }
+    }
+  },
+  "scenes": [
+    {
+      "narration": "Cena larga.",
+      "visual_elements": [
+        {
+          "type": "icon",
+          "name": "star",
+          "placement": {
+            "anchor": "top_right",
+            "region": {
+              "x": 0.7,
+              "y": 0.05,
+              "width": 0.2,
+              "height": 0.2
+            }
+          }
+        }
+      ]
+    },
+    {
+      "narration": "Outra cena larga.",
+      "visual_elements": [
+        {
+          "type": "text_box",
+          "text": "Outra cena larga.",
+          "font": "assets/fonts/Inter/Inter-700.ttf",
+          "placement": {
+            "anchor": "center",
+            "width": 0.8
+          }
+        }
+      ]
+    }
+  ]
+}

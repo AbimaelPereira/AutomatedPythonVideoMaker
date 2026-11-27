@@ -1,0 +1,96 @@
+{
+  "title": "Short de teste",
+  "type": "video",
+  "output": {
+    "ratio": "9:16",
+    "quality": "medium"
+  },
+  "settings": {
+    "subtitle": {
+      "font": "assets/fonts/Inter/Inter-700.ttf",
+      "font_size": 70
+    },
+    "background": {
+      "audio": {
+        "type": "directory",
+        "source": "assets/music/inspiration",
+        "volume": 0.1
+      }
+    }
+  },
+  "scenes": [
+    {
+      "narration": "Primeira cena.",
+      "visual_elements": [
+        {
+          "type": "text_box",
+          "text": "Primeira cena.",
+          "font": "assets/fonts/Inter/Inter-700.ttf",
+          "placement": {
+            "anchor": "center",
+            "width": 0.8
+          }
+        }
+      ]
+    },
+    {
+      "narration": "Segunda cena.",
+      "visual_elements": [
+        {
+          "type": "text_box",
+          "text": "Segunda cena.",
+          "font": "assets/fonts/Inter/Inter-700.ttf",
+          "placement": {
+            "anchor": "center",
+            "width": 0.8
+          }
+        }
+      ],
+      "motion": {
+        "type": "zoom_in",
+        "intensity": 0.5
+      }
+    },
+    {
+      "narration": "Terceira cena.",
+      "visual_elements": [
+        {
+          "type": "text_box",
+          "text": "Terceira cena.",
+          "font": "assets/fonts/Inter/Inter-700.ttf",
+          "placement": {
+            "anchor": "center",
+            "width": 0.8
+          }
+        }
+      ],
+      "background": {
+        "visual": {
+          "type": "image",
+          "source": "assets/images/1.png"
+        }
+      }
+    }
+  ],
+  "chapters": [
+    {
+      "title": "x",
+      "scenes": [
+        {
+          "narration": "a",
+          "visual_elements": [
+            {
+              "type": "text_box",
+              "text": "a",
+              "font": "assets/fonts/Inter/Inter-700.ttf",
+              "placement": {
+                "anchor": "center",
+                "width": 0.8
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
