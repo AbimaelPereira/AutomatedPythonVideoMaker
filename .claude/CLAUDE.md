@@ -32,3 +32,8 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 ## Segredos (não commitar)
 
 `api/.env`, `videomaker/.env`, `videomaker/tokens/`, `database/flyway.user.toml`, `database/backups/`.
+
+## Testes
+
+- Todo teste (pytest, manual, fixtures) usa a marca `default` (`app_brands.slug='default'`, seed em `database/migrations/V202611281000__seed_brand_default.sql`). Não criar outras marcas para teste.
+- `_videomaker/` é o motor legado (só referência). `channels_config/` foi descartado.
