@@ -83,9 +83,51 @@ def main():
         }]},
     }
 
+    cases.update(text_box_cases())
+
     for name, data in cases.items():
         with open(os.path.join(OUT, name + ".json"), "w") as f:
             json.dump(data, f, indent=2, ensure_ascii=False)
+
+
+def _tb(**kw):
+    el = {
+        "type": "text_box", "text": "Olá mundo", "font": {"key": FONT}, "font_size": 40, "color": "#FFFFFF",
+        "background_color": None, "padding": 24, "radius": 16, "align": "center",
+        "stroke_color": None, "stroke_width": 0, "placement": {"anchor": ["center", "center"]},
+    }
+    el.update(kw)
+    return el
+
+
+def _tb_video(el):
+    b = base_video({"type": "color", "color": "#1B3A5C"})
+    b["settings"]["subtitle"]["enabled"] = False
+    b["scene"]["visual_elements"] = [el]
+    return b
+
+
+def text_box_cases():
+    out = {}
+    out["text_box_basic"] = _tb_video(_tb(stroke_color="#000000", stroke_width=2))
+    out["text_box_bg_radius"] = _tb_video(_tb(
+        text="Caixa com fundo arredondado", background_color="#000000B0", radius=28, padding=20,
+        placement={"anchor": ["center", "top"], "width": "80%"}))
+    out["text_box_wrap"] = _tb_video(_tb(
+        text="Um texto bem comprido que precisa quebrar em várias linhas dentro da área segura sem estourar",
+        font_size=44, align="left", background_color="#FFFFFF33", padding=16, color="#FFEE88"))
+    out["text_box_image"] = {
+        "version": 2,
+        "output": {"ratio": "9:16", "quality": "low", "width": 360, "height": 640},
+        "settings": {
+            "placement": {"safe_area": {"top": 40, "bottom": 120, "side": 20}},
+            "background": {"visual": {"type": "color", "color": "#336633"}},
+        },
+        "scene": {"position": 1, "chapter_position": None, "visual_elements": [_tb(
+            text="Cena de imagem", background_color="#202020", align="right",
+            placement={"anchor": ["right", "bottom"]})]},
+    }
+    return out
 
 
 if __name__ == "__main__":
