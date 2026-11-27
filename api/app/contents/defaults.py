@@ -1,0 +1,64 @@
+"""Defaults do sistema (1ª camada do merge) e geometria do `output`."""
+
+import copy
+from typing import Any
+
+# Duração (s) de cena de vídeo sem narração e sem `duration`.
+DEFAULT_SCENE_DURATION = 5.0
+
+# Resolução pelo lado menor, conforme `output.quality`.
+_SHORT_SIDE = {"low": 480, "medium": 720, "high": 1080}
+
+# safe_area (px, na resolução `high`) por ratio.
+SAFE_AREA = {
+    "9:16": {"top": 120, "bottom": 240, "side": 60},
+    "16:9": {"top": 40, "bottom": 40, "side": 60},
+    "1:1": {"top": 60, "bottom": 60, "side": 60},
+    "4:5": {"top": 80, "bottom": 120, "side": 60},
+    "2:3": {"top": 100, "bottom": 160, "side": 60},
+}
+
+# Defaults de TTS por provedor (a voz nunca tem default: vem da marca/pedido).
+TTS_DEFAULTS: dict[str, dict[str, Any]] = {
+    "edge": {"provider": "edge", "rate": "+15%", "pitch": "+0Hz"},
+    "google": {"provider": "google", "language_code": "pt-BR", "speaking_rate": 1.15, "pitch": 0.0},
+    "polly": {"provider": "polly", "engine": "neural"},
+    "kokoro": {"provider": "kokoro", "speed": 1.0},
+    "local_file": {"provider": "local_file"},
+}
+DEFAULT_TTS_PROVIDER = "edge"
+
+SUBTITLE = {
+    "enabled": False,
+    "font": "assets/fonts/Inter/Inter-700.ttf",
+    "font_size": 64,
+    "color": "#FFFFFF",
+    "highlight_color": "#FFD400",
+    "stroke_color": "#000000",
+    "stroke_width": 4,
+    "placement": {"anchor": ["center", "70%"], "region": "90%"},
+}
+
+TRANSITIONS = {"enabled": False, "type": "fade", "duration": 0.5}
+
+
+def output_size(ratio: str, quality: str) -> tuple[int, int]:
+    """(width, height) em px, pares (yuv420p)."""
+    a, b = (int(x) for x in ratio.split(":"))
+    short = _SHORT_SIDE[quality]
+    long_ = round(short * max(a, b) / min(a, b) / 2) * 2
+    if a < b:
+        return short, long_
+    if a > b:
+        return long_, short
+    return short, short
+
+
+def system_defaults(output: dict[str, Any], content_type: str = "video") -> dict[str, Any]:
+    """Settings base. Em `type=image` não há tts/subtitle/transitions (proibidos no pedido)."""
+    d: dict[str, Any] = {"placement": {"safe_area": copy.deepcopy(SAFE_AREA[output.get("ratio", "9:16")])}}
+    if content_type != "image":
+        d["tts"] = copy.deepcopy(TTS_DEFAULTS[DEFAULT_TTS_PROVIDER])
+        d["subtitle"] = copy.deepcopy(SUBTITLE)
+        d["transitions"] = copy.deepcopy(TRANSITIONS)
+    return d

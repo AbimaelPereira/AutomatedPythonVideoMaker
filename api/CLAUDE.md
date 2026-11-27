@@ -9,3 +9,12 @@ API nova da reestruturação (ver `docs/reestruturacao.md`). FastAPI + SQLAlchem
 - Auth: `Authorization: Bearer <token>` de `app_api_tokens` (compara sha256). Cada token = 1 usuário + 1 marca (`CurrentPrincipal`). Criar token: `uv run python -m app.cli create-token --email ... --brand <slug>`.
 - Config em `app/core/config.py` (lê `.env`: `MYSQL_HOST/PORT/USER/PASS/DBNAME`). Nunca commitar `.env`. Nesta branch `MYSQL_DBNAME=anonimo_reestruturacao`.
 - Testes usam o banco da branch (lido de `database/flyway.toml`) dentro de transação desfeita no fim: nada fica gravado.
+
+## Prepare e geradores
+
+- `prepare` é real (`app/contents/prepare.py` + `worker/executors.py`): merge -> geradores (`app/generators/`) -> `resolved` validado (`app/contents/resolved.py`, contrato em `docs/contracts/2026-11-27-prepare-resolved.md`). Os demais executores seguem falsos.
+- `FAKE_GENERATORS=1` troca todos os geradores por stubs determinísticos (os testes já ligam no `conftest.py`). Sem a flag, cada provedor exige a sua credencial.
+- `.env` (todas opcionais; ver `.env.example`): `FAKE_GENERATORS`, `WHISPER_MODEL` (default `base`), `WHISPER_PYTHON`, `GOOGLE_APPLICATION_CREDENTIALS` (Google TTS e Veo), `GCP_PROJECT`, `GCP_LOCATION`, `AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY/AWS_REGION` (Polly), `GEMINI_API_KEY`, `MODELSCOPE_TOKEN`, `POLLINATIONS_API_TOKEN`, `HTML_ANIM_WORKERS`.
+- Whisper e Kokoro rodam no venv isolado `api/.venv-whisper` (subprocesso, `app/generators/timestamps/runner.py`): `uv venv .venv-whisper && uv pip install --python .venv-whisper/bin/python openai-whisper 'kokoro>=0.9.4' soundfile`.
+- html/icon/animated usam Playwright: `uv run playwright install chromium`. Templates html em `storage/assets/templates/html/`.
+- Dedupe só dentro do conteúdo (`app/generators/dedupe.py`): hash em 2+ cenas -> `contents/{uid}/assets/{hash}.{ext}`; lock MySQL `dedupe:{uid}:{hash[:24]}`.

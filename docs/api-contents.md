@@ -1,6 +1,6 @@
 # API de conteúdos (estado atual)
 
-Fluxo ponta a ponta já funciona **com worker falso** (gera arquivos marcador, não mídia). Motor de render novo ainda não existe.
+Fluxo ponta a ponta funciona: `prepare` é real (gera TTS, IA, remote_asset, html/icon e grava o `resolved`); os demais executores ainda são falsos (arquivos marcador). Motor de render novo ainda não existe.
 Contrato do pedido: `docs/contracts/content-request.md`. Plano original: `docs/contracts/2026-11-27-fluxo-contents-fake.md`.
 
 ## Endpoints (Bearer token; marca vem do token)

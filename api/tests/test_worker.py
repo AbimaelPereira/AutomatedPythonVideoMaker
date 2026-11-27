@@ -38,8 +38,8 @@ def test_drain_ate_rendered(client, session, token, cstorage):
     session.refresh(c)
     assert c.status == "rendered" and c.video_key and c.audio_key
     s1 = session.scalar(select(Scene).where(Scene.content_id == c.id, Scene.position == 1))
-    assert s1.resolved["fake"] is True and s1.resolved["duration_ms"] == 3000
-    assert s1.resolved["subtitle"]["font_size"] == 70 and s1.status == "rendered"
+    assert s1.resolved["scene"]["duration_ms"] > 0
+    assert s1.resolved["settings"]["subtitle"]["font_size"] == 70 and s1.status == "rendered"
 
 
 def test_ordem_respeita_dependencias(client, session, token, cstorage):

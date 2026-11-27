@@ -21,6 +21,23 @@ class Settings(BaseSettings):
     # Object storage local (raiz do monorepo). Assets ficam em `assets/` dentro dele.
     STORAGE_DIR: Path = Path(__file__).resolve().parents[3] / "storage"
 
+    # Geradores (prepare). `FAKE_GENERATORS=1` troca todos por stubs determinísticos (testes/CI).
+    FAKE_GENERATORS: bool = False
+    # Whisper/Kokoro rodam num venv isolado (numpy 2 + torch), chamados por subprocesso.
+    WHISPER_MODEL: str = "base"
+    WHISPER_PYTHON: Path = Path(__file__).resolve().parents[2] / ".venv-whisper" / "bin" / "python"
+    # Credenciais (todas opcionais; só o provedor usado exige a sua).
+    GOOGLE_APPLICATION_CREDENTIALS: str | None = None  # service account (Google TTS e Veo/Vertex)
+    GCP_PROJECT: str | None = None
+    GCP_LOCATION: str = "us-central1"
+    AWS_ACCESS_KEY_ID: str | None = None
+    AWS_SECRET_ACCESS_KEY: str | None = None
+    AWS_REGION: str = "us-east-1"
+    GEMINI_API_KEY: str | None = None
+    MODELSCOPE_TOKEN: str | None = None
+    POLLINATIONS_API_TOKEN: str | None = None
+    HTML_ANIM_WORKERS: int = 4
+
     @cached_property
     def database_url(self) -> str:
         return (

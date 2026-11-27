@@ -1,0 +1,225 @@
+"""`prepare` real com FAKE_GENERATORS=1 (conftest): resolved válido, chaves no storage, dedupe, falha."""
+
+import copy
+import json
+
+import pytest
+from sqlalchemy import select
+
+from app.brands.models import Brand
+from app.contents.models import Content, Scene
+from app.contents.resolved import ResolvedImageScene, ResolvedVideoScene, resolved_keys
+from app.jobs.models import Job
+from app.remote_assets.models import RemoteAsset, RemoteAssetMedia
+from tests.helpers import auth, default_brand, fixture
+from worker.loop import drain
+
+
+def _run(client, session, token, body, only_prepare=True):
+    r = client.post("/contents", json=body, headers=auth(token))
+    assert r.status_code == 201, r.text
+    uid = r.json()["uid"]
+    c = session.scalar(select(Content).where(Content.uid == uid))
+    if only_prepare:
+        # esvazia só os prepare (os demais executores seguem falsos)
+        from worker.loop import run_one
+
+        while session.scalar(select(Job).where(Job.content_id == c.id, Job.type == "prepare", Job.status == "pending")):
+            run_one(session, content_id=c.id)
+    else:
+        drain(session, content_id=c.id)
+    scenes = list(session.scalars(select(Scene).where(Scene.content_id == c.id).order_by(Scene.position)))
+    return c, scenes
+
+
+def test_video_resolved_valido(client, session, token, cstorage):
+    c, scenes = _run(client, session, token, fixture("short_scenes"))
+    for s in scenes:
+        r = ResolvedVideoScene.model_validate(s.resolved)
+        assert r.scene.duration_ms > 0 and r.scene.narration is not None
+        for k in resolved_keys(s.resolved):
+            assert (cstorage / k).exists(), k
+        n = s.resolved["scene"]["narration"]
+        on_disk = json.loads((cstorage / n["timestamps_key"]).read_text())
+        assert on_disk == n["words"]  # words inline == timestamps_key
+        assert n["timestamps_source"] == "native"  # edge
+        assert n["audio_key"] == f"contents/{c.uid}/scenes/{s.position:02d}/narration.mp3"
+        assert (cstorage / f"contents/{c.uid}/scenes/{s.position:02d}/resolved.json").is_file()
+    s1 = scenes[0].resolved
+    assert s1["output"] == {"ratio": "9:16", "quality": "medium", "width": 720, "height": 1280}
+    assert s1["settings"]["subtitle"]["font_size"] == 70
+    assert s1["settings"]["subtitle"]["font"] == {"key": "assets/fonts/Inter/Inter-700.ttf"}
+    assert s1["settings"]["background"]["audio"]["key"].startswith("assets/music/inspiration/")
+    assert s1["settings"]["background"]["visual"] == {"type": "color", "color": "#F5F4ED", "key": None,
+                                                     "width": None, "height": None, "duration_ms": None}
+    bg3 = scenes[2].resolved["settings"]["background"]["visual"]
+    assert bg3["type"] == "image" and bg3["key"] == "assets/images/1.png" and bg3["width"] > 0
+
+
+def test_duracao_vem_do_tts(client, session, token, cstorage):
+    _, scenes = _run(client, session, token, fixture("short_scenes"))
+    # stub: 350 ms por palavra, mínimo 1000
+    assert scenes[0].resolved["scene"]["duration_ms"] == 1000
+    words = scenes[0].resolved["scene"]["narration"]["words"]
+    assert [w["word"] for w in words] == ["Primeira", "cena."]
+
+
+def test_timestamps_whisper_para_provedores_sem_nativo(client, session, token, cstorage):
+    b = fixture("short_scenes")
+    b["scenes"] = b["scenes"][:1]
+    b["scenes"][0]["tts"] = {"provider": "kokoro", "voice": "pf_dora"}
+    _, scenes = _run(client, session, token, b)
+    assert scenes[0].resolved["scene"]["narration"]["timestamps_source"] == "whisper"
+
+
+def test_sem_narracao_com_duration(client, session, token, cstorage):
+    b = fixture("short_scenes")
+    b["scenes"] = [{"duration": 2.5, "visual_elements": b["scenes"][0]["visual_elements"]}]
+    _, scenes = _run(client, session, token, b)
+    sc = scenes[0].resolved["scene"]
+    assert sc["narration"] is None and sc["duration_ms"] == 2500
+
+
+def test_duration_explicita_nao_encurta_a_narracao(client, session, token, cstorage):
+    b = fixture("short_scenes")
+    b["scenes"] = [{"narration": "uma frase bem mais comprida que o necessario para passar de um segundo ok",
+                    "duration": 0.5}]
+    _, scenes = _run(client, session, token, b)
+    assert scenes[0].resolved["scene"]["duration_ms"] > 500
+
+
+def test_imagem_sem_campos_de_audio_ou_tempo(client, session, token, cstorage):
+    c, scenes = _run(client, session, token, fixture("image_carousel"))
+    for s in scenes:
+        ResolvedImageScene.model_validate(s.resolved)
+        assert set(s.resolved["scene"]) == {"position", "chapter_position", "visual_elements"}
+        assert set(s.resolved["settings"]) == {"placement", "background"}
+        assert s.resolved["settings"]["background"]["audio"] is None
+        for el in s.resolved["scene"]["visual_elements"]:
+            assert not {"start", "end", "animation"} & set(el)
+    assert scenes[0].resolved["output"]["height"] == 1350
+
+
+def test_chapter_position(client, session, token, cstorage):
+    _, scenes = _run(client, session, token, fixture("chapters"))
+    assert {s.resolved["scene"]["chapter_position"] for s in scenes} <= {1, 2}
+
+
+def _ai_scene(prompt, **kw):
+    return {"narration": "oi", "visual_elements": [{"type": "ai", "prompt": prompt, **kw}]}
+
+
+def test_dedupe_mesmo_prompt_um_arquivo_compartilhado(client, session, token, cstorage):
+    b = fixture("short_scenes")
+    b["scenes"] = [_ai_scene("um gato"), _ai_scene("um gato"), _ai_scene("um cachorro")]
+    c, scenes = _run(client, session, token, b)
+    k1, k2, k3 = (s.resolved["scene"]["visual_elements"][0]["key"] for s in scenes)
+    assert k1 == k2 and k1.startswith(f"contents/{c.uid}/assets/") and (cstorage / k1).is_file()
+    assert k3 == f"contents/{c.uid}/scenes/03/assets/el_00.png"  # único: pasta da cena
+    shared = [p for p in (cstorage / "contents" / c.uid / "assets").iterdir() if p.is_file()]
+    assert len(shared) == 1
+
+
+def test_sem_compartilhado_nao_cria_pasta_assets_do_conteudo(client, session, token, cstorage):
+    b = fixture("short_scenes")
+    b["scenes"] = [_ai_scene("a"), _ai_scene("b")]
+    c, _ = _run(client, session, token, b)
+    assert not (cstorage / "contents" / c.uid / "assets").exists()
+
+
+def test_ai_video_key_mp4_com_duracao(client, session, token, cstorage):
+    b = fixture("short_scenes")
+    b["scenes"] = [_ai_scene("onda", content_type="video")]
+    _, scenes = _run(client, session, token, b)
+    el = scenes[0].resolved["scene"]["visual_elements"][0]
+    assert el["type"] == "video" and el["key"].endswith(".mp4") and el["source_type"] == "ai"
+
+
+def test_html_icon_e_animated(client, session, token, cstorage):
+    b = fixture("short_scenes")
+    b["scenes"] = [{"narration": "uma frase de teste", "visual_elements": [
+        {"type": "html", "html": "<b>{{ t }}</b>", "data": {"t": "x"}},
+        {"type": "icon", "name": "noto:clown-face", "size": 200},
+        {"type": "html", "html": "<b>a</b>", "animated": True, "sync": {"fim": "end"}, "transparent": False},
+    ]}]
+    _, scenes = _run(client, session, token, b)
+    e = scenes[0].resolved["scene"]["visual_elements"]
+    assert [(x["type"], x["source_type"]) for x in e] == [("image", "html"), ("image", "icon"), ("video", "html")]
+    assert e[2]["key"].endswith(".mp4")
+
+
+def test_remote_asset_background_e_elemento(client, session, token, cstorage):
+    a = RemoteAsset(name="s", slug="slug-prep")
+    session.add(a)
+    session.flush()
+    m = RemoteAssetMedia(id_asset=a.id, url="https://x.test/a.png", type="image", extension="png", is_invalid=False)
+    session.add(m)
+    session.flush()
+    b = fixture("short_scenes")
+    b["scenes"] = [{"narration": "oi", "background": {"visual": {"type": "remote_asset", "slug": "slug-prep"}},
+                    "visual_elements": [{"type": "remote_asset", "slug": "slug-prep"}]}]
+    c, scenes = _run(client, session, token, b)
+    bg = scenes[0].resolved["settings"]["background"]["visual"]
+    el = scenes[0].resolved["scene"]["visual_elements"][0]
+    assert bg["type"] == "remote_asset" and (cstorage / bg["key"]).is_file() and (cstorage / el["key"]).is_file()
+    assert el["key"].startswith(f"contents/{c.uid}/scenes/01/assets/")  # 1 cena só: pasta da cena
+    session.refresh(m)
+    assert m.last_used is not None
+
+
+def test_falha_do_gerador_falha_o_job_sem_resolved_parcial(client, session, token, cstorage, monkeypatch):
+    from app.generators import ai_image
+
+    def boom(spec, storage, stem):
+        raise RuntimeError("provedor fora do ar")
+
+    monkeypatch.setattr(ai_image, "generate", boom)
+    b = fixture("short_scenes")
+    b["scenes"] = [_ai_scene("x")]
+    c, scenes = _run(client, session, token, b)
+    assert scenes[0].resolved is None
+    job = session.scalar(select(Job).where(Job.content_id == c.id, Job.type == "prepare"))
+    assert job.status == "failed" and "provedor fora do ar" in job.error
+    assert not (cstorage / f"contents/{c.uid}/scenes/01/resolved.json").exists()
+
+
+def test_redo_regrava_e_brand_defaults_nao_altera_resolved(client, session, token, cstorage):
+    b = fixture("short_scenes")
+    b["scenes"] = b["scenes"][:1]
+    c, (s,) = _run(client, session, token, b)
+    before = copy.deepcopy(s.resolved)
+
+    brand: Brand = default_brand(session)
+    d = copy.deepcopy(brand.defaults)
+    d["subtitle"]["font_size"] = 99
+    brand.defaults = d
+    session.flush()
+    session.refresh(s)
+    assert s.resolved == before  # congelado
+
+    r = client.put(f"/contents/{c.uid}/scenes/1", json={"request": None, "force": True}, headers=auth(token))
+    assert r.status_code == 200
+    drain(session, content_id=c.id)
+    session.refresh(s)
+    assert s.resolved["settings"]["subtitle"]["font_size"] == 70  # content.settings é da criação, também congelado
+    assert s.resolved == before
+
+
+def test_chave_inexistente_no_resolved_falha(client, session, token, cstorage, monkeypatch):
+    from app.contents import prepare
+
+    monkeypatch.setattr(prepare, "resolved_keys", lambda d: ["contents/x/nao-existe.png"])
+    b = fixture("short_scenes")
+    b["scenes"] = b["scenes"][:1]
+    c, (s,) = _run(client, session, token, b)
+    assert s.resolved is None
+    assert "inexistentes" in session.scalar(select(Job).where(Job.content_id == c.id, Job.type == "prepare")).error
+
+
+@pytest.mark.parametrize("slug", ["inspiration"])
+def test_background_directory_deterministico(client, session, token, cstorage, slug):
+    b = fixture("short_scenes")
+    b["scenes"] = b["scenes"][:1]
+    _, (s1,) = _run(client, session, token, b)
+    k = s1.resolved["settings"]["background"]["audio"]["key"]
+    assert k.startswith(f"assets/music/{slug}/") and (cstorage / k).is_file()

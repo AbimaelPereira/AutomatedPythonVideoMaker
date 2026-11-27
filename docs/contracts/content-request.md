@@ -95,10 +95,17 @@ Mesmo formato do motor antigo. Três modelos, cada um aceito só no seu lugar (c
 - Existência validada no service com `resolve_key` (`api/app/assets/service.py`), não no schema.
 - Erro: 422 com `loc` do campo (ex.: `["chapters",0,"scenes",1,"background","visual","source"]`) e `msg: "asset not found"`.
 - `type: "remote_asset"` / `ai`: sem chave (resolvido no prepare); só valida forma.
+- `remote_asset`: `{ "type": "remote_asset", "slug": "..." }` (`query` foi removido -> 422). Slug inexistente ou sem mídia válida (`is_invalid=0`) em `app_remote_assets_midia` -> 422 no POST (`loc` termina em `slug`). Vale em `background.visual` e `visual_elements`.
+- `ai`: `{ "type": "ai", "prompt": "...", "content_type": "image"|"video" (default image), "provider": "...", "params": {...} }`. Provedores: imagem `pollinations` (default) | `gemini` | `modelscope`; vídeo `pollinations` | `gemini`. `content_type: video` é proibido em `type=image`.
+- `html` aceita `animated: true` (+ `sync`, `fps`, `transparent`): vira vídeo sincronizado com a narração; proibido em `type=image`. `template` = nome em `assets/templates/html/<nome>.html`.
+
+## Regra de voz (POST)
+
+- Cena de `type=video` sem `tts.voice` (ou `tts.audio_file`) efetivo e sem `duration` explícita -> 422 `{"detail": "scene N: cena de vídeo precisa de tts.voice ou duration"}` (merge em memória: defaults do sistema -> marca -> pedido -> capítulo -> cena). Vale também no `PUT` de cena.
 
 ## Merge -> `app_contents.settings` / cena
 
-Ordem: `brand.defaults` -> `request.settings` -> `chapter.settings` -> campos da cena.
+Ordem: `system_defaults(output)` -> `brand.defaults` -> `request.settings` -> `chapter.settings` -> campos da cena (`effective()` em `app/contents/settings.py`; defaults em `app/contents/defaults.py`). Trocar o `provider` do `tts` numa camada substitui o objeto (não herda campos do outro provedor).
 
 - Dict: merge profundo, recursivo.
 - Lista: substitui inteira.

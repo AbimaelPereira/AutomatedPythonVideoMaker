@@ -1,0 +1,271 @@
+"""Prepare real de uma cena: merge -> geradores -> `resolved` validado (docs/contracts/2026-11-27-prepare-resolved.md).
+
+O resultado aponta só para arquivos que já existem no storage. Nada é gravado no banco aqui:
+quem chama (worker/executors.py) grava `scene.resolved` depois da validação.
+"""
+
+import json
+import logging
+from typing import Any
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.contents.defaults import DEFAULT_SCENE_DURATION, output_size
+from app.contents.models import Chapter, Content, Scene
+from app.contents.resolved import RESOLVED_VERSION, resolved_keys, validate_resolved
+from app.contents.settings import effective
+from app.core.storage import LocalStorage
+from app.generators import ai_image, ai_video, animated, dedupe, graphics, media_probe, pick, remote_asset, tts
+from app.remote_assets.service import SqlRemoteAssets
+
+log = logging.getLogger(__name__)
+
+DEFAULT_BG_AUDIO_VOLUME = 0.2
+MAX_AI_ELEMENT_SIDE = 1024
+_NON_VISUAL = {"placement", "start", "end", "animation"}
+
+
+# ---------- materiais gerados (com hash para dedupe) ----------
+
+
+class Material:
+    """Um material gerável de uma cena (fundo ou elemento) e o hash do seu spec."""
+
+    def __init__(self, slot: str, kind: str, spec: dict[str, Any]):
+        self.slot, self.kind, self.spec = slot, kind, spec
+        self.hash = dedupe.spec_hash({"kind": kind, **spec})
+
+
+def _ai_spec(src: dict, w: int, h: int) -> dict:
+    params = dict(src.get("params") or {})
+    w, h = int(params.pop("width", w)), int(params.pop("height", h))
+    return {"provider": src.get("provider") or "pollinations", "prompt": src["prompt"],
+            "content_type": src.get("content_type") or "image", "params": params, "width": w, "height": h}
+
+
+def _element_material(slot: str, el: dict, out_w: int, out_h: int) -> Material | None:
+    t = el.get("type")
+    side = min(out_w, out_h, MAX_AI_ELEMENT_SIDE)
+    if t == "ai":
+        return Material(slot, "ai", _ai_spec(el, side, side))
+    if t == "remote_asset":
+        return Material(slot, "remote_asset", {"slug": el["slug"]})
+    if t == "icon" or (t == "html" and not el.get("animated")):
+        spec = {k: v for k, v in el.items() if k not in _NON_VISUAL and v is not None}
+        spec["width"] = out_w
+        return Material(slot, "graphic", spec)
+    return None
+
+
+def _background_material(bg_visual: dict | None, out_w: int, out_h: int) -> Material | None:
+    if not bg_visual:
+        return None
+    if bg_visual["type"] == "ai":
+        return Material("bg", "ai", _ai_spec(bg_visual, out_w, out_h))
+    if bg_visual["type"] == "remote_asset":
+        return Material("bg", "remote_asset", {"slug": bg_visual["slug"]})
+    return None
+
+
+def scene_materials(settings: dict, scene: dict, out_w: int, out_h: int) -> list[Material]:
+    mats: list[Material] = []
+    bg = _background_material((settings.get("background") or {}).get("visual"), out_w, out_h)
+    if bg:
+        mats.append(bg)
+    for i, el in enumerate(scene.get("visual_elements") or []):
+        m = _element_material(f"el_{i:02d}", el, out_w, out_h)
+        if m:
+            mats.append(m)
+    return mats
+
+
+def _content_scenes(session: Session, content: Content) -> tuple[list[Scene], dict[int | None, Chapter | None]]:
+    scenes = list(session.scalars(select(Scene).where(Scene.content_id == content.id).order_by(Scene.position)))
+    chapters = {c.id: c for c in session.scalars(select(Chapter).where(Chapter.content_id == content.id))}
+    return scenes, chapters
+
+
+def _effective_for(content: Content, scene: Scene, chapters: dict) -> tuple[dict, dict]:
+    ch = chapters.get(scene.chapter_id) if scene.chapter_id else None
+    output = (content.settings or {}).get("output") or {"ratio": "9:16", "quality": "high"}
+    return effective(content.settings, output, ch.settings if ch else None, scene.request, content.type)
+
+
+# ---------- geração ----------
+
+
+def _generate(session: Session, storage: LocalStorage, m: Material):
+    def gen(stem: str) -> dict:
+        if m.kind == "ai":
+            fn = ai_video.generate if m.spec["content_type"] == "video" else ai_image.generate
+            return fn(m.spec, storage, stem)
+        if m.kind == "remote_asset":
+            return remote_asset.fetch(m.spec["slug"], SqlRemoteAssets(session), storage, stem)
+        return graphics.render(m.spec, storage, stem)
+
+    return gen
+
+
+def _kind_of_key(key: str) -> str:
+    return "video" if key.rsplit(".", 1)[-1].lower() in {"mp4", "mov", "webm", "mkv", "avi"} else "image"
+
+
+def _probe_asset(storage: LocalStorage, key: str) -> dict:
+    pr = media_probe.probe(storage.local_path(key))
+    if not pr.width:
+        raise ValueError(f"asset sem dimensões: {key}")
+    return {"width": pr.width, "height": pr.height,
+            "duration_ms": pr.duration_ms if _kind_of_key(key) == "video" else None}
+
+
+def _media_fields(meta: dict, key: str) -> tuple[str, dict]:
+    """(`image`|`video`, {width,height,duration_ms}) de um meta de gerador."""
+    mtype = meta.get("type") or ("video" if meta.get("duration_ms") else _kind_of_key(key))
+    dur = meta.get("duration_ms") if mtype == "video" else None
+    return mtype, {"width": meta["width"], "height": meta["height"], "duration_ms": dur}
+
+
+# ---------- prepare ----------
+
+
+def prepare_scene(session: Session, content: Content, scene: Scene, storage: LocalStorage) -> dict[str, Any]:
+    """`resolved` validado da cena. Levanta se algum gerador ou a validação falhar."""
+    output_req = (content.settings or {}).get("output") or {"ratio": "9:16", "quality": "high"}
+    out_w, out_h = output_size(output_req["ratio"], output_req["quality"])
+    is_image = content.type == "image"
+
+    all_scenes, chapters = _content_scenes(session, content)
+    per_scene: dict[int, list[Material]] = {}
+    for s in all_scenes:
+        st, sc = _effective_for(content, s, chapters)
+        per_scene[s.id] = scene_materials(st, sc, out_w, out_h)
+    shared = dedupe.shared_hashes([m.hash for m in mats] for mats in per_scene.values())
+    mats_by_slot = {m.slot: m for m in per_scene.get(scene.id, [])}
+
+    settings, sc = _effective_for(content, scene, chapters)
+    scene_dir = f"contents/{content.uid}/scenes/{scene.position:02d}"
+    storage.delete_tree(f"{scene_dir}/assets")  # redo: não deixa sobra de execução anterior
+    chapter = chapters.get(scene.chapter_id) if scene.chapter_id else None
+
+    def material(slot: str) -> tuple[dict, str]:
+        m = mats_by_slot[slot]
+        meta = dedupe.materialize(
+            session, storage, uid=content.uid, h=m.hash, shared=m.hash in shared,
+            scene_dir=scene_dir, slot=slot, generate=_generate(session, storage, m),
+        )
+        return meta, meta["key"]
+
+    # --- narração e duração ---
+    narration = None
+    tts_resolved = None
+    duration_ms = None
+    if not is_image:
+        tts_cfg = settings.get("tts") or {}
+        has_voice = bool(tts_cfg.get("voice") or tts_cfg.get("audio_file"))
+        if has_voice:
+            tts_resolved = tts_cfg
+        text = (sc.get("narration") or "").strip()
+        if text and has_voice:
+            n = tts.narrate(text, tts_cfg, storage, scene_dir)
+            narration = {"text": text, "audio_key": n["audio_key"], "timestamps_key": n["timestamps_key"],
+                         "timestamps_source": n["timestamps_source"], "words": n["words"]}
+            duration_ms = n["duration_ms"]
+        explicit = sc.get("duration")
+        if explicit is not None:
+            duration_ms = max(duration_ms or 0, int(round(float(explicit) * 1000)))
+        if duration_ms is None:
+            duration_ms = int(DEFAULT_SCENE_DURATION * 1000)
+
+    # --- settings resolvidos ---
+    bg = settings.get("background") or {}
+    r_bg_audio = None
+    if bg.get("audio") and not is_image:  # imagem herda a marca, mas não tem áudio
+        a = bg["audio"]
+        key = a["source"]
+        if a["type"] == "directory":
+            key = pick.pick_file(key, seed=f"{content.uid}|{scene.position}|{key}", exts=pick.AUDIO_EXT)
+        r_bg_audio = {"key": key, "volume": a.get("volume") if a.get("volume") is not None else DEFAULT_BG_AUDIO_VOLUME}
+    r_bg_visual = None
+    if bg.get("visual"):
+        v = bg["visual"]
+        if v["type"] == "color":
+            r_bg_visual = {"type": "color", "color": v["color"]}
+        elif v["type"] in ("ai", "remote_asset"):
+            meta, key = material("bg")
+            _t, f = _media_fields(meta, key)
+            r_bg_visual = {"type": v["type"], "key": key, **f}
+        else:
+            key = v["source"]
+            vtype = v["type"]
+            if vtype == "directory":
+                key = pick.pick_file(key, seed=f"{content.uid}|{scene.position}|{key}",
+                                     exts=pick.IMAGE_EXT | pick.VIDEO_EXT)
+                vtype = _kind_of_key(key)
+            r_bg_visual = {"type": vtype, "key": key, **_probe_asset(storage, key)}
+
+    r_settings: dict[str, Any] = {
+        "placement": settings["placement"],
+        "background": {"audio": r_bg_audio, "visual": r_bg_visual},
+    }
+    if not is_image:
+        sub = dict(settings["subtitle"])
+        sub["font"] = {"key": sub["font"]}
+        r_settings.update(tts=tts_resolved, subtitle=sub, transitions=settings["transitions"])
+
+    # --- elementos visuais ---
+    words = (narration or {}).get("words") or []
+    elements: list[dict[str, Any]] = []
+    for i, el in enumerate(sc.get("visual_elements") or []):
+        slot = f"el_{i:02d}"
+        timing = {} if is_image else {"start": el.get("start") or 0.0, "end": el.get("end"),
+                                      "animation": el.get("animation")}
+        base = {"placement": el.get("placement"), **timing}
+        t = el["type"]
+        if t == "text_box":
+            elements.append({"type": "text_box", "text": el["text"],
+                             "font": {"key": el["font"]} if el.get("font") else None,
+                             "font_size": el.get("font_size"), "color": el.get("color"),
+                             "background_color": el.get("background_color"), **base})
+        elif t == "image":
+            elements.append({"type": "image", "source_type": "image", "key": el["source"],
+                             **{k: v for k, v in _probe_asset(storage, el["source"]).items() if k != "duration_ms"},
+                             **base})
+        elif t == "html" and el.get("animated"):
+            spec = {k: v for k, v in el.items() if k not in _NON_VISUAL and v is not None}
+            spec.setdefault("width", out_w)
+            spec.setdefault("height", out_h)
+            # depende da narração da cena: nunca compartilhado entre cenas
+            meta = animated.render(spec, words, duration_ms, storage, f"{scene_dir}/assets/{slot}")
+            elements.append({"type": "video", "source_type": "html", "key": meta["key"],
+                             "width": meta["width"], "height": meta["height"], **base})
+        else:  # ai, remote_asset, html estático, icon
+            meta, key = material(slot)
+            mtype, f = _media_fields(meta, key)
+            elements.append({"type": mtype, "source_type": "image" if t == "image" else t, "key": key,
+                             "width": f["width"], "height": f["height"], **base})
+
+    scene_body: dict[str, Any] = {
+        "position": scene.position,
+        "chapter_position": chapter.position if chapter else None,
+        "visual_elements": elements,
+    }
+    if not is_image:
+        scene_body.update(duration_ms=duration_ms, narration=narration, motion=sc.get("motion"),
+                          filters=sc.get("filters"))
+
+    resolved = {
+        "version": RESOLVED_VERSION,
+        "output": {**output_req, "width": out_w, "height": out_h},
+        "settings": r_settings,
+        "scene": scene_body,
+    }
+    data = validate_resolved(resolved, content.type)
+    missing = [k for k in resolved_keys(data) if not storage.exists(k)]
+    if missing:
+        raise FileNotFoundError(f"resolved aponta para chaves inexistentes no storage: {missing}")
+    return data
+
+
+def resolved_json(data: dict[str, Any]) -> bytes:
+    return json.dumps(data, ensure_ascii=False, indent=1).encode()

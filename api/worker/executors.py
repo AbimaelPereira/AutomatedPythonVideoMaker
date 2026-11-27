@@ -1,17 +1,14 @@
-"""Executores falsos: gravam um arquivo com marcador e preenchem as colunas, sem render real."""
+"""Executores. `prepare` é real (geradores); os demais ainda são falsos: gravam um marcador, sem render."""
 
-import json
 import os
 from collections.abc import Callable
 
 from sqlalchemy.orm import Session
 
-from app.contents.models import Chapter, Content, Scene
-from app.contents.settings import deep_merge
+from app.contents.models import Content, Scene
+from app.contents.prepare import prepare_scene, resolved_json
 from app.jobs.models import Job
 from worker.storage import LocalStorage
-
-FAKE_DURATION_MS = 3000
 
 
 def _fake(storage: LocalStorage, key: str, job: Job) -> str:
@@ -23,11 +20,10 @@ def _scene_dir(content: Content, scene: Scene) -> str:
 
 
 def prepare(session: Session, job: Job, content: Content, scene: Scene, storage: LocalStorage) -> None:
-    chapter = session.get(Chapter, scene.chapter_id) if scene.chapter_id else None
-    content_settings = {k: v for k, v in (content.settings or {}).items() if k != "output"}
-    final = deep_merge(content_settings, chapter.settings if chapter else None, scene.request)
-    scene.resolved = {**final, "fake": True, "duration_ms": FAKE_DURATION_MS}
-    storage.put(f"{_scene_dir(content, scene)}/resolved.json", json.dumps(scene.resolved, ensure_ascii=False).encode())
+    """Prepare real: gera materiais, valida o `resolved` e só então grava (sem `resolved` parcial)."""
+    resolved = prepare_scene(session, content, scene, storage)
+    storage.put(f"{_scene_dir(content, scene)}/resolved.json", resolved_json(resolved))
+    scene.resolved = resolved
 
 
 def preview(session, job, content, scene, storage) -> None:

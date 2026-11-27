@@ -117,20 +117,39 @@ class BackgroundAudio(Strict):
     volume: float | None = Field(None, ge=0, le=1)
 
 
+AiContentType = Literal["image", "video"]
+AI_IMAGE_PROVIDERS = ("pollinations", "gemini", "modelscope")
+AI_VIDEO_PROVIDERS = ("pollinations", "gemini")
+
+
+def _check_ai(provider: str | None, content_type: str) -> None:
+    ok = AI_IMAGE_PROVIDERS if content_type == "image" else AI_VIDEO_PROVIDERS
+    if provider is not None and provider not in ok:
+        raise ValueError(f"provider `{provider}` inválido para ai {content_type} (use {', '.join(ok)})")
+
+
 class BackgroundVisual(Strict):
     type: Literal["color", "image", "video", "directory", "remote_asset", "ai"]
     color: str | None = None
     source: AssetKey | None = None
-    query: str | None = None  # remote_asset
+    slug: str | None = None  # remote_asset
     prompt: str | None = None  # ai
-    provider: str | None = None
+    content_type: AiContentType | None = None  # ai (default image)
+    provider: str | None = None  # ai
+    params: dict[str, Any] | None = None  # ai
 
     @model_validator(mode="after")
     def _by_type(self):
         need = {"color": "color", "image": "source", "video": "source", "directory": "source",
-                "remote_asset": "query", "ai": "prompt"}[self.type]
+                "remote_asset": "slug", "ai": "prompt"}[self.type]
         if getattr(self, need) is None:
             raise ValueError(f"`{need}` é obrigatório para type={self.type}")
+        if self.type != "ai":
+            for f in ("content_type", "provider", "params"):
+                if getattr(self, f) is not None:
+                    raise ValueError(f"`{f}` só vale para type=ai")
+        else:
+            _check_ai(self.provider, self.content_type or "image")
         return self
 
 
@@ -177,11 +196,17 @@ class VisualHtml(_VisualBase):
     html: str | None = None
     template: str | None = None
     data: dict[str, Any] | None = None
+    animated: bool = False  # mp4/mov sincronizado com a narração (renderizado no prepare)
+    sync: dict[str, Any] | None = None  # nome -> âncora ("start"|"end"|"50%"|segundos|{"word": ".."})
+    fps: int | None = Field(None, ge=1, le=60)
+    transparent: bool | None = None  # animated: false = opaco (mp4)
 
     @model_validator(mode="after")
     def _one(self):
         if (self.html is None) == (self.template is None):
             raise ValueError("informe `html` ou `template`")
+        if not self.animated and (self.sync is not None or self.fps is not None):
+            raise ValueError("`sync`/`fps` só valem com animated=true")
         return self
 
 
@@ -199,14 +224,20 @@ class VisualImage(_VisualBase):
 
 class VisualRemoteAsset(_VisualBase):
     type: Literal["remote_asset"]
-    query: str
-    provider: str | None = None
+    slug: str = Field(min_length=1)
 
 
 class VisualAi(_VisualBase):
     type: Literal["ai"]
     prompt: str
-    kind: Literal["image", "video"] | None = None
+    content_type: AiContentType = "image"
+    provider: str | None = None
+    params: dict[str, Any] | None = None
+
+    @model_validator(mode="after")
+    def _provider(self):
+        _check_ai(self.provider, self.content_type)
+        return self
 
 
 VisualElement = Annotated[
@@ -255,8 +286,15 @@ def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
             errs.append(f"{where}: `{n}` não é permitido em type=image")
     if obj.background is not None and obj.background.audio is not None:
         errs.append(f"{where}: `background.audio` não é permitido em type=image")
+    bg = obj.background.visual if obj.background is not None else None
+    if bg is not None and bg.type == "ai" and bg.content_type == "video":
+        errs.append(f"{where}: `background.visual.content_type=video` não é permitido em type=image")
     if scene:
         for i, el in enumerate(getattr(obj, "visual_elements", None) or []):
+            if el.type == "html" and el.animated:
+                errs.append(f"{where}.visual_elements[{i}]: `animated` não é permitido em type=image")
+            if el.type == "ai" and el.content_type == "video":
+                errs.append(f"{where}.visual_elements[{i}]: `content_type=video` não é permitido em type=image")
             if el.start is not None or el.end is not None or el.animation is not None:
                 errs.append(f"{where}.visual_elements[{i}]: tempo/animação não são permitidos em type=image")
     return errs

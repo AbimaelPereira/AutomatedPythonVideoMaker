@@ -12,9 +12,10 @@ from app.assets.service import resolve_key
 from app.contents import status as status_mod
 from app.contents.models import Chapter, Content, Scene
 from app.contents.schemas import ContentCreated, ContentRequest, ContentStatus, Scene as SceneSchema, image_errors
-from app.contents.settings import InvalidBrandDefaults, brand_settings
+from app.contents.settings import InvalidBrandDefaults, brand_settings, effective
 from app.core.auth import Principal
 from app.jobs.plan import SceneBusy, build_plan, replan_scene
+from app.remote_assets.service import slug_has_media
 
 log = logging.getLogger(__name__)
 
@@ -49,6 +50,32 @@ def find_missing_assets(data: Any, loc: tuple = ()) -> list[dict]:
     return errs
 
 
+def find_missing_slugs(session: Session, data: Any, loc: tuple = ()) -> list[dict]:
+    """`remote_asset.slug` inexistente ou sem mídia válida em `app_remote_assets_midia`."""
+    errs: list[dict] = []
+    if isinstance(data, dict):
+        if data.get("type") == "remote_asset" and isinstance(data.get("slug"), str):
+            if not slug_has_media(session, data["slug"]):
+                errs.append({"loc": [*loc, "slug"], "msg": "remote asset slug not found or without valid media",
+                             "type": "value_error", "input": data["slug"]})
+        for k, v in data.items():
+            errs += find_missing_slugs(session, v, (*loc, k))
+    elif isinstance(data, list):
+        for i, v in enumerate(data):
+            errs += find_missing_slugs(session, v, (*loc, i))
+    return errs
+
+
+def voice_error(content_settings: dict, output: dict, chapter_settings: dict | None, scene_req: dict,
+                position: int) -> str | None:
+    """Cena de vídeo sem voz efetiva e sem `duration` explícita (merge em memória)."""
+    st, sc = effective(content_settings, output, chapter_settings, scene_req)
+    tts = st.get("tts") or {}
+    if tts.get("voice") or tts.get("audio_file") or sc.get("duration") is not None:
+        return None
+    return f"scene {position}: cena de vídeo precisa de tts.voice ou duration"
+
+
 def _own_content(session: Session, principal: Principal, uid: str) -> Content:
     c = session.scalar(select(Content).where(Content.uid == uid, Content.brand_id == principal.brand.id))
     if c is None:
@@ -60,11 +87,24 @@ def create_content(session: Session, principal: Principal, body: ContentRequest)
     errs = find_missing_assets(_dump(body))
     if errs:
         raise HTTPException(422, errs)
+    errs = find_missing_slugs(session, _dump(body))
+    if errs:
+        raise HTTPException(422, errs)
     try:
         merged = brand_settings(principal.brand, body)
     except InvalidBrandDefaults:
         log.exception("defaults da marca %s inválidos", principal.brand.slug)
         raise HTTPException(500, "Defaults da marca inválidos")
+    if body.type == "video":
+        output = body.output.model_dump(mode="json")
+        pos = 0
+        groups = [(None, body.scenes)] if body.scenes is not None else [(c.settings, c.scenes) for c in body.chapters]
+        for ch_settings, scs in groups:
+            for sc in scs:
+                pos += 1
+                msg = voice_error(merged, output, _dump(ch_settings) if ch_settings else None, _dump(sc), pos)
+                if msg:
+                    raise HTTPException(422, msg)
 
     content = Content(
         uid=str(ULID()),
@@ -128,8 +168,15 @@ def redo_scene(
             errs_img = image_errors(new_request, f"scene {position}", True)
             if errs_img:
                 raise HTTPException(422, [{"loc": ["body", "request"], "msg": "; ".join(errs_img), "type": "value_error"}])
+        errs += find_missing_slugs(session, req)
         if errs:
             raise HTTPException(422, errs)
+        if content.type == "video":
+            chapter = session.get(Chapter, scene.chapter_id) if scene.chapter_id else None
+            msg = voice_error(content.settings, content.settings.get("output", {}), chapter.settings if chapter else None,
+                              req, position)
+            if msg:
+                raise HTTPException(422, msg)
     new_hash = request_hash(req)
     if new_hash == scene.request_hash and not force:
         out = status_mod.build_status(session, content)

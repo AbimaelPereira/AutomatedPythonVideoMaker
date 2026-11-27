@@ -1,9 +1,10 @@
-"""Merge de settings: brand.defaults -> request.settings -> chapter.settings -> cena."""
+"""Merge de settings: system_defaults -> brand.defaults -> request.settings -> chapter.settings -> cena."""
 
 import copy
 from typing import Any
 
 from app.brands.models import Brand
+from app.contents.defaults import DEFAULT_TTS_PROVIDER, TTS_DEFAULTS, system_defaults
 from app.contents.schemas import ContentRequest, Settings
 
 
@@ -42,3 +43,51 @@ def brand_settings(brand: Brand, request: ContentRequest) -> dict[str, Any]:
     except Exception as e:  # pydantic ValidationError
         raise InvalidBrandDefaults(str(e)) from e
     return merged
+
+
+# Campos da cena que são configuração (mesma forma de `Settings`); o resto é conteúdo da cena.
+SETTINGS_KEYS = ("tts", "subtitle", "background", "transitions", "placement")
+
+
+def _merge_tts(layers: list[dict[str, Any] | None]) -> dict[str, Any] | None:
+    """tts entre camadas: trocar de `provider` substitui (não herda campos de outro provedor)."""
+    out: dict[str, Any] = {}
+    for tts in layers:
+        if not tts:
+            continue
+        if out and tts.get("provider") and tts["provider"] != out.get("provider"):
+            out = {}
+        out = _merge(out, tts)
+    return out or None
+
+
+def effective(
+    content_settings: dict[str, Any] | None,
+    output: dict[str, Any],
+    chapter_settings: dict[str, Any] | None,
+    scene_request: dict[str, Any] | None,
+    content_type: str = "video",
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Função pura: `system_defaults -> content(brand+request) -> capítulo -> cena`.
+
+    Devolve `(settings, scene)`: config efetiva da cena (tts, subtitle, background, transitions,
+    placement) e o restante da cena (narration, duration, visual_elements, motion, filters).
+    """
+    content = {k: v for k, v in (content_settings or {}).items() if k != "output"}
+    scene_request = scene_request or {}
+    scene_cfg = {k: scene_request[k] for k in SETTINGS_KEYS if k in scene_request}
+    scene = {k: v for k, v in scene_request.items() if k not in SETTINGS_KEYS}
+
+    layers = [content, chapter_settings, scene_cfg]
+    base = system_defaults(output, content_type)
+    base.pop("tts", None)
+    merged = deep_merge(base, *[{k: v for k, v in (lay or {}).items() if k != "tts"} for lay in layers])
+
+    if content_type != "image":
+        tts = _merge_tts([(lay or {}).get("tts") for lay in layers])
+        explicit_null = any(lay and "tts" in lay and lay["tts"] is None for lay in layers)
+        if tts is not None or not explicit_null:
+            tts = tts or {}
+            provider = tts.get("provider") or DEFAULT_TTS_PROVIDER
+            merged["tts"] = deep_merge(TTS_DEFAULTS[provider], tts, {"provider": provider})
+    return merged, scene

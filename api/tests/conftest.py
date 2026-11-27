@@ -6,6 +6,7 @@ import re
 from pathlib import Path
 
 _toml = (Path(__file__).resolve().parents[2] / "database" / "flyway.toml").read_text()
+os.environ["FAKE_GENERATORS"] = "1"  # geradores com stubs determinísticos (sem rede/credencial)
 os.environ["MYSQL_DBNAME"] = re.search(r'schemas\s*=\s*\[\s*"([^"]+)"', _toml).group(1)
 
 import pytest  # noqa: E402
