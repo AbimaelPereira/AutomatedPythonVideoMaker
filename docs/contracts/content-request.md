@@ -137,6 +137,7 @@ Legenda: `subtitle.style` = `classic`|`karaoke` (default `classic`), `subtitle.m
 
 ## Regra de voz (POST)
 
+- Cena com `narration` (não vazia) e `duration` juntas -> 422: com narração a duração vem da fala; `duration` só em cena sem narração. Vale também no `PUT` de cena.
 - Cena de `type=video` sem `tts.voice` (ou `tts.audio_file`) efetivo e sem `duration` explícita -> 422 `{"detail": "scene N: cena de vídeo precisa de tts.voice ou duration"}` (merge em memória: defaults do sistema -> marca -> pedido -> capítulo -> cena). Vale também no `PUT` de cena.
 
 ## Merge -> `app_contents.settings` / cena

@@ -28,10 +28,10 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 
 ### Problemas abertos
 - Resolvido: concat v2 com 1 quadro a mais (outpoint recua meio quadro; `docs/contracts/2026-11-28-concat-frame-fix.md`).
+- Resolvido: `narration` e `duration` na mesma cena agora dá 422 (a duração vem da fala).
 - Resolvido: icon sem `prefixo:nome` agora dá 422 no pedido.
 1. `junction.type` não é validado com 422 no pedido (só falha no job, erro 4 do job).
 2. Redo de cena que muda `junction.type` não reprepara a cena vizinha (`in_frames` fica velho; concat falha).
-3. Narração mais longa que o slot da cena é truncada no `render-audio` (só loga aviso).
 
 ## Próximos passos
 1. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).

@@ -83,12 +83,11 @@ def test_sem_narracao_com_duration(client, session, token, cstorage):
     assert st["tts"] is None and st["subtitle"]["enabled"] is False
 
 
-def test_duration_explicita_nao_encurta_a_narracao(client, session, token, cstorage):
+def test_narracao_com_duration_422(client, session, token, cstorage):
     b = fixture("short_scenes")
-    b["scenes"] = [{"narration": "uma frase bem mais comprida que o necessario para passar de um segundo ok",
-                    "duration": 0.5}]
-    _, scenes = _run(client, session, token, b)
-    assert scenes[0].resolved["scene"]["duration_ms"] > 500
+    b["scenes"] = [{"narration": "uma frase", "duration": 0.5}]
+    r = client.post("/contents", json=b, headers=auth(token))
+    assert r.status_code == 422 and "narration" in r.text
 
 
 def test_imagem_sem_campos_de_audio_ou_tempo(client, session, token, cstorage):

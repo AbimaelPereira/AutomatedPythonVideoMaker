@@ -39,6 +39,7 @@ def test_sem_voz_com_duration_201(client, session, token, cstorage):
     _no_voice(session)
     b = _body()
     for s in b["scenes"]:
+        s.pop("narration", None)
         s["duration"] = 3
     assert _post(client, token, b).status_code == 201
 
@@ -46,6 +47,7 @@ def test_sem_voz_com_duration_201(client, session, token, cstorage):
 def test_voz_na_cena_basta(client, session, token, cstorage):
     _no_voice(session)
     b = _body()
+    b["scenes"][0].pop("narration", None)
     b["scenes"][0]["duration"] = 2
     b["scenes"][1]["tts"] = {"provider": "edge", "voice": "pt-BR-AntonioNeural"}
     assert _post(client, token, b).status_code == 201

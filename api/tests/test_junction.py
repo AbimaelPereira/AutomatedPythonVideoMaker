@@ -28,7 +28,7 @@ def _body(scenes, settings=None, chapters=None):
 
 
 def _d(extra=None):
-    return {"narration": "oi", "duration": 3, **(extra or {})}
+    return {"duration": 3, **(extra or {})}
 
 
 JD = {"junction": {"type": "dissolve", "duration": 0.5}}
@@ -159,7 +159,7 @@ def test_duracao_da_narracao_soma_T_so_sem_duration(client, session, token, csto
 
 
 def test_cena_curta_demais_falha_prepare(client, session, token, cstorage):
-    b = _body([_d(), {"narration": "oi", "duration": 0.5}], settings=JD)
+    b = _body([_d(), {"duration": 0.5}], settings=JD)
     _, sc = _run(client, session, token, b)
     assert sc[0].resolved is not None and sc[1].resolved is None
 
@@ -233,7 +233,7 @@ def test_redo_substitui_emendas_vizinhas(client, session, token, cstorage):
     sc = {s.position: s.id for s in session.scalars(select(Scene).where(Scene.content_id == c.id))}
 
     def redo(pos):
-        r = client.put(f"/contents/{c.uid}/scenes/{pos}", json={"request": {"narration": f"novo {pos}", "duration": 3}},
+        r = client.put(f"/contents/{c.uid}/scenes/{pos}", json={"request": {"duration": 3, "background": {"visual": {"type": "color", "color": f"#00000{pos}"}}}},
                        headers=auth(token))
         assert r.status_code == 200, r.text
         session.expire_all()

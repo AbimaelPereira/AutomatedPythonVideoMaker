@@ -152,3 +152,17 @@ def test_icon_nome_valido(name):
 def test_icon_nome_invalido(name):
     with pytest.raises(ValidationError):
         ContentRequest.model_validate(_icon(name))
+
+
+def test_narracao_e_duration_juntas_invalido():
+    d = fixture("short_scenes")
+    d["scenes"][0] = {"narration": "oi", "duration": 2}
+    with pytest.raises(ValidationError):
+        ContentRequest.model_validate(d)
+
+
+@pytest.mark.parametrize("sc", [{"narration": "oi"}, {"duration": 2}, {"narration": "  ", "duration": 2}])
+def test_narracao_ou_duration(sc):
+    d = fixture("short_scenes")
+    d["scenes"][0] = sc
+    ContentRequest.model_validate(d)

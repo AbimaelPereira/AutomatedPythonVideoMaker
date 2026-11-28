@@ -174,9 +174,9 @@ def test_e2e_tres_cenas_duas_emendas(client, session, token, cstorage, monkeypat
             "junction": {"type": "dissolve", "duration": 0.5},
         },
         "scenes": [
-            {"narration": "Primeira cena de teste.", "duration": 3},
-            {"narration": "Segunda cena de teste.", "duration": 3, "junction": {"type": "wipeleft"}},
-            {"narration": "Terceira cena de teste.", "duration": 2},
+            {"duration": 3},
+            {"duration": 3, "junction": {"type": "wipeleft"}},
+            {"duration": 2},
         ],
     }
     r = client.post("/contents", json=body, headers=auth(token))

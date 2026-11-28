@@ -314,8 +314,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             duration_ms = n["duration_ms"]
             tts_resolved = tts_cfg  # sem narração: tts=null e legenda desligada
         explicit = sc.get("duration")
-        if explicit is not None:
-            duration_ms = max(duration_ms or 0, int(round(float(explicit) * 1000)))
+        if explicit is not None:  # o schema garante: só sem narração
+            duration_ms = int(round(float(explicit) * 1000))
         elif duration_ms is not None:
             duration_ms += int(round(jn_out * 1000 / JUNCTION_FPS))  # a fala não perde o trecho da emenda
         if duration_ms is None:

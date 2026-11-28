@@ -363,6 +363,12 @@ class Scene(Settings):
     filters: list[str] | None = None
     sfx: list[Sfx] | None = None
 
+    @model_validator(mode="after")
+    def _narration_or_duration(self):
+        if (self.narration or "").strip() and self.duration is not None:
+            raise ValueError("cena com `narration` não aceita `duration` (a duração vem da fala)")
+        return self
+
 
 class Chapter(Strict):
     title: str
