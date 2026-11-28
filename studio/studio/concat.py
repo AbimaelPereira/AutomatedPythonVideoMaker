@@ -149,8 +149,10 @@ def concat_scenes(data: dict, root: str, out: str, work_dir: str, ffmpeg: str, f
                 _keyframe_dts(p, ffprobe, s.head_frames)
                 f.write(f"inpoint {s.head_frames / fps:.6f}\n")
             if s.tail_frames:
-                # outpoint compara com o dts (adiantado pelo atraso de B-frames), não com o pts
-                f.write(f"outpoint {_keyframe_dts(p, ffprobe, n - s.tail_frames):.6f}\n")
+                # outpoint compara com o dts (adiantado pelo atraso de B-frames), não com o pts; o demuxer
+                # mantém pacotes com dts < outpoint, então recua meio quadro para o arredondamento de
+                # :.6f nunca jogar o outpoint acima do dts do keyframe (que entraria no corte)
+                f.write(f"outpoint {_keyframe_dts(p, ffprobe, n - s.tail_frames) - 0.5 / fps:.6f}\n")
             if s.head_frames or s.tail_frames:
                 # duração explícita: o offset da próxima parte não pode depender do outpoint em dts
                 f.write(f"duration {(n - s.head_frames - s.tail_frames) / fps:.6f}\n")

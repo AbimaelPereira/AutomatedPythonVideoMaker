@@ -27,14 +27,13 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - Testes: `api/` 389 (inclui 2 E2E `-m studio`), `studio/` 168.
 
 ### Problemas abertos
+- Resolvido: concat v2 com 1 quadro a mais (outpoint recua meio quadro; `docs/contracts/2026-11-28-concat-frame-fix.md`).
 - Resolvido: icon sem `prefixo:nome` agora dá 422 no pedido.
-1. **Concat v2 com erro de 1 quadro**: conteúdo real `01M8FG2KF8ZG601QV5Q73C5DW1` (4 cenas, 3 emendas dissolve, durações de narração real) falhou no `concat_video`: "438 quadros, esperado 437". Cenas, emendas e `audio.m4a` estão prontos no storage; reproduzir com o `concat.json` dele e corrigir em `studio/studio/concat.py` com teste de regressão (4 cenas, durações não redondas). Prévia montada à mão: `ffmpeg xfade` fora do pipeline.
-2. `junction.type` não é validado com 422 no pedido (só falha no job, erro 3).
-3. Redo de cena que muda `junction.type` não reprepara a cena vizinha (`in_frames` fica velho; concat dá erro 1).
-4. Narração mais longa que o slot da cena é truncada no `render-audio` (só loga aviso).
+1. `junction.type` não é validado com 422 no pedido (só falha no job, erro 4 do job).
+2. Redo de cena que muda `junction.type` não reprepara a cena vizinha (`in_frames` fica velho; concat falha).
+3. Narração mais longa que o slot da cena é truncada no `render-audio` (só loga aviso).
 
 ## Próximos passos
-1. Resolver o problema 1 acima.
 2. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
 3. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
 4. Performance do render em vídeos longos.

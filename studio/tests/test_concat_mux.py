@@ -138,3 +138,77 @@ def test_mux_duration_mismatch(tmp_path, run_studio):
     code, res = run_studio("mux", "--video", outs[0], "--audio", audio, "--out", tmp_path / "f.mp4")
     assert code == 4 and res["error"] == "ffmpeg_failed"
     assert not (tmp_path / "f.mp4").exists()
+
+
+# --- regressão: durações não redondas (dts do keyframe com dízima ...6667) ---
+
+def _gen_clip(path, n, keys, fps=30):
+    """mp4 sintético h264 (com B-frames) de n quadros, keyframes forçados nos índices `keys`."""
+    expr = "+".join(f"eq(n,{k})" for k in keys)
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-f", "lavfi", "-i", f"testsrc2=s=160x90:r={fps}",
+                    "-frames:v", str(n), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-bf", "2",
+                    "-force_key_frames", f"expr:{expr}", "-movflags", "+faststart", str(path)], check=True)
+
+
+def _synthetic(tmp_path, ns, t):
+    root = tmp_path / "storage"
+    root.mkdir()
+    scenes, junctions = [], []
+    for i, n in enumerate(ns):
+        keys = [0] + ([t] if i > 0 else []) + ([n - t] if i < len(ns) - 1 else [])
+        _gen_clip(root / f"s{i + 1}.mp4", n, keys)
+        scenes.append({"position": i + 1, "key": f"s{i + 1}.mp4",
+                       "head_frames": t if i > 0 else 0, "tail_frames": t if i < len(ns) - 1 else 0})
+        if i < len(ns) - 1:
+            _gen_clip(root / f"j{i + 1}.mp4", t, [0])
+            junctions.append({"after_position": i + 1, "key": f"j{i + 1}.mp4", "frames": t})
+    return root, {"version": 2, "scenes": scenes, "junctions": junctions}
+
+
+def test_concat_non_round_durations(tmp_path):
+    from studio.concat import concat_scenes
+
+    ns, t = [135, 127, 132, 88], 15
+    root, data = _synthetic(tmp_path, ns, t)
+    work = tmp_path / "work"
+    work.mkdir()
+    res = concat_scenes(data, str(root), str(tmp_path / "v.mp4"), str(work), "ffmpeg", "ffprobe")
+    assert res["probe"]["frames"] == sum(ns) - 3 * t == 437
+    assert int(ff(tmp_path / "v.mp4")["streams"][0]["nb_read_frames"]) == 437
+
+
+def test_concat_outpoint_between_packets(tmp_path):
+    from studio.concat import concat_scenes
+
+    def dts(p, idx):
+        r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                            "packet=dts_time", "-of", "csv=p=0", p], capture_output=True, text=True, check=True)
+        return float(r.stdout.split()[idx])
+
+    ns, t = [135, 127, 132, 88], 15
+    root, data = _synthetic(tmp_path, ns, t)
+    work = tmp_path / "work"
+    work.mkdir()
+    concat_scenes(data, str(root), str(tmp_path / "v.mp4"), str(work), "ffmpeg", "ffprobe")
+    lines = (work / "concat.txt").read_text().splitlines()
+    outs = [float(ln.split()[1]) for ln in lines if ln.startswith("outpoint")]
+    assert len(outs) == 3
+    for i, o in enumerate(outs):
+        p = str(root / f"s{i + 1}.mp4")
+        k = ns[i] - t
+        assert dts(p, k - 1) < o < dts(p, k)
+
+
+def test_concat_real_content_01M8FG2KF8ZG601QV5Q73C5DW1(tmp_path):
+    import os
+
+    from studio.concat import concat_scenes
+
+    root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "storage"))
+    cj = os.path.join(root, "contents/01M8FG2KF8ZG601QV5Q73C5DW1/concat.json")
+    if not os.path.isfile(cj):
+        pytest.skip("storage do conteúdo real ausente")
+    work = tmp_path / "work"
+    work.mkdir()
+    res = concat_scenes(json.load(open(cj)), root, str(tmp_path / "v.mp4"), str(work), "ffmpeg", "ffprobe")
+    assert res["probe"]["frames"] == 437
