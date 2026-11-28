@@ -34,9 +34,9 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 3. Narração mais longa que o slot da cena é truncada no `render-audio` (só loga aviso).
 
 ## Próximos passos
-2. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
-3. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
-4. Performance do render em vídeos longos.
+1. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
+2. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
+3. Performance do render em vídeos longos.
 
 ## Como um conteúdo é produzido (visão aprovada pelo usuário)
 
