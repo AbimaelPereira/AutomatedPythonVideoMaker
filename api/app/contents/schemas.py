@@ -290,7 +290,7 @@ class VisualHtml(_VisualBase):
 
 class VisualIcon(_VisualBase):
     type: Literal["icon"]
-    name: str
+    name: str = Field(pattern=r"^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*$")  # Iconify `prefixo:nome`
     color: str | None = None
     size: int | None = Field(None, gt=0)
 

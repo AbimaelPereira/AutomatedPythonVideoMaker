@@ -135,3 +135,20 @@ def test_subtitle_style_max_words_validos():
     d = copy.deepcopy(fixture("short_scenes"))
     d.setdefault("settings", {})["subtitle"] = {"style": "karaoke", "max_words": 5}
     ContentRequest.model_validate(d)
+
+
+def _icon(name):
+    d = fixture("short_scenes")
+    d["scenes"][0]["visual_elements"] = [{"type": "icon", "name": name}]
+    return d
+
+
+@pytest.mark.parametrize("name", ["noto:rocket", "mdi:arrow-left", "fluent-emoji:clown-face"])
+def test_icon_nome_valido(name):
+    ContentRequest.model_validate(_icon(name))
+
+
+@pytest.mark.parametrize("name", ["rocket", "noto:", ":rocket", "Noto:Rocket", "noto:rocket:x", "noto rocket"])
+def test_icon_nome_invalido(name):
+    with pytest.raises(ValidationError):
+        ContentRequest.model_validate(_icon(name))

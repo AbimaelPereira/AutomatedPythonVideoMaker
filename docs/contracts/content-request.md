@@ -22,7 +22,7 @@ O de/para abaixo descreve o formato antigo só como histórico; não ler nem dep
 - `scenes` e `chapters` juntos ou ambos ausentes -> 422.
 - `type=image`: aceita N cenas (ex.: carrossel), cada cena = 1 PNG.
   - Recusa (422) na cena/settings: `narration`, `tts`, `subtitle`, `motion`, `transitions`, `background.audio`, `duration`; e `preview` (qualquer valor informado).
-  - Texto/elementos: `visual_elements` como no vídeo (`text_box`, `html`, `icon`, `image`, `remote_asset`, `ai`), sem animação/tempo.
+  - Texto/elementos: `visual_elements` como no vídeo (`text_box`, `html`, `icon` (nome Iconify `prefixo:nome`, senão 422), `image`, `remote_asset`, `ai`), sem animação/tempo.
   - Fundo `video`: usa o primeiro quadro.
   - Jobs: `prepare` + `render_image` por cena; sem `preview`, `concat_video`, `render_audio`, `mux`.
 - `output.ratio` (vídeo e imagem): `9:16` | `16:9` | `1:1` | `4:5` | `2:3`.

@@ -29,7 +29,7 @@
       "visual_elements": [
         {
           "type": "icon",
-          "name": "star",
+          "name": "noto:star",
           "placement": {
             "anchor": [
               "90%",
