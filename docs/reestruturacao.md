@@ -10,7 +10,7 @@ Separar responsabilidades que hoje estão misturadas no motor legado (`_videomak
 - **API nova**, criada do zero pelo usuário (não é adaptar a `api/` atual): tudo que é IA (imagem, vídeo, texto, TTS, transcrição), downloads, remote assets e uploads (YouTube, Instagram, R2, futuramente Pinterest).
 - **Banco** no lugar dos JSONs espalhados (channels_config, caches, manifest etc.).
 
-## Estado atual (2026-11-27, fim do dia)
+## Estado atual (2026-11-28)
 
 Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a ponta** (testes E2E reais com o studio).
 
@@ -24,19 +24,25 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
   - V2: `text_box`, elementos `video`/`directory`, animação de entrada/saída, motion de elemento, filtros, transições, sombra de legenda — `docs/contracts/2026-11-27-studio-v2.md`.
   - Emendas com mistura entre cenas (`render_junction`, concat v2 `-c copy`) — `docs/contracts/2026-11-27-studio-junctions.md`.
 - Decisões do usuário: 30 fps fixo; a transição cobre a legenda (como no legado); ducking desligado por padrão.
-- Testes: `api/` 389 (inclui 2 E2E `-m studio`), `studio/` 168.
+
+### Feito em 2026-11-28
+- **Concat v2 com 1 quadro a mais** (`968d5e5`): o `outpoint` arredondado em 6 casas às vezes passava o keyframe do corte; agora recua meio quadro. Contrato `docs/contracts/2026-11-28-concat-frame-fix.md`. Conteúdo real `01M8FG2KF8ZG601QV5Q73C5DW1` reprocessado: 437 quadros, `rendered`.
+- **Icon** (`f3630fe`): `name` precisa ser Iconify `prefixo:nome` (ex.: `noto:rocket`), senão 422 no pedido.
+- **Narração ou duração** (`876bb61`): cena com `narration` não aceita `duration` (422; a duração vem da fala). Prepare usa `duration` direto só em cena sem narração. Resolve a narração truncada no `render-audio`.
+- Pastas ignoradas perdidas no merge da A3: descartadas (não eram versionadas; usuário decidiu ignorar).
+- QA aprovado (concat + icon). Testes: `api/` 402 (inclui 2 E2E `-m studio`), `studio/` 171.
 
 ### Problemas abertos
-- Resolvido: concat v2 com 1 quadro a mais (outpoint recua meio quadro; `docs/contracts/2026-11-28-concat-frame-fix.md`).
-- Resolvido: `narration` e `duration` na mesma cena agora dá 422 (a duração vem da fala).
-- Resolvido: icon sem `prefixo:nome` agora dá 422 no pedido.
-1. `junction.type` não é validado com 422 no pedido (só falha no job, erro 4 do job).
-2. Redo de cena que muda `junction.type` não reprepara a cena vizinha (`in_frames` fica velho; concat falha).
+O usuário não lembra de ter pedido o `junction` (mistura entre cenas; diferente de `transitions`, que é o fade de cor por cena). Vai testar num vídeo de comparação em outra sessão e decidir se **mantém** (corrigir 1 e 2) ou **remove** (1 e 2 somem).
+1. `junction.type` não é validado no pedido: nome fora do catálogo (`studio/studio/fx/junction.py`) só falha no job `render_junction`. Solução: validar em `api/app/contents/schemas.py` (422).
+2. Redo de cena que muda `junction.type` não reprepara a cena vizinha (`in_frames` fica velho; concat falha). Solução: no redo, repreparar também a vizinha.
 
 ## Próximos passos
-1. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
-2. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
-3. Performance do render em vídeos longos.
+1. Decidir o `junction` (ver acima).
+2. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
+3. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
+4. Performance do render em vídeos longos.
+- Limpeza: worktree `.claude/worktrees/agent-aed21495f9f5f7bc3` (branch `worktree-agent-aed21495f9f5f7bc3`, nasceu da `main`; a correção já foi trazida à mão) pode ser apagado.
 
 ## Como um conteúdo é produzido (visão aprovada pelo usuário)
 
