@@ -27,7 +27,7 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 - `/feature <descrição>`: `planner` → `db-migration` → `api-dev` + `studio-dev` (worktree) → `qa`. Ver `.claude/skills/feature/SKILL.md`.
 - Agentes em `.claude/agents/`; contratos entre módulos em `docs/contracts/`.
 - Em worktree: `bash .claude/scripts/worktree-setup.sh` (liga venvs, `.env`, assets do repo principal).
-- `.claude/settings.json`: bloqueia edição dos `.env` e leitura de `tokens/`.
+- `.claude/settings.json`: bloqueia só leitura de `_videomaker/tokens/` e `api/tokens/`.
 
 ## Segredos (não commitar)
 
