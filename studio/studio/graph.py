@@ -29,6 +29,22 @@ def _q(s: str) -> str:
     return assmod.fq(s)
 
 
+def _enable(start: float, end: float | None, vis: tuple[float, float] | None) -> str:
+    lo, hi = start, end
+    if vis is not None:
+        lo = max(lo, vis[0])
+        hi = vis[1] if hi is None else min(hi, vis[1])
+        if hi < lo:
+            return ":enable='0'"
+    if lo > 0 and hi is not None:
+        return f":enable='between(t,{lo:.3f},{hi:.3f})'"
+    if lo > 0:
+        return f":enable='gte(t,{lo:.3f})'"
+    if hi is not None:
+        return f":enable='lte(t,{hi:.3f})'"
+    return ""
+
+
 def build_scene_graph(
     r: Resolved, mode: str, ctx: Ctx, t_ms: int | None = None
 ) -> tuple[list[list[str]], str, list[str]]:
@@ -81,23 +97,29 @@ def build_scene_graph(
         chains.extend(out.chains)
         rect, lab = out.rect, ec.label
         emo = getattr(el, "motion", None)
-        if emo is not None:
-            c, lab = motion.apply_element(emo, lab, rect, env, f"{ec.prefix}m")
-            chains.extend(c)
+        mo = motion.element_motion(emo, lab, rect, env, f"{ec.prefix}m")
+        chains.extend(mo.chains)
+        lab, vrect = mo.label, mo.rect
         start = getattr(el, "start", 0.0) or 0.0
         end = getattr(el, "end", None)
-        an = animation.apply(getattr(el, "animation", None), lab, rect, start, end, env, f"{ec.prefix}a")
+        an = animation.apply(getattr(el, "animation", None), lab, vrect, start, end, env, f"{ec.prefix}a")
         chains.extend(an.chains)
         lab = an.label or lab
-        if start > 0 and end is not None:
-            en = f":enable='between(t,{start:.3f},{end:.3f})'"
-        elif start > 0:
-            en = f":enable='gte(t,{start:.3f})'"
-        elif end is not None:
-            en = f":enable='lte(t,{end:.3f})'"
-        else:
-            en = ""
-        x, y = an.x or str(rect.x), an.y or str(rect.y)
+        c, lab = motion.scale_chain(mo, lab, f"{ec.prefix}s")
+        chains.extend(c)
+        en = _enable(start, end, mo.visible)
+        x, y = an.x.strip("'") or str(vrect.x), an.y.strip("'") or str(vrect.y)
+        if mo.scale is not None:
+            if "overlay_w" not in x:
+                x = f"{x}+({vrect.w}-overlay_w)/2"
+            if "overlay_h" not in y:
+                y = f"{y}+({vrect.h}-overlay_h)/2"
+        if mo.dx:
+            x = f"{x}+({mo.dx})"
+        if mo.dy:
+            y = f"{y}+({mo.dy})"
+        if any(ch in x + y for ch in "+()") :
+            x, y = f"'{x}'", f"'{y}'"
         chains.append(f"[{cur}][{lab}]overlay={x}:{y}{en}[o{k}]")
         cur = f"o{k}"
 

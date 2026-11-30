@@ -236,7 +236,77 @@ def main_v3():
             json.dump(data, f, indent=2, ensure_ascii=False)
 
 
+# ---- v4: motion por keyframes e counter
+def _k(*keys):
+    return {"keys": [{"t": t, "v": v, "ease": e} for t, v, e in keys]}
+
+
+def _v4_el(motion, **kw):
+    c = base_video({"type": "color", "color": "#1B3A5C"})
+    c["version"] = 4
+    c["settings"]["subtitle"]["enabled"] = False
+    c["scene"]["duration_ms"] = 3000
+    c["scene"]["visual_elements"] = [{
+        "type": "image", "source_type": "image", "key": "assets/images/logo.png",
+        "width": 200, "height": 120, "placement": {"anchor": ["center", "center"], "width": "60%"},
+        "motion": motion, **kw,
+    }]
+    return c
+
+
+def v4_cases():
+    cases = {}
+    cases["motion_scale_back"] = _v4_el({"tracks": {"scale": _k((1.0, 0.5, "out_back"), (2.0, 1.0, "linear"))}})
+    cases["motion_rotation"] = _v4_el({"tracks": {"rotation": _k((0, 15, "linear"))}})
+    cases["motion_opacity_geq"] = _v4_el({"tracks": {"opacity": _k(
+        (0, 0, "in_out_sine"), (1.5, 1, "in_out_sine"), (3.0, 0.2, "linear"))}})
+    cases["motion_opacity_fade"] = _v4_el({"tracks": {"opacity": _k((0, 0, "linear"), (2.0, 1, "linear"))}})
+    cases["motion_x_pct"] = _v4_el({"tracks": {"x": _k((0, "-30%", "linear"))}})
+    cases["motion_zoom"] = _v4_el({"tracks": {"zoom": _k((0, 1, "linear"), (3.0, 1.6, "linear"))}})
+    cases["motion_visible"] = _v4_el({"tracks": {}, "visible": {"from": 1.0, "to": 2.0}})
+    cases["motion_loop"] = _v4_el({"tracks": {"y": {
+        "keys": [{"t": 0, "v": 0, "ease": "in_out_sine"}, {"t": 0.5, "v": "30%", "ease": "in_out_sine"},
+                 {"t": 1.0, "v": 0, "ease": "in_out_sine"}],
+        "loop": {"period": 1.0, "from": 0, "to": 3.0}}}})
+    cases["motion_all"] = _v4_el({"tracks": {
+        "x": _k((0, 0, "linear"), (2.5, "10vw", "out_cubic")), "y": _k((0, "5vh", "linear"), (2.5, 0, "out_bounce")),
+        "scale": _k((0, 0.6, "out_elastic"), (1.5, 1.2, "linear")), "zoom": _k((0, 1, "linear"), (3, 1.2, "linear")),
+        "rotation": _k((0, -10, "in_out_back"), (3, 10, "linear")), "opacity": _k((0, 0.3, "linear"), (1, 1, "linear")),
+        "blur": _k((0, 2, "linear"))}, "visible": {"from": 0.2, "to": 2.8}}, start=0.0, end=3.0,
+        animation={"in": "fade", "out": "pop", "duration_ms": 300})
+    b = base_video({"type": "image", "key": "assets/images/bg.jpg"})
+    b["version"] = 4
+    b["settings"]["subtitle"]["enabled"] = False
+    b["scene"]["duration_ms"] = 3000
+    b["scene"]["motion"] = {"tracks": {
+        "zoom": _k((0, 1, "linear"), (3, 1.4, "linear")), "x": _k((0, 0, "linear"), (3, "8vw", "linear")),
+        "rotation": _k((0, 0, "linear"), (3, 10, "linear"))}}
+    cases["motion_bg"] = b
+    c = base_video({"type": "color", "color": "#1B3A5C"})
+    c["version"] = 4
+    c["settings"]["subtitle"]["enabled"] = False
+    c["scene"]["duration_ms"] = 3000
+    c["scene"]["sfx"] = [{"key": "assets/sfx/hit.wav", "volume": 0.5, "start_ms": 1000, "anchor": "counter"}]
+    c["scene"]["visual_elements"] = [{
+        "type": "counter",
+        "values": [{"t": 1.0, "text": "R$ 300,51"}, {"t": 1.5, "text": "R$ 212,40"}, {"t": 2.0, "text": "R$ 89,90"}],
+        "font": {"key": FONT}, "font_size": 80, "color": "#FFFFFF", "background_color": "#000000B0",
+        "padding": 24, "radius": 16, "placement": {"anchor": ["center", "center"]}, "start": 0.0, "end": None,
+        "animation": None, "motion": None,
+    }]
+    cases["counter_basic"] = c
+    return cases
+
+
+def main_v4():
+    os.makedirs(OUT, exist_ok=True)
+    for name, data in v4_cases().items():
+        with open(os.path.join(OUT, name + ".json"), "w") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     main()
     v2()
     main_v3()
+    main_v4()

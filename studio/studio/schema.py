@@ -5,9 +5,10 @@ Segue `api/app/contents/resolved.py` + contratos 2026-11-27-audio-ducking-sfx (3
 e recusados depois por `check_supported` (erro 5), não por validação (erro 2).
 """
 
+import re
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .errors import InvalidInput, Unsupported
 
@@ -195,7 +196,7 @@ class RSfx(_S):
     key: str = Field(min_length=1)
     volume: float = Field(1.0, ge=0, le=1)
     start_ms: int
-    anchor: Literal["ms", "word", "transition_in", "transition_out"]
+    anchor: Literal["ms", "word", "transition_in", "transition_out", "motion", "counter"]
 
 
 class _ElBase(_S):
@@ -209,9 +210,68 @@ class RElAnimation(_S):
     duration_ms: int = Field(400, ge=0)
 
 
-class RMotion(_S):
+class RMotionPreset(_S):
     type: str
     intensity: float | None = None
+
+
+_UNIT_RE = re.compile(r"^-?\d+(\.\d+)?(px|%|vw|vh)$")
+
+
+class RKey(_S):
+    t: float = Field(ge=0)
+    v: float | str
+    ease: str = "linear"
+
+    @field_validator("v")
+    @classmethod
+    def _v(cls, v):
+        if isinstance(v, str) and not _UNIT_RE.match(v):
+            raise ValueError(f"valor de keyframe mal formado: {v!r}")
+        return v
+
+
+class RLoop(_S):
+    period: float = Field(gt=0)
+    from_: float = Field(0.0, ge=0, alias="from")
+    to: float = Field(ge=0)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+class RTrack(_S):
+    keys: list[RKey] = Field(min_length=1, max_length=24)
+    loop: RLoop | None = None
+
+    @model_validator(mode="after")
+    def _order(self):
+        ts = [k.t for k in self.keys]
+        if any(b <= a for a, b in zip(ts, ts[1:])):
+            raise ValueError("keyframes: t deve ser estritamente crescente")
+        return self
+
+
+class RTracks(_S):
+    x: RTrack | None = None
+    y: RTrack | None = None
+    scale: RTrack | None = None
+    zoom: RTrack | None = None
+    rotation: RTrack | None = None
+    opacity: RTrack | None = None
+    blur: RTrack | None = None
+
+
+class RVisible(_S):
+    from_: float = Field(0.0, ge=0, alias="from")
+    to: float = Field(ge=0)
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+class RMotionTracks(_S):
+    tracks: RTracks = RTracks()
+    visible: RVisible | None = None
+
+
+RMotion = RMotionPreset | RMotionTracks
 
 
 class _Timing(_S):
@@ -243,6 +303,29 @@ class _TextFields(_S):
     stroke_width: int = Field(0, ge=0)
 
 
+class RCounterValue(_S):
+    t: float = Field(ge=0)
+    text: str
+
+
+class _CounterFields(_S):
+    type: Literal["counter"]
+    values: list[RCounterValue] = Field(min_length=1, max_length=61)
+    font: KeyRef | None = None
+    font_size: int | None = Field(None, gt=0)
+    color: str | None = None
+    background_color: str | None = None
+    padding: int = Field(24, ge=0)
+    radius: int = Field(16, ge=0)
+
+    @model_validator(mode="after")
+    def _order(self):
+        ts = [v.t for v in self.values]
+        if any(b <= a for a, b in zip(ts, ts[1:])):
+            raise ValueError("counter.values: t deve ser estritamente crescente")
+        return self
+
+
 class _DirFields(_S):
     type: Literal["directory"]
     source: str | None = None
@@ -258,6 +341,14 @@ class ResolvedTextBox(_TextFields, _Timing, _ElBase):
 
 
 class ResolvedDirectoryElement(_DirFields, _Timing, _ElBase):
+    pass
+
+
+class ResolvedCounter(_CounterFields, _Timing, _ElBase):
+    pass
+
+
+class ResolvedImageCounter(_CounterFields, _ElBase):
     pass
 
 
@@ -280,7 +371,7 @@ class ResolvedVideoSceneBody(_S):
     narration: RNarration | None = None
     visual_elements: list[
         Annotated[
-            ResolvedMediaElement | ResolvedTextBox | ResolvedDirectoryElement,
+            ResolvedMediaElement | ResolvedTextBox | ResolvedDirectoryElement | ResolvedCounter,
             Field(discriminator="type"),
         ]
     ]
@@ -294,21 +385,21 @@ class ResolvedImageSceneBody(_S):
     chapter_position: int | None = Field(None, ge=1)
     visual_elements: list[
         Annotated[
-            ResolvedImageMediaElement | ResolvedImageTextBox | ResolvedImageDirectoryElement,
+            ResolvedImageMediaElement | ResolvedImageTextBox | ResolvedImageDirectoryElement | ResolvedImageCounter,
             Field(discriminator="type"),
         ]
     ]
 
 
 class ResolvedVideoScene(_S):
-    version: Literal[3] = 3
+    version: Literal[3, 4] = 4
     output: ROutput
     settings: RVideoSettings
     scene: ResolvedVideoSceneBody
 
 
 class ResolvedImageScene(_S):
-    version: Literal[3] = 3
+    version: Literal[3, 4] = 4
     output: ROutput
     settings: RImageSettings
     scene: ResolvedImageSceneBody
@@ -350,7 +441,10 @@ def check_supported(r: Resolved) -> None:
     from .elements import REGISTRY
     from .fx import animation, filters, motion, transitions
 
+    D = r.scene.duration_ms / 1000 if isinstance(r, ResolvedVideoScene) else None
     for el in r.scene.visual_elements:
+        if el.type == "counter" and not isinstance(r, ResolvedVideoScene):
+            raise Unsupported("counter em cena de imagem")
         spec = REGISTRY.get(el.type)
         if spec is None:
             raise Unsupported(f"visual_element type={el.type}")
@@ -359,9 +453,13 @@ def check_supported(r: Resolved) -> None:
         animation.check(getattr(el, "animation", None))
         emo = getattr(el, "motion", None)
         if emo is not None:
-            motion.check(emo)
+            motion.check(emo, D=D, background=False)
             if not motion.element_supported(emo):
                 raise Unsupported("visual_element.motion")
+        if el.type == "counter":
+            for v in el.values:
+                if D is not None and v.t > D:
+                    raise InvalidInput("counter.values: t fora de [0, D]")
     if isinstance(r, ResolvedVideoScene):
         filters.check(r.scene.filters)
         tr = r.settings.transitions
@@ -370,5 +468,5 @@ def check_supported(r: Resolved) -> None:
         for edge in (tr.intro, tr.outro):
             if edge is not None:
                 transitions.check(edge.type)
-        motion.check(r.scene.motion)
+        motion.check(r.scene.motion, D=D, background=True)
         ass.check_subtitle(r.settings.subtitle)

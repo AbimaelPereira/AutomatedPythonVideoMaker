@@ -179,3 +179,12 @@ def test_ducking_follows_overlapped_start(tmp_path, run_studio):
     # cena 2 começa em 2.5 s (3 s - 0.5 s); fala em 3.1-3.9 s
     assert rms_db(x, 1.0, 2.0) - rms_db(x, 3.3, 3.8) > 9
     assert abs(rms_db(x, 1.0, 2.0) - rms_db(x, 4.4, 5.3)) < 1.5
+
+
+@pytest.mark.parametrize("anchor", ["motion", "counter"])
+def test_sfx_anchor_motion_counter(anchor, tmp_path, run_studio):
+    sfx = [{"key": "assets/sfx/hit.wav", "volume": 1.0, "start_ms": 1200, "anchor": anchor}]
+    out, _ = render(tmp_path, run_studio, [base_scene(1, 3000, sfx=sfx)])
+    x = decode(out)
+    assert rms_db(x, 0.1, 1.1) < -60
+    assert rms_db(x, 1.25, 1.45) > -40
