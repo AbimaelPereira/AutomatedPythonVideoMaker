@@ -37,10 +37,12 @@ def find_missing_assets(data: Any, loc: tuple = ()) -> list[dict]:
     errs: list[dict] = []
     if isinstance(data, dict):
         for k, v in data.items():
-            if k in _ASSET_FIELDS and isinstance(v, str):
+            if (k in _ASSET_FIELDS or k == "sfx") and isinstance(v, str):
                 path = resolve_key(v)
                 is_dir = data.get("type") == "directory" and k == "source"
-                ok = path is not None and (path.is_dir() if is_dir else path.is_file())
+                # sfx de ação/counter (`"sfx": "assets/..."` ou `{source}` sem `type`): arquivo ou pasta
+                either = k == "sfx" or (k == "source" and "type" not in data)
+                ok = path is not None and (path.exists() if either else path.is_dir() if is_dir else path.is_file())
                 if not ok:
                     errs.append({"loc": [*loc, k], "msg": "asset not found", "type": "value_error", "input": v})
             else:

@@ -4,14 +4,17 @@ Tudo que aponta para arquivo é uma `key` de storage que já existe quando o `re
 O motor lê só isto: nenhuma decisão (merge, geração, escolha de mídia) fica para depois.
 """
 
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, field_validator, model_validator
 
+from app.contents.catalogs import EASINGS, MOTION_MAX_KEYS, MOTION_PROPS, SCENE_MOTION_TYPES
 from app.contents.schemas import SubtitlePlacement, Tts, VisualPlacement
 
-# 3: transitions unificado (frames/out_frames/intro/outro; sem junction). resolved v2 não valida mais: re-prepare.
-RESOLVED_VERSION = 3
+# 3: transitions unificado (frames/out_frames/intro/outro; sem junction).
+# 4: motion por keyframes (`RMotion` = preset | tracks), elemento `counter`, `RSfx.anchor` motion/counter.
+# Versões antigas não validam mais: re-prepare.
+RESOLVED_VERSION = 4
 
 
 class _S(BaseModel):
@@ -212,9 +215,78 @@ class RAnimation(_S):
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
 
 
-class RMotion(_S):
+class RMotionPreset(_S):
     type: str
     intensity: float | None = None
+
+    @field_validator("type")
+    @classmethod
+    def _type(cls, v):
+        if v not in SCENE_MOTION_TYPES:
+            raise ValueError(f"motion.type fora do catálogo: {v}")
+        return v
+
+
+class RKey(_S):
+    t: float = Field(ge=0)
+    v: float | str
+    ease: str
+
+    @field_validator("ease")
+    @classmethod
+    def _ease(cls, v):
+        if v not in EASINGS:
+            raise ValueError(f"easing fora do catálogo: {v}")
+        return v
+
+
+class RLoop(_S):
+    period: float = Field(gt=0)
+    from_: float = Field(ge=0, alias="from")
+    to: float = Field(ge=0)
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+class RTrack(_S):
+    keys: list[RKey] = Field(min_length=1, max_length=MOTION_MAX_KEYS)
+    loop: RLoop | None = None
+
+    @model_validator(mode="after")
+    def _order(self):
+        if any(b.t <= a.t for a, b in zip(self.keys, self.keys[1:])):
+            raise ValueError("keys: `t` deve ser estritamente crescente")
+        return self
+
+
+class RVisible(_S):
+    from_: float = Field(ge=0, alias="from")
+    to: float = Field(ge=0)
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
+class RMotionTracks(_S):
+    tracks: dict[str, RTrack]
+    visible: RVisible | None = None
+
+    @field_validator("tracks")
+    @classmethod
+    def _props(cls, v):
+        bad = [k for k in v if k not in MOTION_PROPS]
+        if bad:
+            raise ValueError(f"propriedades desconhecidas: {bad}")
+        return v
+
+
+def _rmotion_kind(v) -> str:
+    if isinstance(v, dict):
+        return "preset" if "type" in v else "tracks"
+    return "preset" if isinstance(v, RMotionPreset) else "tracks"
+
+
+RMotion = Annotated[Annotated[RMotionPreset, Tag("preset")] | Annotated[RMotionTracks, Tag("tracks")],
+                    Discriminator(_rmotion_kind)]
 
 
 class _Timing(_S):
@@ -246,6 +318,28 @@ class _TextFields(_S):
     stroke_width: int = Field(0, ge=0)
 
 
+class RCounterValue(_S):
+    t: float = Field(ge=0)
+    text: str
+
+
+class ResolvedCounter(_Timing, _ElBase):
+    type: Literal["counter"]
+    values: list[RCounterValue] = Field(min_length=1, max_length=61)
+    font: KeyRef | None = None
+    font_size: int | None = Field(None, gt=0)
+    color: str | None = None
+    background_color: str | None = None
+    padding: int = Field(24, ge=0)
+    radius: int = Field(16, ge=0)
+
+    @model_validator(mode="after")
+    def _order(self):
+        if any(b.t <= a.t for a, b in zip(self.values, self.values[1:])):
+            raise ValueError("values: `t` deve ser estritamente crescente")
+        return self
+
+
 class ResolvedMediaElement(_MediaFields, _Timing, _ElBase):
     pass
 
@@ -274,7 +368,7 @@ class RSfx(_S):
     key: str = Field(min_length=1)
     volume: float = Field(ge=0, le=1)
     start_ms: int  # relativo à cena; pode ser < 0 ou > duration_ms
-    anchor: Literal["ms", "word", "transition_in", "transition_out"]
+    anchor: Literal["ms", "word", "transition_in", "transition_out", "motion", "counter"]
 
 
 class ResolvedVideoSceneBody(_S):
@@ -282,7 +376,7 @@ class ResolvedVideoSceneBody(_S):
     chapter_position: int | None = Field(None, ge=1)
     duration_ms: int = Field(gt=0)
     narration: RNarration | None = None
-    visual_elements: list[ResolvedMediaElement | ResolvedDirectoryElement | ResolvedTextBox]
+    visual_elements: list[ResolvedMediaElement | ResolvedDirectoryElement | ResolvedTextBox | ResolvedCounter]
     sfx: list[RSfx] = Field(default_factory=list)
     motion: RMotion | None = None
     filters: list[str] | None = None
@@ -295,7 +389,7 @@ class ResolvedImageSceneBody(_S):
 
 
 class ResolvedVideoScene(_S):
-    version: Literal[3] = RESOLVED_VERSION
+    version: Literal[4] = RESOLVED_VERSION
     output: ROutput
     settings: RVideoSettings
     scene: ResolvedVideoSceneBody
@@ -316,7 +410,7 @@ class ResolvedVideoScene(_S):
 
 
 class ResolvedImageScene(_S):
-    version: Literal[3] = RESOLVED_VERSION
+    version: Literal[4] = RESOLVED_VERSION
     output: ROutput
     settings: RImageSettings
     scene: ResolvedImageSceneBody

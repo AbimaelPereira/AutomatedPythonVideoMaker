@@ -2,9 +2,13 @@
 
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    AfterValidator, AliasChoices, BaseModel, BeforeValidator, ConfigDict, Discriminator, Field, Tag, field_validator,
+    model_validator,
+)
 
-from app.contents.catalogs import TRANSITION_TYPES
+from app.contents import motion as motion_mod
+from app.contents.catalogs import EASINGS, SCENE_MOTION_TYPES, TRANSITION_TYPES
 
 
 def _check_asset_key(v: str) -> str:
@@ -253,9 +257,117 @@ class Settings(Strict):
 # ---------- elementos visuais ----------
 
 
-class Motion(Strict):
+def _motion_check(fn, *a, **kw) -> None:
+    try:
+        fn(*a, **kw)
+    except motion_mod.MotionError as e:
+        raise ValueError(str(e)) from None
+
+
+class MotionPreset(Strict):
+    """Preset de cena/elemento `{type, intensity}` (os 6 do studio)."""
+
     type: str
     intensity: float | None = Field(None, ge=0)
+
+    @field_validator("type")
+    @classmethod
+    def _type(cls, v):
+        if v not in SCENE_MOTION_TYPES:
+            raise ValueError(f"`type` fora do catálogo ({', '.join(SCENE_MOTION_TYPES)}): {v}")
+        return v
+
+
+class MotionAnchor(Strict):
+    """Âncora de tempo: exatamente um entre word(+nth), word_index, phrase, sentence, after/at_end_of."""
+
+    word: str | None = Field(None, min_length=1)
+    nth: int | None = Field(None, ge=1)
+    word_index: int | None = Field(None, ge=0)
+    phrase: str | None = Field(None, min_length=1)
+    sentence: int | None = Field(None, ge=1)
+    after: str | None = None
+    at_end_of: str | None = None
+    offset: float | None = None
+    align: Literal["start", "center", "end"] | None = None
+
+    @model_validator(mode="after")
+    def _one(self):
+        _motion_check(motion_mod.validate_anchor, self.model_dump(exclude_unset=True), "anchor")
+        return self
+
+
+MotionTime = Annotated[float, Field(ge=0)] | MotionAnchor
+
+
+class ActionSfxObj(Strict):
+    source: AssetKey
+    volume: float = Field(1.0, ge=0, le=1)
+    offset: float = 0.0
+
+
+ActionSfx = AssetKey | ActionSfxObj | Literal[False]
+
+
+class MotionAction(Strict):
+    name: str | None = Field(None, min_length=1)
+    at: MotionTime | None = None
+    until: MotionTime | None = None
+    duration: float | None = Field(None, ge=0)
+    ease: str | None = None
+    preset: str | None = None
+    tracks: dict[str, Any] | None = None
+    hold: bool = True
+    loop: bool = False
+    sfx: ActionSfx | None = None
+
+    @model_validator(mode="after")
+    def _check(self):
+        _motion_check(motion_mod.validate_action, self.model_dump(mode="json", exclude_unset=True, by_alias=True),
+                      "action")
+        return self
+
+
+class MotionVisible(Strict):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    from_: MotionTime | None = Field(None, alias="from")
+    to: MotionTime | None = None
+
+
+class MotionActions(Strict):
+    """Motion por ações com keyframes. `stagger` só na cena; `stagger_group`/`visible` só em elemento."""
+
+    default_ease: str | None = None
+    default_duration: float | None = Field(None, ge=0)
+    on_missing: Literal["strict", "proportional", "start", "skip"] | None = None
+    visible: MotionVisible | None = None
+    stagger_group: str | None = Field(None, min_length=1)
+    stagger: float | None = Field(None, ge=0)
+    actions: list[MotionAction] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def _check(self):
+        d = self.model_dump(mode="json", exclude_unset=True, by_alias=True)
+        _motion_check(motion_mod.validate_motion, d, "motion", background=False)
+        return self
+
+
+def _motion_shorthand(v):
+    return {"actions": v} if isinstance(v, list) else v
+
+
+def _motion_kind(v) -> str:
+    if isinstance(v, dict):
+        return "preset" if "type" in v else "actions"
+    return "preset" if isinstance(v, MotionPreset) else "actions"
+
+
+Motion = Annotated[
+    Annotated[Annotated[MotionPreset, Tag("preset")] | Annotated[MotionActions, Tag("actions")],
+              Discriminator(_motion_kind)],
+    BeforeValidator(_motion_shorthand),
+]
 
 
 class Animation(Strict):
@@ -272,6 +384,12 @@ class _VisualBase(Strict):
     end: float | None = Field(None, ge=0)
     animation: str | Animation | None = None  # string = atalho para {"in": string}
     motion: Motion | None = None
+
+    @model_validator(mode="after")
+    def _motion_scope(self):
+        if isinstance(self.motion, MotionActions) and self.motion.stagger is not None:
+            raise ValueError("`motion.stagger` só existe na cena (o elemento usa `stagger_group`)")
+        return self
 
 
 class VisualTextBox(_VisualBase):
@@ -343,8 +461,63 @@ class VisualAi(_VisualBase):
         return self
 
 
+class CounterFormat(Strict):
+    prefix: str | None = None
+    suffix: str | None = None
+    decimals: int | None = Field(None, ge=0, le=6)
+    decimal: str | None = None
+    thousands: str | None = None
+
+
+class CounterSfx(Strict):
+    source: AssetKey
+    on: Literal["start", "each"] = "start"
+    volume: float = Field(1.0, ge=0, le=1)
+
+
+class VisualCounter(_VisualBase):
+    """Número animado from -> to (valores calculados no prepare; o studio só desenha)."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    type: Literal["counter"]
+    from_: float = Field(alias="from")
+    to: float
+    count_start: MotionTime | None = None
+    duration: float | None = Field(None, ge=0)
+    ease: str | None = Field(None, validation_alias=AliasChoices("ease", "easing"))
+    steps: int | None = Field(None, ge=1, le=60)
+    format: CounterFormat | None = None
+    sfx: AssetKey | CounterSfx | Literal[False] | None = None
+    font: AssetKey | None = None
+    font_size: int | None = Field(None, gt=0)
+    color: str | None = None
+    background_color: str | None = None
+    padding: int | None = Field(None, ge=0)
+    radius: int | None = Field(None, ge=0)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _root_motion(cls, data):
+        if isinstance(data, dict) and ("visible" in data or "actions" in data):
+            if data.get("motion") is not None:
+                raise ValueError("`visible`/`actions` na raiz e `motion` juntos: use só um")
+            data = dict(data)
+            m = {k: data.pop(k) for k in ("visible", "actions") if k in data}
+            data["motion"] = m
+        return data
+
+    @field_validator("ease")
+    @classmethod
+    def _ease(cls, v):
+        if v is not None and v not in EASINGS:
+            raise ValueError(f"easing `{v}` fora do catálogo")
+        return v
+
+
 VisualElement = Annotated[
-    VisualTextBox | VisualHtml | VisualIcon | VisualImage | VisualDirectory | VisualRemoteAsset | VisualAi,
+    VisualTextBox | VisualHtml | VisualIcon | VisualImage | VisualDirectory | VisualRemoteAsset | VisualAi
+    | VisualCounter,
     Field(discriminator="type"),
 ]
 
@@ -386,6 +559,11 @@ class Scene(Settings):
     def _narration_or_duration(self):
         if (self.narration or "").strip() and self.duration is not None:
             raise ValueError("cena com `narration` não aceita `duration` (a duração vem da fala)")
+        if isinstance(self.motion, MotionActions):
+            if self.motion.stagger_group is not None:
+                raise ValueError("`motion.stagger_group` só existe em elemento (a cena usa `stagger`)")
+            _motion_check(motion_mod.validate_motion, self.motion.model_dump(mode="json", exclude_unset=True,
+                                                                             by_alias=True), "motion", background=True)
         return self
 
 
@@ -431,6 +609,8 @@ def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
                 errs.append(f"{where}.visual_elements[{i}]: `animated` não é permitido em type=image")
             if el.type == "ai" and el.content_type == "video":
                 errs.append(f"{where}.visual_elements[{i}]: `content_type=video` não é permitido em type=image")
+            if el.type == "counter":
+                errs.append(f"{where}.visual_elements[{i}]: `counter` não é permitido em type=image")
             if el.start is not None or el.end is not None or el.animation is not None or el.motion is not None:
                 errs.append(f"{where}.visual_elements[{i}]: tempo/animação/motion não são permitidos em type=image")
     return errs
