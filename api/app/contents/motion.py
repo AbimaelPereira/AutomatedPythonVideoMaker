@@ -447,12 +447,22 @@ def resolve(m: dict | None, *, words: list[dict], D: float, path: str = "motion"
             continue
         merged: list[dict] = []
         loop = None
-        for first, keys, lp in sorted(items, key=lambda x: x[0]):
-            merged = [k for k in merged if k["t"] < first] + keys  # a ação mais tardia vence a partir do seu início
+        for first, keys, lp in sorted(items, key=lambda x: x[0]):  # empate: a declarada depois vence
+            last = keys[-1]["t"]
+            # ação anterior que invade o início deste loop (terminar exatamente nele é permitido)
+            if lp is not None and any(k["t"] > lp["from"] for k in merged):
+                raise MotionError(f"{path}.tracks.{prop}: ação sobrepõe o loop")
+            if loop is not None:
+                if first <= loop["from"] <= last:
+                    raise MotionError(f"{path}.tracks.{prop}: ação sobrepõe o loop")
+                if first > loop["first"]:
+                    loop["to"] = min(loop["to"], first)  # o loop termina onde a ação posterior começa
+            # a ação posterior vence só entre o seu 1º e o seu último keyframe
+            merged = [k for k in merged if k["t"] < first] + keys + [k for k in merged if k["t"] > last]
             if lp is not None:
                 if loop is not None:
                     raise MotionError(f"{path}.tracks.{prop}: duas ações com loop na mesma propriedade")
-                loop = lp
+                loop = {**lp, "first": first}
         clamped: list[dict] = []
         for k in merged:
             t = _r(min(D, max(0.0, k["t"])))

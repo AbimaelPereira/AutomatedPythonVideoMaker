@@ -45,9 +45,8 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - QA aprovado. Testes: `api/` 540 (inclui 2 E2E `-m studio`), `studio/` 238.
 
 ### Problemas abertos
-- Resolved v3 não valida mais na API: conteúdo antigo precisa refazer o `prepare`.
+- Resolved antigo: a API não revalida o resolved gravado. v3 ainda renderiza (o studio aceita 3 e 4); v1/v2 viram job `failed` no studio. Para atualizar: `PUT /contents/{uid}/scenes/{n}` com `{"force": true}` em cada cena.
 - Valores dos presets de ação (slide, shake, punch, rise, ken_burns) foram escolha do dev; só pop_in e float vêm do contrato.
-- Duas ações na mesma prop se mesclam (a track explícita pode perder keyframes).
 - `opacity` animada não linear usa `geq` (custo em 1080p não medido).
 
 ## Próximos passos

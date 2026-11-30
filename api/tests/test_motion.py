@@ -86,6 +86,61 @@ def test_todos_os_presets_expandem():
         ResolvedVideoScene.model_fields  # noqa: B018
 
 
+# ---- mescla de ações na mesma prop (contrato 2026-11-30-motion-merge.md) ----
+
+
+def test_mescla_acao_curta_nao_apaga_a_track():
+    r = res({"default_ease": "linear", "actions": [
+        {"at": 0, "duration": 4, "tracks": {"x": [[0, 0], ["2s", 50], ["4s", 0]]}},
+        {"at": 3, "duration": 0.4, "tracks": {"x": [10, 20]}},
+    ]})
+    assert [(t, v) for t, v, _ in keys(r, "x")] == [(0.0, 0), (2.0, 50), (3.0, 10), (3.4, 20), (4.0, 0)]
+
+
+def test_mescla_acao_contida_na_longa():
+    r = res({"actions": [{"at": 0, "preset": "ken_burns_in"}, {"at": 4, "duration": 1, "tracks": {"zoom": [1.5, 1.6]}}]})
+    solo = res({"actions": [{"at": 0, "preset": "ken_burns_in"}]})
+    assert keys(r, "zoom")[-1] == keys(solo, "zoom")[-1]
+    assert [t for t, _, _ in keys(r, "zoom")] == [0.0, 4.0, 5.0, 10.0]
+
+
+def test_mescla_preserva_retorno_do_hold_false():
+    r = res({"actions": [{"at": 1, "duration": 1, "tracks": {"rotation": [0, 8]}, "hold": False},
+                         {"at": 5, "duration": 1, "tracks": {"rotation": [0, 3]}}]})
+    assert [(t, v) for t, v, _ in keys(r, "rotation")] == [(1.0, 0), (2.0, 8), (2.001, 0), (5.0, 0), (6.0, 3)]
+
+
+def test_mescla_empate_declarada_depois_vence():
+    r = res({"actions": [{"at": 1, "duration": 1, "tracks": {"x": [0, 5]}},
+                         {"at": 1, "duration": 1, "tracks": {"x": [7, 9]}}]})
+    assert [v for _, v, _ in keys(r, "x")] == [7, 9]
+
+
+def test_loop_termina_na_acao_posterior():
+    r = res({"actions": [{"at": 1, "preset": "float", "loop": True},
+                         {"at": 5, "duration": 1, "tracks": {"y": [0, 30]}}]}, D=8)
+    tr = r.motion["tracks"]["y"]
+    assert tr["loop"] == {"period": 2.0, "from": 1.0, "to": 5.0}
+    assert [(k["t"], k["v"]) for k in tr["keys"]][-2:] == [(5.0, 0), (6.0, 30)]
+
+
+def test_loop_sobreposto_no_inicio_422():
+    with pytest.raises(M.MotionError, match="sobrepõe o loop"):
+        res({"actions": [{"at": 0.5, "duration": 1, "tracks": {"y": [0, 30]}},
+                         {"at": 1, "preset": "float", "loop": True}]})
+
+
+def test_acao_que_termina_no_inicio_do_loop():
+    r = res({"actions": [{"at": 0, "duration": 1, "tracks": {"y": [30, 0]}},
+                         {"at": 1, "preset": "float", "loop": True}]}, D=8)
+    assert r.motion["tracks"]["y"]["loop"] == {"period": 2.0, "from": 1.0, "to": 8.0}
+
+
+def test_dois_loops_na_mesma_prop():
+    with pytest.raises(M.MotionError, match="duas ações com loop"):
+        res({"actions": [{"at": 1, "preset": "float", "loop": True}, {"at": 5, "preset": "float", "loop": True}]})
+
+
 def test_hold_false_volta_a_base():
     r = res({"actions": [{"at": 3, "duration": 1, "tracks": {"rotation": [0, 8]}, "hold": False}]})
     assert keys(r, "rotation") == [(3.0, 0, "out_cubic"), (4.0, 8, "out_cubic"), (4.001, 0, "linear")]

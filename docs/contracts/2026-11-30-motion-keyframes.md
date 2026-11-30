@@ -134,7 +134,7 @@
 - `frame` (PTS absoluto) funciona sem mudança: todas as expressões usam `t` da cena.
 
 ### 3.5 API: resolução (`app/contents/motion.py`, novo)
-- Pipeline: normalizar atalho -> validar -> expandir preset (ação vence por propriedade) -> resolver âncoras (`narration.words`, `on_missing`) -> `until`/`duration` -> `after` (ordem de declaração) -> stagger -> converter tempos para s absolutos -> montar tracks (`hold`, `loop`) -> mesclar por prop -> clamp em `[0, D]` -> checar 24.
+- Pipeline: normalizar atalho -> validar -> expandir preset (ação vence por propriedade) -> resolver âncoras (`narration.words`, `on_missing`) -> `until`/`duration` -> `after` (ordem de declaração) -> stagger -> converter tempos para s absolutos -> montar tracks (`hold`, `loop`) -> mesclar por prop (regra: `2026-11-30-motion-merge.md`) -> clamp em `[0, D]` -> checar 24.
 - Valores (`v`) passam como vieram (número ou string de unidade); a API só valida o formato.
 - Sem narração (`words` vazio) e âncora de fala: aplica `on_missing`.
 - `intensity` default `MOTION_INTENSITY` (`app/contents/defaults.py`) mantido só para o formato preset.
