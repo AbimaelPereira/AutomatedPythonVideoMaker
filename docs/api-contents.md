@@ -45,6 +45,7 @@ Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`:
 | `api/app/contents/defaults.py` | defaults do sistema, `safe_area` por ratio, resolução por qualidade |
 | `api/app/contents/prepare.py` | prepare real: merge → geradores → `resolved` validado |
 | `api/app/contents/resolved.py` | schemas estritos `ResolvedVideoScene`/`ResolvedImageScene` |
+| `api/app/generators/narration_fx.py` | pós-processamento da narração: remoção de silêncio (ffmpeg `silencedetect`) + `voice_fx` (pitch/compressor) + `remap_words` |
 | `api/app/generators/` | TTS, timestamps (Whisper), IA de imagem e vídeo, remote_asset, html/icon/animated, dedupe |
 | `api/app/core/storage.py` | storage local (escrita atômica) |
 | `api/app/contents/service.py` / `router.py` | POST/GET/PUT |
@@ -52,6 +53,18 @@ Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`:
 | `api/app/jobs/plan.py` | `build_plan`, `replan_scene`, dependências, retry |
 | `api/worker/` | `__main__`, `loop`, `executors` |
 | `api/tests/` | 187 testes; fixtures em `tests/fixtures/requests/` |
+
+## Pós-processamento da narração (`narration_fx`)
+
+Contratos: `docs/contracts/2026-11-30-narration-postprocess.md` e `-fixes.md`.
+
+- `settings.narration_fx = {silence_removal, voice_fx}`; herança marca → request → capítulo → cena; `null` desliga; proibido em `type=image` (422). Fica fora de `tts` porque `_merge_tts` descarta o herdado ao trocar de provider.
+- `silence_removal`: `preset` `tight` {-45 dB, 600 ms, keep 80} · `normal` {-50, 900, 110} · `relaxed` {-55, 1500, 140}; `threshold_db`/`min_silence_ms`/`keep_ms` sobrescrevem (`defaults.SILENCE_PRESETS`).
+- `voice_fx`: `pitch_shift` (fator; asetrate+atempo, preserva duração; 1.0 = desligado) e `compressor` (número = ratio, ou objeto; `defaults.COMPRESSOR_DEFAULTS`).
+- Ordem em `tts.narrate`: sintetiza → `narration.raw.<ext>` → silêncio → voice_fx → `narration.wav` → timestamps. edge/polly: palavras remapeadas por `remap_words` (sempre limitadas à duração final); google/kokoro/local_file: Whisper no áudio final.
+- Sem fx ativo: igual ao antigo (`narration.<ext>`, sem raw/wav); `narration_fx` nunca vai para o `resolved`. `local_file`: original do usuário nunca é sobrescrito (`raw_audio_key` = o próprio arquivo).
+- `scene.duration_ms` = áudio final (+ quadros de intro/outro nas pontas). Studio sem mudança.
+- Validado manualmente com edge na marca `default` (conteúdo `01M8PAB5822RP6PWKCKDW3CQHY`): pausa removida, pitch aplicado.
 
 ## Decisões tomadas
 

@@ -29,6 +29,7 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contratos em `docs/co
 - Golden de quadro por PSNR >= 35 dB (depende da versão do ffmpeg/libass; regravar com `--update-golden` ao trocar de versão).
 - Cuidado: caminhos em filtros ffmpeg vão entre aspas simples (`ass.fq`); expressões de motion usam `t` (scale `eval=frame` e `crop`).
 - Concat sem reencode: o demuxer repete SPS/PPS por cena, então o tamanho dos pacotes difere ~1%; o teste usa tolerância de 3%.
+- Contagem exata de quadros (ffmpeg 4.4 perde o último quadro após `trim → setpts → fps`): cada ramo de `apply_edges` e de `transition.py` fecha com `tpad=stop_mode=clone:stop=-1,trim=end_frame=<k>`; `graph.py` (modo video) fecha `[vout]` com `setpts=N/fps/TB,tpad,trim=end_frame=n` (o `setpts` é necessário para PTS irregular após `loop`/`concat`). `cli.py` mantém a checagem `frames != n`.
 - `timeline.frames_of` delega a `quality.scene_frames` (regra única de N_i); `render-audio` loga aviso no stderr se a narração for maior que o slot da cena (truncada).
 - Timeline: `transitions: [{after_position, frames}]` dá overlap por par (`start(i+1) = start(i) + N_i - ov_i`, slot = `N_i - ov_i`); exclusivo com `overlap_frames` > 0 (-> 2). Narração, música, ducking e SFX usam os slots.
 - Concat v2 sem reencode: o `outpoint` do demuxer compara com o **dts** (adiantado ~2 quadros pelos B-frames), então usa-se o dts do pacote keyframe N-tail (via ffprobe; sem keyframe lá -> 2) e `duration` explícita para o offset da parte seguinte (senão pts duplicados e duração do mp4 menor).
