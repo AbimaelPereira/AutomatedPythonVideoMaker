@@ -10,11 +10,11 @@ Separar responsabilidades que hoje estão misturadas no motor legado (`_videomak
 - **API nova**, criada do zero pelo usuário (não é adaptar a `api/` atual): tudo que é IA (imagem, vídeo, texto, TTS, transcrição), downloads, remote assets e uploads (YouTube, Instagram, R2, futuramente Pinterest).
 - **Banco** no lugar dos JSONs espalhados (channels_config, caches, manifest etc.).
 
-## Estado atual (2026-11-28)
+## Estado atual (2026-11-30)
 
 Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a ponta** (testes E2E reais com o studio).
 
-### Feito (tudo na branch `reestruturacao`, sem push)
+### Feito (tudo na branch `reestruturacao`, com push em `origin/reestruturacao`)
 - **API**: `POST/GET/PUT /contents`, plano de jobs, status derivado, `POST /contents/{uid}/approve`. Uso: `docs/api-contents.md`; pedido: `docs/contracts/content-request.md`.
 - **Prepare real** (IA, TTS, timestamps, materiais): `docs/contracts/2026-11-27-prepare-resolved.md` (resolved v2).
 - **Preview** `none | auto | approve` (padrão `auto`), mostra o meio da cena: `docs/contracts/2026-11-27-preview-approve.md`.
@@ -32,14 +32,29 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - Pastas ignoradas perdidas no merge da A3: descartadas (não eram versionadas; usuário decidiu ignorar).
 - QA aprovado (concat + icon). Testes: `api/` 402 (inclui 2 E2E `-m studio`), `studio/` 171.
 
+### Feito em 2026-11-30
+- **Motion por keyframes** (paridade com o legado; `ab62677`, `e1993d7`, `9cbb95f`, `17dc4d6`): contrato `docs/contracts/2026-11-30-motion-keyframes.md`, resolved v4.
+  - Motion = preset de cena antigo (`{type, intensity}`, inalterado) **ou** ações: 7 props (`x`, `y`, `scale`, `zoom`, `rotation`, `opacity`, `blur` constante), keyframes (máx. 24/track), 21 easings, 18 presets de ação, âncoras de fala (`word`/`phrase`/`sentence`/`after`), `on_missing`, `hold`, `loop`, `visible`, `stagger`.
+  - Fundo da cena: só `zoom`, `x`, `y`, `rotation`.
+  - `sfx` na ação (arquivo/pasta, determinístico) -> `scene.sfx` com `anchor:"motion"`.
+  - Elemento `counter` (`from`/`to`, `count_start`, `ease`, `steps`, formato pt-BR, `sfx.on` start/each).
+  - API resolve presets/âncoras/stagger; studio só recebe tracks em segundos.
+  - Vídeo de teste (marca `default`, 5 cenas): `storage/contents/01M8PCW0ZTVF47W9PRA3JHNNN2/output.mp4`.
+- **Narração** (`f537b0a`): `narration_fx` (remoção de silêncio + `voice_fx`), contrato `docs/contracts/2026-11-30-narration-postprocess.md`.
+- **Studio** (`22ec253`): intro/outro/transição fecham no número exato de quadros (ffmpeg 4.4 perdia o último).
+- QA aprovado. Testes: `api/` 540 (inclui 2 E2E `-m studio`), `studio/` 238.
+
 ### Problemas abertos
-Nenhum.
+- Resolved v3 não valida mais na API: conteúdo antigo precisa refazer o `prepare`.
+- Valores dos presets de ação (slide, shake, punch, rise, ken_burns) foram escolha do dev; só pop_in e float vêm do contrato.
+- Duas ações na mesma prop se mesclam (a track explícita pode perder keyframes).
+- `opacity` animada não linear usa `geq` (custo em 1080p não medido).
 
 ## Próximos passos
 1. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
 2. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
 3. Performance do render em vídeos longos.
-- Limpeza: worktree `.claude/worktrees/agent-aed21495f9f5f7bc3` (branch `worktree-agent-aed21495f9f5f7bc3`, nasceu da `main`; a correção já foi trazida à mão) pode ser apagado.
+- Limpeza: worktrees em `.claude/worktrees/` (`agent-aed21495…`, `agent-a65f1794…`, `agent-a2501037…`, `agent-a79c2ff2…`, `agent-aaf9ffc6…`) já estão mergeados ou descartados e podem ser apagados (`agent-a37a7033…` está locked).
 
 ## Como um conteúdo é produzido (visão aprovada pelo usuário)
 
