@@ -54,7 +54,6 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 1. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
 2. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
 3. Performance do render em vídeos longos.
-- Limpeza: worktrees em `.claude/worktrees/` (`agent-aed21495…`, `agent-a65f1794…`, `agent-a2501037…`, `agent-a79c2ff2…`, `agent-aaf9ffc6…`) já estão mergeados ou descartados e podem ser apagados (`agent-a37a7033…` está locked).
 
 ## Como um conteúdo é produzido (visão aprovada pelo usuário)
 
