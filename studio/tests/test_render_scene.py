@@ -236,3 +236,50 @@ def test_transition_too_short(tmp_path, run_studio):
     # no limite (N == 2T+1) passa
     assert run_studio("render-scene", "--input", resolved_path("color_classic"), "--storage-root",
                       FIXTURES, "--out", out, "--transition-frames", str((n - 1) // 2))[0] == 0
+
+
+# ---------------- regressão: N quadros exatos com intro/outro (bug B) ----------------
+def _frames(path):
+    return int(ffprobe(str(path))["streams"][0]["nb_read_frames"])
+
+
+def _render_n(tmp_path, run_studio, d, name="o.mp4"):
+    rp = tmp_path / "r.json"
+    rp.write_text(json.dumps(d))
+    out = tmp_path / name
+    code, res = run_studio("render-scene", "--input", rp, "--storage-root", FIXTURES, "--out", out)
+    assert code == 0, res
+    return out, round(d["scene"]["duration_ms"] * 30 / 1000)
+
+
+def test_image_bg_outro_1475_is_44_frames(tmp_path, run_studio):
+    d = json.load(open(resolved_path("text_box_basic")))
+    d["settings"]["background"]["visual"] = {"type": "image", "key": "assets/images/bg.jpg", "width": 1024,
+                                              "height": 572}
+    d["scene"]["duration_ms"] = 1475
+    d["settings"]["transitions"]["outro"] = {"type": "fade", "frames": 12, "color": "black"}
+    out, n = _render_n(tmp_path, run_studio, d)
+    assert n == 44 and _frames(out) == 44
+
+
+def test_color_bg_intro_3752_is_113_frames(tmp_path, run_studio):
+    d = json.load(open(resolved_path("text_box_basic")))
+    d["settings"]["background"]["visual"] = {"type": "color", "color": "#223344"}
+    d["scene"]["duration_ms"] = 3752
+    d["settings"]["transitions"]["intro"] = {"type": "fade", "frames": 12, "color": "black"}
+    out, n = _render_n(tmp_path, run_studio, d)
+    assert n == 113 and _frames(out) == 113
+
+
+@pytest.mark.parametrize("frac_ms", [1475, 1480, 1485, 1490])  # n*1000/30: frações .25/.5/.75/...
+@pytest.mark.parametrize("edges", ["intro", "outro", "both"])
+def test_edges_exact_frames(frac_ms, edges, tmp_path, run_studio):
+    d = json.load(open(resolved_path("text_box_basic")))
+    d["scene"]["duration_ms"] = frac_ms
+    tr = d["settings"]["transitions"]
+    if edges in ("intro", "both"):
+        tr["intro"] = {"type": "fade", "frames": 12, "color": "black"}
+    if edges in ("outro", "both"):
+        tr["outro"] = {"type": "fade", "frames": 12, "color": "black"}
+    out, n = _render_n(tmp_path, run_studio, d)
+    assert _frames(out) == n

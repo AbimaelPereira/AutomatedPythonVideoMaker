@@ -156,5 +156,7 @@ def build_scene_graph(
         tail.append("format=rgb24")
     else:
         tail.append("format=yuv420p")
+        if is_video:  # rede de segurança: exatamente N quadros
+            tail.append(f"setpts=N/{fps}/TB,tpad=stop_mode=clone:stop=-1,trim=end_frame={scene_frames(dur_ms, fps)}")
     chains.append(f"[{cur}]{','.join(tail)}[vout]")
     return inputs, ";".join(chains), ["-map", "[vout]"]

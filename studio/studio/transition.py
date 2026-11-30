@@ -49,8 +49,8 @@ def parse_transition(data) -> TransitionSpec:
 def build_transition_graph(spec: TransitionSpec, n_a: int, fps: int) -> str:
     T = spec.frames
     chains = [
-        f"[0:v]trim=start_frame={n_a - T},setpts=PTS-STARTPTS,fps={fps},setsar=1,format=yuv420p[a]",
-        f"[1:v]trim=end_frame={T},setpts=PTS-STARTPTS,fps={fps},setsar=1,format=yuv420p[b]",
+        f"[0:v]trim=start_frame={n_a - T},setpts=PTS-STARTPTS,fps={fps},setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=-1,trim=end_frame={T}[a]",
+        f"[1:v]trim=end_frame={T},setpts=PTS-STARTPTS,fps={fps},setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=-1,trim=end_frame={T}[b]",
         *fxt.apply(spec.type, T, fps),
         "[j]format=yuv420p[vout]",
     ]

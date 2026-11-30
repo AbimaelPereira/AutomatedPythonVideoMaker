@@ -98,3 +98,20 @@ def test_validate_transition_type(tmp_path, run_studio):
                                     "intro": {"type": "zoomin", "frames": 10, "color": "black"}}
     p.write_text(json.dumps(d))
     assert run_studio("validate", "--input", p)[0] == 5
+
+
+@pytest.mark.parametrize("dur_ms", [2020, 2050, 2090])  # fração de quadro > .5 (61, 61.5, 62.7)
+def test_transition_fractional_scene_exact_T(dur_ms, tmp_path, run_studio):
+    outs = []
+    for i in (1, 2):
+        d = json.load(open(resolved_path("color_classic")))
+        d["scene"]["duration_ms"] = dur_ms
+        rp = tmp_path / f"r{i}.json"
+        rp.write_text(json.dumps(d))
+        o = tmp_path / f"s{i}.mp4"
+        assert run_studio("render-scene", "--input", rp, "--storage-root", FIXTURES, "--out", o)[0] == 0
+        outs.append(o)
+    out = tmp_path / "j.mp4"
+    code, res = run_studio("render-transition", "--input", spec(tmp_path, outs, "fade"), "--storage-root", tmp_path,
+                           "--out", out)
+    assert code == 0 and res["probe"]["frames"] == T, res

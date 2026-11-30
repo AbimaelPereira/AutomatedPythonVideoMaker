@@ -75,3 +75,18 @@ def test_paths(tmp_path):
     with pytest.raises(MissingFile):
         paths.resolve_key(str(tmp_path), "a/nao.txt")
     assert paths.collect_keys({"a": {"key": "k1"}, "b": [{"audio_key": "k2"}], "tracks": ["k3"]}) == ["k1", "k2", "k3"]
+
+
+def test_apply_edges_closes_every_branch():
+    from types import SimpleNamespace as NS
+
+    from studio.fx.transitions import apply_edges
+
+    env = NS(mode="video", is_video=True, W=360, H=640, fps=30)
+    tr = NS(intro=NS(type="fade", frames=12, color="black"), outro=NS(type="fade", frames=10, color="black"))
+    chains, last = apply_edges(tr, "sub", env, 44)
+    close = "tpad=stop_mode=clone:stop=-1,trim=end_frame="
+    for lab, k in [("ih", 12), ("ir", 32), ("ic", 12), ("a", 44), ("or", 34), ("ot", 10), ("oc", 10), ("b", 44)]:
+        c = next(c for c in chains if c.endswith(f"[te{lab}]"))
+        assert f",{close}{k}[te{lab}]" in c, (lab, c)
+    assert last == "teb"

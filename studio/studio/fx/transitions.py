@@ -38,16 +38,21 @@ def apply_edges(tr, label: str, env: SceneEnv, n: int, out: str = "te") -> tuple
     norm = f"fps={fps},settb=1/{fps},setsar=1,format=yuv420p"
     chains: list[str] = []
     cur = label
+
+    def close(k: int) -> str:
+        # fecha o ramo com contagem exata (o `fps` pós-trim do ffmpeg 4.4 pode perder o último quadro)
+        return f",tpad=stop_mode=clone:stop=-1,trim=end_frame={k}"
+
     if intro:
         i = intro.frames
         chains += [
             f"[{cur}]split[{out}i0][{out}i1]",
-            f"[{out}i0]trim=end_frame={i},setpts=PTS-STARTPTS,{norm}[{out}ih]",
-            f"[{out}i1]trim=start_frame={i},setpts=PTS-STARTPTS,{norm}[{out}ir]",
+            f"[{out}i0]trim=end_frame={i},setpts=PTS-STARTPTS,{norm}{close(i)}[{out}ih]",
+            f"[{out}i1]trim=start_frame={i},setpts=PTS-STARTPTS,{norm}{close(n - i)}[{out}ir]",
             f"color=c={intro.color}:s={W}x{H}:r={fps}:d={(i + 2) / fps:.6f},trim=end_frame={i},"
-            f"setpts=PTS-STARTPTS,{norm}[{out}ic]",
+            f"setpts=PTS-STARTPTS,{norm}{close(i)}[{out}ic]",
             f"[{out}ic][{out}ih]xfade=transition={intro.type}:duration={i / fps:.6f}:offset=0[{out}ix]",
-            f"[{out}ix][{out}ir]concat=n=2:v=1:a=0,{norm}[{out}a]",
+            f"[{out}ix][{out}ir]concat=n=2:v=1:a=0,{norm}{close(n)}[{out}a]",
         ]
         cur = f"{out}a"
     if outro:
@@ -55,12 +60,12 @@ def apply_edges(tr, label: str, env: SceneEnv, n: int, out: str = "te") -> tuple
         nn = n - o
         chains += [
             f"[{cur}]split[{out}o0][{out}o1]",
-            f"[{out}o0]trim=end_frame={nn},setpts=PTS-STARTPTS,{norm}[{out}or]",
-            f"[{out}o1]trim=start_frame={nn},setpts=PTS-STARTPTS,{norm}[{out}ot]",
+            f"[{out}o0]trim=end_frame={nn},setpts=PTS-STARTPTS,{norm}{close(nn)}[{out}or]",
+            f"[{out}o1]trim=start_frame={nn},setpts=PTS-STARTPTS,{norm}{close(o)}[{out}ot]",
             f"color=c={outro.color}:s={W}x{H}:r={fps}:d={(o + 2) / fps:.6f},trim=end_frame={o},"
-            f"setpts=PTS-STARTPTS,{norm}[{out}oc]",
+            f"setpts=PTS-STARTPTS,{norm}{close(o)}[{out}oc]",
             f"[{out}ot][{out}oc]xfade=transition={outro.type}:duration={o / fps:.6f}:offset=0[{out}ox]",
-            f"[{out}or][{out}ox]concat=n=2:v=1:a=0,{norm}[{out}b]",
+            f"[{out}or][{out}ox]concat=n=2:v=1:a=0,{norm}{close(n)}[{out}b]",
         ]
         cur = f"{out}b"
     return chains, cur
