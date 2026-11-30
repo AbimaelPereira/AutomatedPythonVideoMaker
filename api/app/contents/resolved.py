@@ -10,8 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.contents.schemas import SubtitlePlacement, Tts, VisualPlacement
 
-# 2: subtitle.style e subtitle.max_words obrigatórios (A1). resolved v1 não valida mais: re-prepare.
-RESOLVED_VERSION = 2
+# 3: transitions unificado (frames/out_frames/intro/outro; sem junction). resolved v2 não valida mais: re-prepare.
+RESOLVED_VERSION = 3
 
 
 class _S(BaseModel):
@@ -50,22 +50,22 @@ class RSubtitle(_S):
     shadow: RShadow | None = None
 
 
-class RTransitions(_S):
-    enabled: bool
+class REdge(_S):
+    """Intro (1ª cena) ou outro (última): xfade contra cor, `frames` quadros dentro da cena."""
+
     type: str
-    duration: float = Field(ge=0)
-    # Lados em que a transição de cor vale (false = coberto por emenda). Só emitidos com junction ligada.
-    in_: bool = Field(True, alias="in")
-    out: bool = True
+    frames: int = Field(gt=0)
+    color: str
 
 
-class RJunction(_S):
-    """Emenda da cena: `type` = emenda de saída (N -> N+1); `*_frames` = overlap efetivo de cada lado (0 ou `frames`)."""
+class RTransitions(_S):
+    """`type` = transição de saída (N -> N+1); `frames` = T do conteúdo; `out_frames` = 0 ou T (o lado de entrada o executor deriva de N-1)."""
 
     type: str
     frames: int = Field(ge=0)
-    in_frames: int = Field(ge=0)
     out_frames: int = Field(ge=0)
+    intro: REdge | None = None
+    outro: REdge | None = None
 
 
 class RSafeArea(_S):
@@ -165,7 +165,6 @@ class RVideoSettings(_S):
     placement: RPlacement
     background: RBackground
     audio: RAudio
-    junction: RJunction | None = None
 
 
 class RImageSettings(_S):
@@ -296,7 +295,7 @@ class ResolvedImageSceneBody(_S):
 
 
 class ResolvedVideoScene(_S):
-    version: Literal[2] = RESOLVED_VERSION
+    version: Literal[3] = RESOLVED_VERSION
     output: ROutput
     settings: RVideoSettings
     scene: ResolvedVideoSceneBody
@@ -317,7 +316,7 @@ class ResolvedVideoScene(_S):
 
 
 class ResolvedImageScene(_S):
-    version: Literal[2] = RESOLVED_VERSION
+    version: Literal[3] = RESOLVED_VERSION
     output: ROutput
     settings: RImageSettings
     scene: ResolvedImageSceneBody

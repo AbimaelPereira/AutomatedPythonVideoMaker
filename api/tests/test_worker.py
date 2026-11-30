@@ -16,7 +16,7 @@ def _content(session, uid):
 
 
 def test_dependencias_documentadas():
-    assert set(DEPENDENCIES) == {"preview", "render_video", "render_junction", "render_image", "render_audio", "concat_video", "mux"}
+    assert set(DEPENDENCIES) == {"preview", "render_video", "render_transition", "render_image", "render_audio", "concat_video", "mux"}
 
 
 def test_so_prepare_pronto_no_inicio(client, session, token, cstorage):

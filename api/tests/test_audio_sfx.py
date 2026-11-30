@@ -192,7 +192,7 @@ def test_sfx_formas_de_at(client, session, token, cstorage):
         _sfx({"transition": "out"}, offset_ms=50),
     )
     b = _body(scenes=[sc_req])
-    b["settings"]["transitions"] = {"enabled": False}
+    b["settings"]["transitions"] = {"outro": {"duration": 0}}  # marca default liga o outro
     _, sc = _run(client, session, token, b)
     r = sc[0].resolved
     dur = r["scene"]["duration_ms"]
@@ -207,7 +207,15 @@ def test_sfx_formas_de_at(client, session, token, cstorage):
 
 def test_sfx_transition_out_com_transicoes(client, session, token, cstorage):
     b = _body(scenes=[_sfx_scene(_sfx({"transition": "out"}))])
-    b["settings"]["transitions"] = {"enabled": True, "duration": 0.5}
+    b["settings"]["transitions"] = {"duration": 0.5, "outro": {"duration": 0}}
+    _, sc = _run(client, session, token, b)
+    # uma cena só, sem outro: fim da cena (emenda não existe)
+    assert sc[0].resolved["scene"]["sfx"][0]["start_ms"] == sc[0].resolved["scene"]["duration_ms"]
+
+
+def test_sfx_transition_out_com_outro(client, session, token, cstorage):
+    b = _body(scenes=[_sfx_scene(_sfx({"transition": "out"}))])
+    b["settings"]["transitions"] = {"outro": {"duration": 0.5}}
     _, sc = _run(client, session, token, b)
     assert sc[0].resolved["scene"]["sfx"][0]["start_ms"] == sc[0].resolved["scene"]["duration_ms"] - 500
 

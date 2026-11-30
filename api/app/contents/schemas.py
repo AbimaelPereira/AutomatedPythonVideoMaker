@@ -2,7 +2,9 @@
 
 from typing import Annotated, Any, Literal
 
-from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, field_validator, model_validator
+
+from app.contents.catalogs import TRANSITION_TYPES
 
 
 def _check_asset_key(v: str) -> str:
@@ -208,17 +210,35 @@ class Background(Strict):
     visual: BackgroundVisual | None = None
 
 
-class Transitions(Strict):
-    enabled: bool | None = None
-    type: str | None = None
-    duration: float | None = Field(None, ge=0)
-
-
-class Junction(Strict):
-    """Emenda com mistura entre cenas. `duration` só no nível do conteúdo; `type` governa a emenda N -> N+1."""
+class TransitionEdge(Strict):
+    """Intro (início da 1ª cena) ou outro (fim da última) contra cor."""
 
     type: str | None = None
     duration: float | None = Field(None, ge=0, le=2)
+    color: str | None = None  # nome ffmpeg ou #RRGGBB
+
+    @field_validator("type")
+    @classmethod
+    def _type(cls, v):
+        if v is not None and v not in TRANSITION_TYPES:
+            raise ValueError(f"`type` fora do catálogo: {v}")
+        return v
+
+
+class Transitions(Strict):
+    """Mistura entre cenas + intro/outro. `duration`/`intro`/`outro` só no nível do conteúdo; `type` governa N -> N+1."""
+
+    type: str | None = None
+    duration: float | None = Field(None, ge=0, le=2)
+    intro: TransitionEdge | None = None
+    outro: TransitionEdge | None = None
+
+    @field_validator("type")
+    @classmethod
+    def _type(cls, v):
+        if v is not None and v != "none" and v not in TRANSITION_TYPES:
+            raise ValueError(f"`type` fora do catálogo: {v}")
+        return v
 
 
 class Settings(Strict):
@@ -228,7 +248,6 @@ class Settings(Strict):
     transitions: Transitions | None = None
     placement: GlobalPlacement | None = None
     audio: AudioSettings | None = None
-    junction: Junction | None = None
 
 
 # ---------- elementos visuais ----------
@@ -381,15 +400,17 @@ class Output(Strict):
     quality: Literal["low", "medium", "high"] = "high"
 
 
-_IMAGE_FORBIDDEN_SETTINGS = ("tts", "subtitle", "transitions", "audio", "junction")
+_IMAGE_FORBIDDEN_SETTINGS = ("tts", "subtitle", "transitions", "audio")
 _IMAGE_FORBIDDEN_SCENE = ("narration", "motion", "duration", "sfx")
 
 
-def junction_duration_errors(obj: Settings, where: str) -> list[str]:
-    """`junction.duration` só vale no nível do conteúdo (capítulo e cena só trocam `type`)."""
-    if obj.junction is not None and obj.junction.duration is not None:
-        return [f"{where}: `junction.duration` só existe no nível do conteúdo (settings)"]
-    return []
+def transitions_scope_errors(obj: Settings, where: str) -> list[str]:
+    """`duration`/`intro`/`outro` só valem no nível do conteúdo (capítulo e cena só trocam `type`)."""
+    tr = obj.transitions
+    if tr is None:
+        return []
+    return [f"{where}: `transitions.{f}` só existe no nível do conteúdo (settings)"
+            for f in ("duration", "intro", "outro") if getattr(tr, f) is not None]
 
 
 def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
@@ -431,9 +452,9 @@ class ContentRequest(Strict):
         jerrs: list[str] = []
         for ci, ch in enumerate(self.chapters or []):
             if ch.settings:
-                jerrs += junction_duration_errors(ch.settings, f"chapters[{ci}].settings")
+                jerrs += transitions_scope_errors(ch.settings, f"chapters[{ci}].settings")
         for pos, sc in enumerate(self.all_scenes(), 1):
-            jerrs += junction_duration_errors(sc, f"scene {pos}")
+            jerrs += transitions_scope_errors(sc, f"scene {pos}")
         if jerrs:
             raise ValueError("; ".join(jerrs))
         if self.type == "image":
@@ -512,9 +533,9 @@ class SceneRedo(Strict):
     force: bool = False
 
     @model_validator(mode="after")
-    def _junction(self):
+    def _transitions(self):
         if self.request is not None:
-            errs = junction_duration_errors(self.request, "request")
+            errs = transitions_scope_errors(self.request, "request")
             if errs:
                 raise ValueError("; ".join(errs))
         return self

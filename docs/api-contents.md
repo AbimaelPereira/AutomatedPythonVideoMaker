@@ -15,11 +15,11 @@ Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`:
 
 ## Jobs
 
-- Vídeo: `prepare`×N, `preview`×N (se `preview` != `none`), `render_video`×N, `render_audio`, `concat_video`, `mux` → 2N+3 (3N+3 com preview).
+- Vídeo: `prepare`×N, `preview`×N (se `preview` != `none`), `render_video`×N, `render_transition`×(N−1) (só com `transitions.duration` > 0), `render_audio`, `concat_video`, `mux` → 2N+3 (3N+3 com preview; +N−1 com mistura).
 - Imagem: `prepare`×N, `render_image`×N.
 - Dependências em `api/app/jobs/plan.py` (`DEPENDENCIES`, `ready_jobs`):
   - `preview`/`render_video`/`render_image` ← `prepare` da cena; `render_video` em `preview_mode=approve` ← também `preview` `done` + `approved_at`
-  - `render_audio` ← todos `prepare` · `concat_video` ← todos `render_video` · `mux` ← `concat_video` + `render_audio`
+  - `render_transition` (cena N) ← `render_video` de N e N+1 · `render_audio` ← todos `prepare` · `concat_video` ← todos `render_video` e `render_transition` · `mux` ← `concat_video` + `render_audio`
 - Refazer cena: jobs novos; antigos `status=superseded`, `superseded_by=<novo>`. Status só conta jobs vigentes.
 - Falha: retry automático até `MAX_RETRIES=2`, depois `failed`; dependentes ficam `pending`.
 

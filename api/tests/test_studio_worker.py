@@ -170,12 +170,13 @@ def test_e2e_tres_cenas_duas_emendas(client, session, token, cstorage, monkeypat
         "settings": {
             "tts": {"provider": "edge", "voice": "pt-BR-AntonioNeural"},
             "background": {"visual": {"type": "color", "color": "#1B3A5C"}},
-            "transitions": {"enabled": True},
-            "junction": {"type": "dissolve", "duration": 0.5},
+            "transitions": {"type": "dissolve", "duration": 0.5,
+                            "intro": {"type": "fade", "duration": 0.6, "color": "black"},
+                            "outro": {"type": "fadewhite", "duration": 1.0, "color": "white"}},
         },
         "scenes": [
             {"duration": 3},
-            {"duration": 3, "junction": {"type": "wipeleft"}},
+            {"duration": 3, "transitions": {"type": "wipeleft"}},
             {"duration": 2},
         ],
     }
@@ -183,17 +184,17 @@ def test_e2e_tres_cenas_duas_emendas(client, session, token, cstorage, monkeypat
     assert r.status_code in (200, 201), r.text
     uid = r.json()["uid"]
     c = session.scalar(select(Content).where(Content.uid == uid))
-    assert drain(session, content_id=c.id) == 11  # 3 prepare + 3 render_video + 2 render_junction + audio + concat + mux
+    assert drain(session, content_id=c.id) == 11  # 3 prepare + 3 render_video + 2 render_transition + audio + concat + mux
     session.refresh(c)
     failed = list(session.scalars(select(Job).where(Job.content_id == c.id, Job.status == "failed")))
     assert not failed, [j.error for j in failed]
     assert c.status == "rendered" and c.output_key == f"contents/{uid}/output.mp4"
     base = cstorage / "contents" / uid
-    for rel in ["junctions/01-02.mp4", "junctions/02-03.mp4", "concat.json", "timeline.json", "output.mp4"]:
+    for rel in ["transitions/01-02.mp4", "transitions/02-03.mp4", "concat.json", "timeline.json", "output.mp4"]:
         assert (base / rel).is_file(), rel
     assert json.loads((base / "concat.json").read_text())["version"] == 2
     t, ns = 15, [90, 90, 60]
-    for rel in ["junctions/01-02.mp4", "junctions/02-03.mp4"]:
+    for rel in ["transitions/01-02.mp4", "transitions/02-03.mp4"]:
         assert int(_probe(base / rel)["streams"][0]["nb_read_frames"]) == t
     info = _probe(base / "output.mp4")
     kinds = {s["codec_type"]: s for s in info["streams"]}

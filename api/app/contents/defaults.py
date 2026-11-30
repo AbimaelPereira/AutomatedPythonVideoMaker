@@ -52,11 +52,15 @@ TEXT_BOX = {"padding": 24, "radius": 16, "align": "center", "stroke_color": None
 ANIMATION_DURATION_MS = 400
 MOTION_INTENSITY = 0.1
 
-TRANSITIONS = {"enabled": False, "type": "fade", "duration": 0.5}
-
-# Emenda entre cenas: `duration` 0 = desligada. Overlap T = round(duration * JUNCTION_FPS) frames.
-JUNCTION = {"type": "fade", "duration": 0}
-JUNCTION_FPS = 30
+# Transições: `duration` 0 = mistura entre cenas desligada (T = round(duration * TRANSITION_FPS) frames);
+# `intro`/`outro` = xfade contra cor no início da 1ª cena / fim da última (duration 0 = desligado).
+TRANSITIONS = {
+    "type": "fade",
+    "duration": 0,
+    "intro": {"type": "fade", "duration": 0, "color": "black"},
+    "outro": {"type": "fade", "duration": 0, "color": "black"},
+}
+TRANSITION_FPS = 30
 
 AUDIO = {
     "ducking": {"enabled": False, "amount_db": 10, "attack_ms": 150, "release_ms": 400, "merge_gap_ms": 300},
@@ -87,5 +91,4 @@ def system_defaults(output: dict[str, Any], content_type: str = "video") -> dict
         d["subtitle"] = copy.deepcopy(SUBTITLE)
         d["transitions"] = copy.deepcopy(TRANSITIONS)
         d["audio"] = copy.deepcopy(AUDIO)
-        d["junction"] = copy.deepcopy(JUNCTION)
     return d
