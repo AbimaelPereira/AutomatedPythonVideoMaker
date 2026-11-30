@@ -1,3 +1,5 @@
+> **Substituído por `2026-11-28-transitions.md`.**
+
 # Emendas com mistura entre cenas (junctions)
 
 ## 1. Objetivo

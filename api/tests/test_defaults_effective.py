@@ -55,3 +55,9 @@ def test_subtitle_style_max_words_default_e_merge():
     assert st["subtitle"]["style"] == "classic" and st["subtitle"]["max_words"] == 3
     st, _, _ = effective({"subtitle": {"style": "karaoke"}}, OUT, {"subtitle": {"max_words": 5}}, {"narration": "x"})
     assert st["subtitle"]["style"] == "karaoke" and st["subtitle"]["max_words"] == 5
+
+
+def test_transitions_default_desligado_e_sem_junction():
+    st, _, _ = effective({}, OUT, None, {"narration": "x"})
+    assert st["transitions"]["duration"] == 0 and st["transitions"]["intro"]["duration"] == 0
+    assert "junction" not in st

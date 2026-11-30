@@ -6,12 +6,12 @@ from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
 from app.contents.models import Content, Scene
-from app.contents.prepare import junction_frames
+from app.contents.prepare import transition_frames
 from app.jobs.models import Job
 
-VIDEO_STEPS = ["prepare", "preview", "render_video", "render_junction", "render_audio", "concat_video", "mux"]
+VIDEO_STEPS = ["prepare", "preview", "render_video", "render_transition", "render_audio", "concat_video", "mux"]
 IMAGE_STEPS = ["prepare", "render_image"]
-SCENE_TYPES = {"prepare", "preview", "render_video", "render_junction", "render_image"}
+SCENE_TYPES = {"prepare", "preview", "render_video", "render_transition", "render_image"}
 CONTENT_TYPES = {"render_audio", "concat_video", "mux"}
 
 # type -> o que precisa estar `done` antes (regra em código, sem coluna)
@@ -19,9 +19,9 @@ DEPENDENCIES = {
     "preview": "prepare da mesma cena",
     "render_video": "prepare da mesma cena (preview_mode=approve: + preview done e approved_at da cena)",
     "render_image": "prepare da mesma cena",
-    "render_junction": "render_video das cenas N e N+1 (scene_id = N)",
+    "render_transition": "render_video das cenas N e N+1 (scene_id = N)",
     "render_audio": "todos os prepare",
-    "concat_video": "todos os render_video e todos os render_junction",
+    "concat_video": "todos os render_video e todos os render_transition",
     "mux": "concat_video e render_audio",
 }
 
@@ -46,9 +46,9 @@ def build_plan(content: Content, scenes: list[Scene]) -> list[Job]:
             add("preview", s)
     for s in scenes:
         add("render_video", s)
-    if junction_frames(content.settings or {}) > 0:  # T > 0: uma emenda por par (N, N+1), independe do type
+    if transition_frames(content.settings or {}) > 0:  # T > 0: uma emenda por par (N, N+1), independe do type
         for s in scenes[:-1]:
-            add("render_junction", s)
+            add("render_transition", s)
     add("render_audio")
     add("concat_video")
     add("mux")
@@ -82,7 +82,7 @@ def is_ready(job: Job, jobs: list[Job], content: Content | None = None, scene: S
                     and pos.get(j.scene_id, scene.position) < scene.position)
     if t in ("preview", "render_video", "render_image"):
         return done(lambda j: j.type == "prepare" and j.scene_id == job.scene_id)
-    if t == "render_junction":
+    if t == "render_transition":
         pos = positions or {}
         left = pos.get(job.scene_id)
         pair = {i for i, p in pos.items() if left is not None and p in (left, left + 1)}
@@ -90,7 +90,7 @@ def is_ready(job: Job, jobs: list[Job], content: Content | None = None, scene: S
     if t == "render_audio":
         return done(lambda j: j.type == "prepare")
     if t == "concat_video":
-        return done(lambda j: j.type in ("render_video", "render_junction"))
+        return done(lambda j: j.type in ("render_video", "render_transition"))
     if t == "mux":
         return done(lambda j: j.type in ("concat_video", "render_audio"))
     return True  # prepare
@@ -132,7 +132,7 @@ def replan_scene(session: Session, content: Content, scene: Scene) -> list[Job]:
     old = [
         j for j in current_jobs(session, content.id)
         if (j.scene_id == scene.id and j.type in SCENE_TYPES)
-        or (j.type == "render_junction" and j.scene_id == prev_id and prev_id is not None)
+        or (j.type == "render_transition" and j.scene_id == prev_id and prev_id is not None)
         or (j.scene_id is None and j.type in CONTENT_TYPES)
     ]
     if any(j.status == "running" for j in old):

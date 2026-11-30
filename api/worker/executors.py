@@ -61,20 +61,20 @@ def preview(session, job, content, scene, storage) -> None:
     scene.preview_key = key
 
 
-def _jn(scene: Scene) -> dict:
-    return ((scene.resolved or {}).get("settings") or {}).get("junction") or {}
+def _tr(scene: Scene) -> dict:
+    return ((scene.resolved or {}).get("settings") or {}).get("transitions") or {}
 
 
 def _t_frames(scene: Scene) -> int:
-    return int(_jn(scene).get("frames") or 0)
+    return int(_tr(scene).get("frames") or 0)
 
 
 def _out_frames(scene: Scene) -> int:
-    return int(_jn(scene).get("out_frames") or 0)
+    return int(_tr(scene).get("out_frames") or 0)
 
 
-def _junction_key(content: Content, a: Scene, b: Scene) -> str:
-    return f"contents/{content.uid}/junctions/{a.position:02d}-{b.position:02d}.mp4"
+def _transition_key(content: Content, a: Scene, b: Scene) -> str:
+    return f"contents/{content.uid}/transitions/{a.position:02d}-{b.position:02d}.mp4"
 
 
 def render_video(session, job, content, scene, storage) -> None:
@@ -85,18 +85,18 @@ def render_video(session, job, content, scene, storage) -> None:
         return
     args = _studio_args(storage, key, _resolved_path(storage, content, scene))
     if _t_frames(scene) > 0:
-        args += ["--junction-frames", str(_t_frames(scene))]
+        args += ["--transition-frames", str(_t_frames(scene))]
     out = run_studio("render-scene", args)
     scene.render_ms = out["elapsed_ms"]
     scene.output_key = key
 
 
-def render_junction(session, job, content, scene, storage) -> None:
+def render_transition(session, job, content, scene, storage) -> None:
     """Emenda entre `scene` (N) e N+1. Par com `out_frames == 0` (type none): done sem arquivo."""
     nxt = session.scalar(select(Scene).where(Scene.content_id == content.id, Scene.position == scene.position + 1))
     if nxt is None or _out_frames(scene) == 0:
         return
-    key = _junction_key(content, scene, nxt)
+    key = _transition_key(content, scene, nxt)
     if settings.FAKE_STUDIO:
         _fake(storage, key, job)
         return
@@ -104,13 +104,13 @@ def render_junction(session, job, content, scene, storage) -> None:
         if not s.output_key:
             raise RuntimeError(f"cena {s.position} sem output_key")
     manifest = {
-        "version": 1, "type": _jn(scene)["type"], "frames": _t_frames(scene),
+        "version": 1, "type": _tr(scene)["type"], "frames": _t_frames(scene),
         "quality": (content.settings or {}).get("output", {}).get("quality", "medium"),
         "a": {"position": scene.position, "key": scene.output_key},
         "b": {"position": nxt.position, "key": nxt.output_key},
     }
     jj = storage.put(key[:-4] + ".json", json.dumps(manifest, indent=1).encode())
-    run_studio("render-junction", _studio_args(storage, key, storage.path(jj)))
+    run_studio("render-transition", _studio_args(storage, key, storage.path(jj)))
 
 
 def render_image(session, job, content, scene, storage) -> None:
@@ -139,7 +139,7 @@ def render_audio(session, job, content, scene, storage) -> None:
         "version": 1,
         "fps": 30,
         "overlap_frames": 0,
-        "junctions": [{"after_position": s.position, "frames": _out_frames(s)} for s in scenes[:-1] if _out_frames(s) > 0],
+        "transitions": [{"after_position": s.position, "frames": _out_frames(s)} for s in scenes[:-1] if _out_frames(s) > 0],
         "scenes": [{"position": s.position, "resolved": s.resolved} for s in scenes],
     }
     tl = storage.put(f"contents/{content.uid}/timeline.json", json.dumps(manifest, ensure_ascii=False, indent=1).encode())
@@ -161,11 +161,11 @@ def concat_video(session, job, content, scene, storage) -> None:
             "version": 2,
             "scenes": [
                 {"position": s.position, "key": s.output_key,
-                 "head_frames": int(_jn(s).get("in_frames") or 0), "tail_frames": _out_frames(s)}
-                for s in scenes
+                 "head_frames": _out_frames(prev) if prev else 0, "tail_frames": _out_frames(s)}
+                for prev, s in zip([None, *scenes], scenes)
             ],
-            "junctions": [
-                {"after_position": a.position, "key": _junction_key(content, a, b), "frames": _out_frames(a)}
+            "transitions": [
+                {"after_position": a.position, "key": _transition_key(content, a, b), "frames": _out_frames(a)}
                 for a, b in zip(scenes, scenes[1:]) if _out_frames(a) > 0
             ],
         }
@@ -194,7 +194,7 @@ EXECUTORS: dict[str, Callable] = {
     "prepare": prepare,
     "preview": preview,
     "render_video": render_video,
-    "render_junction": render_junction,
+    "render_transition": render_transition,
     "render_image": render_image,
     "render_audio": render_audio,
     "concat_video": concat_video,

@@ -38,9 +38,8 @@ Modelo único `Settings`, todos os campos opcionais:
 | `tts` | `global_settings.tts` (discriminado por `provider`: edge, google, polly, kokoro, local_file) |
 | `subtitle` | `global_settings.subtitle` (`font_path` -> `font`, chave de storage) |
 | `background.audio`, `background.visual` | idem |
-| `transitions` | idem |
+| `transitions` | `{type, duration, intro, outro}` (contrato `2026-11-28-transitions.md`; substitui `junction`). `duration` (s, 0..2, default 0 = mistura desligada) e `intro`/`outro` (`{type, duration 0..2, color}`: xfade contra cor no início da 1ª cena / fim da última; default `duration` 0) só em `settings`; capítulo e cena só trocam `type`. `type` = catálogo xfade (`fade`, `fadeblack`, `fadewhite`, `dissolve`, `wipeleft`, `wiperight`, `slideleft`, `slideright`, `slideup`, `slidedown`, `circleopen`, `smoothleft`, `hblur`) ou `none` (corte seco no par); o `type` da cena N governa N -> N+1; default `fade`. `intro/outro.type` só catálogo. 422: `duration`/`intro`/`outro` em capítulo/cena, `type` fora do catálogo, `enabled`, `junction`, `type=image` |
 | `audio` | novo: `ducking` {`enabled` (false), `amount_db` 0..40 (10), `attack_ms` (150), `release_ms` (400), `merge_gap_ms` (300)} e `music_crossfade_ms` (500). Merge igual aos demais; só `type=video` |
-| `junction` | novo: `{type, duration}` (mistura entre cenas, contrato `2026-11-27-studio-junctions.md`). `duration` (s, 0..2, default 0 = desligada) só em `settings`; capítulo e cena só trocam `type` (catálogo xfade; `none` = corte seco no par; `type` da cena N governa N -> N+1; default `fade`). `duration` em capítulo/cena -> 422. `type=image` -> 422 |
 | `placement.safe_area` | `padding_top/bottom/side` -> `{ "top": 960, "bottom": 960, "side": 60 }` |
 
 - Cena pode sobrescrever qualquer um desses campos no próprio objeto (mesma forma).

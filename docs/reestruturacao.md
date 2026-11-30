@@ -22,7 +22,7 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - **Motor `studio/`** (CLI Python + FFmpeg, chamado pelo worker via subprocess; `studio/CLAUDE.md`):
   - V1: `frame` (preview/imagem), `render-scene`, `render-audio`, `concat`, `mux` — `docs/contracts/2026-11-27-studio-v1.md`.
   - V2: `text_box`, elementos `video`/`directory`, animação de entrada/saída, motion de elemento, filtros, transições, sombra de legenda — `docs/contracts/2026-11-27-studio-v2.md`.
-  - Emendas com mistura entre cenas (`render_junction`, concat v2 `-c copy`) — `docs/contracts/2026-11-27-studio-junctions.md`.
+  - Transições unificadas: mistura entre cenas + intro/outro (`render_transition`, concat v2 `-c copy`) — `docs/contracts/2026-11-28-transitions.md` (substitui `2026-11-27-studio-junctions.md`).
 - Decisões do usuário: 30 fps fixo; a transição cobre a legenda (como no legado); ducking desligado por padrão.
 
 ### Feito em 2026-11-28
@@ -33,15 +33,12 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - QA aprovado (concat + icon). Testes: `api/` 402 (inclui 2 E2E `-m studio`), `studio/` 171.
 
 ### Problemas abertos
-O usuário não lembra de ter pedido o `junction` (mistura entre cenas; diferente de `transitions`, que é o fade de cor por cena). Vai testar num vídeo de comparação em outra sessão e decidir se **mantém** (corrigir 1 e 2) ou **remove** (1 e 2 somem).
-1. `junction.type` não é validado no pedido: nome fora do catálogo (`studio/studio/fx/junction.py`) só falha no job `render_junction`. Solução: validar em `api/app/contents/schemas.py` (422).
-2. Redo de cena que muda `junction.type` não reprepara a cena vizinha (`in_frames` fica velho; concat falha). Solução: no redo, repreparar também a vizinha.
+Nenhum.
 
 ## Próximos passos
-1. Decidir o `junction` (ver acima).
-2. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
-3. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
-4. Performance do render em vídeos longos.
+1. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
+2. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
+3. Performance do render em vídeos longos.
 - Limpeza: worktree `.claude/worktrees/agent-aed21495f9f5f7bc3` (branch `worktree-agent-aed21495f9f5f7bc3`, nasceu da `main`; a correção já foi trazida à mão) pode ser apagado.
 
 ## Como um conteúdo é produzido (visão aprovada pelo usuário)
@@ -113,7 +110,7 @@ O usuário não lembra de ter pedido o `junction` (mistura entre cenas; diferent
 - `id`, `content_id`, `chapter_id` (NULL quando não há capítulos), `position` (ordem global no conteúdo, única), `request` (JSON: cena como chegou no pedido), `request_hash`, `resolved` (JSON: cena com arquivos já gerados, entrada do studio), `status` (pending | preparing | prepared | previewed | awaiting_approval | rendering | rendered | failed), `preview_key` (PNG rápido de baixa qualidade, para revisar antes do render), `approved_at` (quando o preview foi aprovado; só `preview_mode=approve`; NULL = aguardando; zerado ao refazer a cena), `output_key` (MP4 da cena sem áudio, ou PNG se imagem), `preview_ms`, `render_ms` (tempo em ms de cada etapa), `error`, `created_at`, `updated_at`
 
 **`app_jobs`**: fila de tarefas lida pelo worker (processo Python rodando em loop, separado da API).
-- `id`, `content_id`, `scene_id` (NULL = conteúdo inteiro), `type` (prepare | preview | render_video | render_junction | render_audio | concat_video | mux | render_image), `status` (pending | running | done | failed), `attempts`, `error`, `started_at`, `finished_at`, `created_at`, `updated_at`
+- `id`, `content_id`, `scene_id` (NULL = conteúdo inteiro), `type` (prepare | preview | render_video | render_transition | render_audio | concat_video | mux | render_image), `status` (pending | running | done | failed), `attempts`, `error`, `started_at`, `finished_at`, `created_at`, `updated_at`
 - Fluxo: ver "Jobs do conteúdo" abaixo.
 
 ### Jobs do conteúdo
@@ -124,15 +121,15 @@ O usuário não lembra de ter pedido o `junction` (mistura entre cenas; diferent
 | 1 | `prepare` | cena | 10 | o pedido chegar |
 | 2 | `preview` | cena | 10 | `prepare` da mesma cena terminar (só se `preview_mode` != `none`) |
 | 3 | `render_video` | cena | 10 | `prepare` da mesma cena terminar; em `preview_mode=approve`, também `preview` da cena `done` e `approved_at` preenchido |
-| 4 | `render_junction` | cena (a da esquerda) | 9 | só com `junction.duration` > 0: `render_video` das cenas N e N+1 terminarem; par com `type: none` termina `done` sem arquivo (saída em `contents/<uid>/junctions/NN-MM.mp4`) |
+| 4 | `render_transition` | cena (a da esquerda) | 9 | só com `transitions.duration` > 0: `render_video` das cenas N e N+1 terminarem; par com `type: none` termina `done` sem arquivo (saída em `contents/<uid>/transitions/NN-MM.mp4`) |
 | 5 | `render_audio` | conteúdo | 1 | todos os `prepare` terminarem (precisa das durações) |
-| 6 | `concat_video` | conteúdo | 1 | todos os `render_video` e `render_junction` terminarem |
+| 6 | `concat_video` | conteúdo | 1 | todos os `render_video` e `render_transition` terminarem |
 | 7 | `mux` | conteúdo | 1 | `concat_video` e `render_audio` terminarem |
 
 - Imagem: `prepare` → `render_image`.
 - A API cria o plano inteiro como `pending` quando o pedido chega; o usuário vê tudo desde o início.
 - O worker só pega um job quando as dependências da coluna "Pode começar quando" terminaram. Regra no código, sem coluna nova.
-- Refazer a cena 5: recria `prepare`(5), `render_video`(5), as `render_junction` vizinhas (4-5 e 5-6; só 1 nas pontas), `render_audio`, `concat_video`, `mux`. Mudou motion/SFX da cena: idem (áudio inteiro é remixado, custa segundos; sem `audio_key` na cena).
+- Refazer a cena 5: recria `prepare`(5), `render_video`(5), as `render_transition` vizinhas (4-5 e 5-6; só 1 nas pontas), `render_audio`, `concat_video`, `mux`. Mudou motion/SFX da cena: idem (áudio inteiro é remixado, custa segundos; sem `audio_key` na cena).
 - `prepare` da cena de `position` N só começa quando os `prepare` das cenas com `position` < N do mesmo conteúdo estão `done` (a anti-repetição de `directory` depende da ordem). Refazer isolado não é afetado (as anteriores já estão `done`).
 - Refazer uma cena NÃO refaz as cenas seguintes: o prepare novo não reescreve o resolved delas, então a anti-repetição de `directory` pode divergir do que um prepare sequencial do zero produziria.
 - `resolved.version` = 2 (A1: `subtitle.style` e `subtitle.max_words` obrigatórios). Resolved v1 (conteúdos antigos) não valida mais: precisa de novo prepare.
