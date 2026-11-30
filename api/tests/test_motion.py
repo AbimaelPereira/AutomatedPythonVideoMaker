@@ -349,19 +349,17 @@ def test_sfx_do_pedido_vem_antes_e_motion_ordenado(client, session, token, cstor
 
 
 def _studio_catalog(path: Path) -> tuple | None:
-    if not path.exists():
-        return None
     for node in ast.parse(path.read_text()).body:
         if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "CATALOG" for t in node.targets):
+            return ast.literal_eval(node.value)
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == "CATALOG":
             return ast.literal_eval(node.value)
     return None
 
 
 def test_catalogo_easings_igual_ao_studio():
     cat = _studio_catalog(STUDIO_FX / "easing.py")
-    if cat is None:
-        pytest.skip("studio/fx/easing.py ainda não existe neste branch")
-    assert set(cat) == set(EASINGS) and len(EASINGS) == 21
+    assert cat is not None and set(cat) == set(EASINGS) and len(EASINGS) == 21
 
 
 def test_catalogo_motion_de_cena_igual_ao_studio():
