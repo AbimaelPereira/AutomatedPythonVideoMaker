@@ -9,7 +9,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.contents.models import Content, Scene
-from app.contents.prepare import prepare_scene, resolved_json
+from app.contents.prepare import prepare_scene
 from app.core.config import settings
 from app.jobs.models import Job
 from worker.storage import LocalStorage
@@ -25,30 +25,28 @@ def _scene_dir(content: Content, scene: Scene) -> str:
 
 
 def prepare(session: Session, job: Job, content: Content, scene: Scene, storage: LocalStorage) -> None:
-    """Prepare real: gera materiais, valida o `resolved` e só então grava (sem `resolved` parcial)."""
+    """Prepare real: gera materiais, valida o `resolved` e só então grava no banco (sem `resolved` parcial)."""
     resolved = prepare_scene(session, content, scene, storage)
-    storage.put(f"{_scene_dir(content, scene)}/resolved.json", resolved_json(resolved))
     scene.resolved = resolved
 
 
-def _studio_args(storage: LocalStorage, out_key: str, input_path=None) -> list[str]:
-    args = ["--storage-root", str(storage.root), "--out", str(storage.path(out_key))]
-    return args + (["--input", str(input_path)] if input_path else [])
+def _studio_args(storage: LocalStorage, out_key: str) -> list[str]:
+    return ["--storage-root", str(storage.root), "--out", str(storage.path(out_key)), "--input", "-"]
 
 
-def _resolved_path(storage: LocalStorage, content: Content, scene: Scene):
-    """`resolved.json` da cena (gravado no prepare); regrava a partir do banco se faltar."""
-    key = f"{_scene_dir(content, scene)}/resolved.json"
-    if not storage.exists(key):
-        storage.put(key, resolved_json(scene.resolved))
-    return storage.path(key)
+def _studio(storage: LocalStorage, content: Content, cmd: str, out_key: str, data: dict, name: str,
+            extra: list[str] | None = None) -> dict:
+    """Chama o studio com a entrada por stdin; `DEBUG_DUMP_INPUT=1` guarda cópia em `storage/_debug/`."""
+    if settings.DEBUG_DUMP_INPUT:
+        dump = storage.root / "_debug" / content.uid / f"{cmd}-{name}.json"
+        dump.parent.mkdir(parents=True, exist_ok=True)
+        dump.write_text(json.dumps(data, ensure_ascii=False, indent=1))
+    return run_studio(cmd, _studio_args(storage, out_key) + (extra or []), stdin=data)
 
 
 def _scene_frame(storage, content, scene, out_key: str, scale: float | None) -> int:
-    args = _studio_args(storage, out_key, _resolved_path(storage, content, scene))
-    if scale:
-        args += ["--scale", str(scale)]
-    return run_studio("frame", args)["elapsed_ms"]
+    extra = ["--scale", str(scale)] if scale else None
+    return _studio(storage, content, "frame", out_key, scene.resolved, f"{scene.position:02d}", extra)["elapsed_ms"]
 
 
 def preview(session, job, content, scene, storage) -> None:
@@ -83,10 +81,8 @@ def render_video(session, job, content, scene, storage) -> None:
         scene.output_key = _fake(storage, key, job)
         scene.render_ms = 1
         return
-    args = _studio_args(storage, key, _resolved_path(storage, content, scene))
-    if _t_frames(scene) > 0:
-        args += ["--transition-frames", str(_t_frames(scene))]
-    out = run_studio("render-scene", args)
+    extra = ["--transition-frames", str(_t_frames(scene))] if _t_frames(scene) > 0 else None
+    out = _studio(storage, content, "render-scene", key, scene.resolved, f"{scene.position:02d}", extra)
     scene.render_ms = out["elapsed_ms"]
     scene.output_key = key
 
@@ -109,8 +105,7 @@ def render_transition(session, job, content, scene, storage) -> None:
         "a": {"position": scene.position, "key": scene.output_key},
         "b": {"position": nxt.position, "key": nxt.output_key},
     }
-    jj = storage.put(key[:-4] + ".json", json.dumps(manifest, indent=1).encode())
-    run_studio("render-transition", _studio_args(storage, key, storage.path(jj)))
+    _studio(storage, content, "render-transition", key, manifest, f"{scene.position:02d}-{nxt.position:02d}")
 
 
 def render_image(session, job, content, scene, storage) -> None:
@@ -142,8 +137,7 @@ def render_audio(session, job, content, scene, storage) -> None:
         "transitions": [{"after_position": s.position, "frames": _out_frames(s)} for s in scenes[:-1] if _out_frames(s) > 0],
         "scenes": [{"position": s.position, "resolved": s.resolved} for s in scenes],
     }
-    tl = storage.put(f"contents/{content.uid}/timeline.json", json.dumps(manifest, ensure_ascii=False, indent=1).encode())
-    run_studio("render-audio", _studio_args(storage, key, storage.path(tl)))
+    _studio(storage, content, "render-audio", key, manifest, "timeline")
     content.audio_key = key
 
 
@@ -172,8 +166,7 @@ def concat_video(session, job, content, scene, storage) -> None:
     else:
         manifest = {"version": 1, "overlap_frames": 0,
                     "scenes": [{"position": s.position, "key": s.output_key} for s in scenes]}
-    cj = storage.put(f"contents/{content.uid}/concat.json", json.dumps(manifest, indent=1).encode())
-    run_studio("concat", _studio_args(storage, key, storage.path(cj)))
+    _studio(storage, content, "concat", key, manifest, "concat")
     content.video_key = key
 
 

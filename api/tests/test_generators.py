@@ -167,7 +167,7 @@ def test_narrate_real_com_edge_stub(real, monkeypatch):
     monkeypatch.setattr(media_probe, "duration_ms", lambda p: 1234)
     out = tts.narrate("oi", {"provider": "edge", "voice": "v"}, real, "contents/u/scenes/01")
     assert out["duration_ms"] == 1234 and out["timestamps_source"] == "native"
-    assert json.loads(real.get(out["timestamps_key"])) == out["words"]
+    assert "timestamps_key" not in out and not real.exists("contents/u/scenes/01/timestamps.json")
 
 
 # ---------- IA ----------

@@ -1,7 +1,5 @@
 """TTS: narração + palavras com tempo. Serviço puro (spec + storage + destino -> `{key, ...meta}`)."""
 
-import json
-
 from app.core.storage import LocalStorage
 from app.generators import common, media_probe, narration_fx, timestamps
 from app.generators.tts import edge, google, kokoro, local_file, polly
@@ -34,12 +32,12 @@ def _synth(text: str, cfg: dict, storage: LocalStorage) -> tuple[bytes, str, lis
 
 
 def narrate(text: str, cfg: dict, storage: LocalStorage, scene_dir: str, fx: dict | None = None) -> dict:
-    """Grava a narração e `timestamps.json` em `scene_dir`.
+    """Grava a narração em `scene_dir` (palavras só no retorno, sem arquivo de timestamps).
 
     Sem `fx` ativo: `narration.<ext>`. Com `fx` (silence_removal/voice_fx): `narration.raw.<ext>` (saída
     crua; `local_file` não copia) e `narration.wav` (final). `fx` = `settings.narration_fx` mesclado.
 
-    Devolve `{audio_key, timestamps_key, timestamps_source, words, duration_ms, raw_audio_key, postprocess}`.
+    Devolve `{audio_key, timestamps_source, words, duration_ms, raw_audio_key, postprocess}`.
     """
     fxc = narration_fx.resolve(fx)
     audio, ext, native, dur = _synth(text, cfg, storage)
@@ -68,8 +66,5 @@ def narrate(text: str, cfg: dict, storage: LocalStorage, scene_dir: str, fx: dic
     words, source = timestamps.route(
         provider, native, audio_path=storage.local_path(audio_key), text=text, duration_ms=dur, language=lang
     )
-    ts_key = storage.put(
-        f"{scene_dir}/timestamps.json", json.dumps(words, ensure_ascii=False, indent=1).encode()
-    )
-    return {"audio_key": audio_key, "timestamps_key": ts_key, "timestamps_source": source,
+    return {"audio_key": audio_key, "timestamps_source": source,
             "words": words, "duration_ms": dur, "raw_audio_key": raw_key, "postprocess": postprocess}

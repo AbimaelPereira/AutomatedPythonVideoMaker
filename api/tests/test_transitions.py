@@ -341,8 +341,8 @@ def test_executores_manifestos_com_transitions(client, session, token, cstorage,
 
     calls = []
 
-    def fake_run(cmd, args):
-        calls.append((cmd, args))
+    def fake_run(cmd, args, stdin=None):
+        calls.append((cmd, args, stdin))
         return {"ok": True, "elapsed_ms": 1}
 
     c = _create(client, session, token, _body([_d(), _d({"transitions": {"type": "none"}}), _d()], settings=JD))
@@ -355,19 +355,20 @@ def test_executores_manifestos_com_transitions(client, session, token, cstorage,
     storage = LocalStorage()
     job = Job(content_id=c.id, type="x")
     executors.render_video(session, job, c, scenes[0], storage)
-    assert calls[-1][1][-2:] == ["--transition-frames", "15"]
+    assert calls[-1][1][-2:] == ["--transition-frames", "15"] and "-" in calls[-1][1]
     executors.render_transition(session, job, c, scenes[0], storage)
     assert calls[-1][0] == "render-transition"
-    jj = json.loads((cstorage / "contents" / c.uid / "transitions" / "01-02.json").read_text())
+    jj = calls[-1][2]
     assert (jj["type"], jj["frames"], jj["a"]["position"], jj["b"]["position"]) == ("dissolve", 15, 1, 2)
     n = len(calls)
     executors.render_transition(session, job, c, scenes[1], storage)  # none: não chama o studio
     assert len(calls) == n
     executors.render_audio(session, job, c, None, storage)
-    tl = json.loads((cstorage / "contents" / c.uid / "timeline.json").read_text())
+    tl = calls[-1][2]
     assert tl["overlap_frames"] == 0 and tl["transitions"] == [{"after_position": 1, "frames": 15}]
     executors.concat_video(session, job, c, None, storage)
-    cj = json.loads((cstorage / "contents" / c.uid / "concat.json").read_text())
+    cj = calls[-1][2]
+    assert not list((cstorage / "contents" / c.uid).rglob("*.json"))
     assert cj["version"] == 2
     assert [(s["head_frames"], s["tail_frames"]) for s in cj["scenes"]] == [(0, 15), (15, 0), (0, 0)]
     assert cj["transitions"] == [{"after_position": 1, "key": f"contents/{c.uid}/transitions/01-02.mp4", "frames": 15}]

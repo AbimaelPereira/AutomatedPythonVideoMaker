@@ -22,17 +22,19 @@ class StudioError(RuntimeError):
         return self.code not in NO_RETRY_CODES
 
 
-def run_studio(cmd: str, args: list[str]) -> dict:
-    """Roda `studio <cmd> <args>`; devolve o JSON do stdout (`ok: true`) ou levanta `StudioError`."""
+def run_studio(cmd: str, args: list[str], stdin: dict | None = None) -> dict:
+    """Roda `studio <cmd> <args>` (`stdin` = JSON de entrada, p/ `--input -`); devolve o JSON do stdout (`ok: true`) ou levanta `StudioError`."""
     argv = [*shlex.split(settings.STUDIO_BIN), cmd, *args]
     try:
         proc = subprocess.Popen(
-            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True
+            argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
+            stdin=subprocess.PIPE if stdin is not None else None,
         )
     except OSError as e:
         raise StudioError(cmd, 1, f"não foi possível executar {settings.STUDIO_BIN!r}: {e}") from e
     try:
-        out, err = proc.communicate(timeout=settings.STUDIO_TIMEOUT_S)
+        payload = json.dumps(stdin, ensure_ascii=False) if stdin is not None else None
+        out, err = proc.communicate(input=payload, timeout=settings.STUDIO_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         os.killpg(proc.pid, signal.SIGKILL)
         proc.communicate()

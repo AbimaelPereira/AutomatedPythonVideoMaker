@@ -171,7 +171,7 @@ def test_prepare_fake_corta_e_remapeia(client, session, token, cstorage):
     assert r["scene"]["duration_ms"] == base.resolved["scene"]["duration_ms"] - nfx.FAKE_CUT_MS
     words = n["words"]
     assert words[-1]["end_ms"] <= 800 and [w["start_ms"] for w in words] == sorted(w["start_ms"] for w in words)
-    assert json.loads((cstorage / n["timestamps_key"]).read_text()) == words
+    assert "timestamps_key" not in n
     assert "narration_fx" not in json.dumps(r)
     assert n["timestamps_source"] == "native"
 

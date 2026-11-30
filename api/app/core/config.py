@@ -45,6 +45,8 @@ class Settings(BaseSettings):
     STUDIO_TIMEOUT_S: int = 1800
     # `FAKE_STUDIO=1`: executores de render gravam arquivos marcador (testes da API sem FFmpeg).
     FAKE_STUDIO: bool = False
+    # `DEBUG_DUMP_INPUT=1`: grava a entrada (stdin) de cada chamada ao studio em `storage/_debug/` (só diagnóstico).
+    DEBUG_DUMP_INPUT: bool = False
 
     @cached_property
     def database_url(self) -> str:

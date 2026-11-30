@@ -196,7 +196,7 @@ class Word(_S):
 class RNarration(_S):
     text: str
     audio_key: str = Field(min_length=1)
-    timestamps_key: str = Field(min_length=1)
+    timestamps_key: str | None = None  # obsoleto: as palavras vêm em `words`
     timestamps_source: Literal["native", "whisper"]
     words: list[Word]
 
@@ -429,7 +429,7 @@ def resolved_keys(data: dict[str, Any]) -> list[str]:
     def walk(o: Any, parent: str | None = None):
         if isinstance(o, dict):
             for k, v in o.items():
-                if k in ("key", "audio_key", "timestamps_key") and isinstance(v, str):
+                if k in ("key", "audio_key") and isinstance(v, str):
                     keys.append(v)
                 elif k == "tracks" and isinstance(v, list):
                     keys.extend(t for t in v if isinstance(t, str))
