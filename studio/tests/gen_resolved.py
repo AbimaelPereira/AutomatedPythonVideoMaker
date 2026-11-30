@@ -30,7 +30,6 @@ def base_video(bg, **scene):
             "position": 1, "chapter_position": None, "duration_ms": 3000,
             "narration": {
                 "text": " ".join(WORDS), "audio_key": "contents/u1/scenes/01/narration.wav",
-                "timestamps_key": "contents/u1/scenes/01/narration.json",
                 "timestamps_source": "native", "words": words,
             },
             "visual_elements": [], "motion": None, "filters": None, "sfx": [],

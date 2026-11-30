@@ -187,7 +187,7 @@ class Word(_S):
 class RNarration(_S):
     text: str
     audio_key: str = Field(min_length=1)
-    timestamps_key: str = Field(min_length=1)
+    timestamps_key: str | None = None  # obsoleto: aceito e ignorado (palavras em `words`)
     timestamps_source: Literal["native", "whisper"]
     words: list[Word]
 

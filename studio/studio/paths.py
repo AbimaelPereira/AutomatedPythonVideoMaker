@@ -19,13 +19,13 @@ def resolve_key(root: str, key: str, must_exist: bool = True) -> str:
 
 
 def collect_keys(data: Any) -> list[str]:
-    """Todas as chaves citadas no resolved (key, audio_key, timestamps_key, tracks[])."""
+    """Todas as chaves citadas no resolved (key, audio_key, tracks[])."""
     keys: list[str] = []
 
     def walk(o: Any):
         if isinstance(o, dict):
             for k, v in o.items():
-                if k in ("key", "audio_key", "timestamps_key") and isinstance(v, str):
+                if k in ("key", "audio_key") and isinstance(v, str):
                     keys.append(v)
                 elif k == "tracks" and isinstance(v, list):
                     keys.extend(x for x in v if isinstance(x, str))

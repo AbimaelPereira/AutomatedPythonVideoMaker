@@ -25,6 +25,15 @@ from .schema import ResolvedVideoScene, check_supported, parse_resolved
 
 
 def _read_json(path: str):
+    """`path == "-"` lê o JSON de stdin; stdin vazio ou JSON inválido -> 2."""
+    if path == "-":
+        raw = sys.stdin.read()
+        if not raw.strip():
+            raise InvalidInput("stdin vazio (--input -)")
+        try:
+            return json.loads(raw)
+        except ValueError as e:
+            raise InvalidInput(f"JSON inválido em stdin: {e}") from e
     try:
         with open(path, encoding="utf-8") as f:
             return json.load(f)

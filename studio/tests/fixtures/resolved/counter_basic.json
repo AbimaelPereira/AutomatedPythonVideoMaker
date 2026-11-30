@@ -59,7 +59,6 @@
     "narration": {
       "text": "Isto é um teste de legenda com várias palavras para quebrar linhas.",
       "audio_key": "contents/u1/scenes/01/narration.wav",
-      "timestamps_key": "contents/u1/scenes/01/narration.json",
       "timestamps_source": "native",
       "words": [
         {

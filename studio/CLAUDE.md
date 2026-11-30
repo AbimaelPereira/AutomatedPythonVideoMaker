@@ -10,6 +10,7 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contratos em `docs/co
 - `uv sync` · `uv run pytest` (requer ffmpeg/ffprobe) · `uv run pytest --update-golden` (regrava `tests/golden/*.png`).
 - `uv run studio validate --input r.json [--kind video|image]`
 - `uv run studio frame --input r.json --storage-root <dir> --out x.png [--t-ms N] [--scale 0.5]`
+- `--input -` lê JSON de stdin em todos os subcomandos (vazio/inválido -> 2); `timestamps_key` obsoleto (aceito e ignorado). Contrato `2026-11-30-studio-stdin.md`.
 - Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`), S2 (`render-scene --input r.json --storage-root <dir> --out x.mp4 [--transition-frames T]`), S3 (`render-audio`), S4 (`concat --input c.json --storage-root <dir> --out v.mp4`, `mux --video v.mp4 --audio a.m4a --out o.mp4`). V1 do studio completa. Transições (contrato `2026-11-28-transitions.md`, substitui `studio-transitions`): `render-transition --input t.json --storage-root <dir> --out x.mp4`.
 
 ## Estrutura (`studio/studio/`)
