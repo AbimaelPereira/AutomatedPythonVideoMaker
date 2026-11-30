@@ -353,7 +353,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         text = (sc.get("narration") or "").strip()
         if text and has_voice:
             n = tts.narrate(text, tts_cfg, storage, scene_dir, fx=settings.get("narration_fx"))
-            narration = {"text": text, "audio_key": n["audio_key"], "timestamps_key": n["timestamps_key"],
+            narration = {"text": text, "audio_key": n["audio_key"],
                          "timestamps_source": n["timestamps_source"], "words": n["words"]}
             duration_ms = n["duration_ms"]
             tts_resolved = tts_cfg  # sem narração: tts=null e legenda desligada
@@ -573,6 +573,7 @@ def _drop_null_v2_keys(data: dict[str, Any]) -> None:
     sub = data["settings"].get("subtitle")
     if sub is not None and sub.get("shadow") is None:
         sub.pop("shadow", None)
+    (data["scene"].get("narration") or {}).pop("timestamps_key", None)
     for el in data["scene"]["visual_elements"]:
         if el.get("motion") is None:
             el.pop("motion", None)

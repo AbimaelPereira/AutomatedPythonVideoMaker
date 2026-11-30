@@ -40,11 +40,10 @@ def test_video_resolved_valido(client, session, token, cstorage):
         for k in resolved_keys(s.resolved):
             assert (cstorage / k).exists(), k
         n = s.resolved["scene"]["narration"]
-        on_disk = json.loads((cstorage / n["timestamps_key"]).read_text())
-        assert on_disk == n["words"]  # words inline == timestamps_key
+        assert "timestamps_key" not in n and n["words"]
         assert n["timestamps_source"] == "native"  # edge
         assert n["audio_key"] == f"contents/{c.uid}/scenes/{s.position:02d}/narration.mp3"
-        assert (cstorage / f"contents/{c.uid}/scenes/{s.position:02d}/resolved.json").is_file()
+        assert not list((cstorage / f"contents/{c.uid}").rglob("*.json"))
     s1 = scenes[0].resolved
     assert s1["output"] == {"ratio": "9:16", "quality": "medium", "width": 720, "height": 1280}
     assert s1["settings"]["subtitle"]["font_size"] == 70

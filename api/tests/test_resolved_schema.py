@@ -24,7 +24,7 @@ VIDEO = {
     "scene": {
         "position": 1, "chapter_position": None, "duration_ms": 5230,
         "narration": {"text": "Essa cena", "audio_key": "contents/u/scenes/01/narration.mp3",
-                      "timestamps_key": "contents/u/scenes/01/timestamps.json", "timestamps_source": "native",
+                      "timestamps_source": "native",
                       "words": [{"word": "Essa", "start_ms": 0, "end_ms": 310}]},
         "visual_elements": [
             {"type": "image", "source_type": "ai", "key": "contents/u/scenes/01/assets/el_00.png",

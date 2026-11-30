@@ -39,6 +39,39 @@ def test_run_studio_ok(tmp_path, monkeypatch):
     assert run_studio("frame", ["--x"])["elapsed_ms"] == 7
 
 
+ECHO_BIN = """
+import json, sys
+data = sys.stdin.read()
+print(json.dumps({"ok": True, "command": sys.argv[1], "out": "/x", "elapsed_ms": len(data), "echo": json.loads(data)}))
+"""
+
+
+def test_run_studio_stdin(tmp_path, monkeypatch):
+    w = tmp_path / "echo.py"
+    w.write_text(ECHO_BIN)
+    monkeypatch.setattr(settings, "STUDIO_BIN", f"{shlex.quote(sys.executable)} {shlex.quote(str(w))}")
+    payload = {"a": "ção", "b": [1, 2]}
+    assert run_studio("frame", ["--input", "-"], stdin=payload)["echo"] == payload
+
+
+def test_debug_dump_input(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from worker import executors
+    from worker.storage import LocalStorage
+
+    monkeypatch.setattr(executors, "run_studio", lambda cmd, args, stdin=None: {"ok": True})
+    monkeypatch.setattr(settings, "STORAGE_DIR", tmp_path)
+    st = LocalStorage()
+    c = SimpleNamespace(uid="abc")
+    monkeypatch.setattr(settings, "DEBUG_DUMP_INPUT", False)
+    executors._studio(st, c, "frame", "x.png", {"k": 1}, "01")
+    assert not (tmp_path / "_debug").exists()
+    monkeypatch.setattr(settings, "DEBUG_DUMP_INPUT", True)
+    executors._studio(st, c, "frame", "x.png", {"k": 1}, "01")
+    assert json.loads((tmp_path / "_debug" / "abc" / "frame-01.json").read_text()) == {"k": 1}
+
+
 @pytest.mark.parametrize("code,retry", [(1, True), (2, False), (3, False), (4, True), (5, False)])
 def test_run_studio_codigos(tmp_path, monkeypatch, code, retry):
     monkeypatch.setattr(settings, "STUDIO_BIN", _bin_with_code(tmp_path, code))
@@ -141,11 +174,12 @@ def test_e2e_duas_cenas_marca_default(client, session, token, cstorage, monkeypa
     assert not failed, [j.error for j in failed]
     assert c.status == "rendered" and c.output_key == f"contents/{uid}/output.mp4"
     base = cstorage / "contents" / uid
-    for rel in ["timeline.json", "concat.json", "audio.m4a", "video.mp4", "output.mp4",
+    for rel in ["audio.m4a", "video.mp4", "output.mp4",
                 "scenes/01/preview.png", "scenes/02/output.mp4"]:
         assert (base / rel).is_file(), rel
     for s in session.scalars(select(Scene).where(Scene.content_id == c.id)):
         assert s.preview_ms and s.render_ms and s.preview_key.endswith("preview.png")
+    assert not list(base.rglob("*.json"))
     info = _probe(base / "output.mp4")
     kinds = {s["codec_type"]: s for s in info["streams"]}
     assert kinds["video"]["codec_name"] == "h264" and kinds["audio"]["codec_name"] == "aac"
@@ -190,9 +224,8 @@ def test_e2e_tres_cenas_duas_emendas(client, session, token, cstorage, monkeypat
     assert not failed, [j.error for j in failed]
     assert c.status == "rendered" and c.output_key == f"contents/{uid}/output.mp4"
     base = cstorage / "contents" / uid
-    for rel in ["transitions/01-02.mp4", "transitions/02-03.mp4", "concat.json", "timeline.json", "output.mp4"]:
+    for rel in ["transitions/01-02.mp4", "transitions/02-03.mp4", "output.mp4"]:
         assert (base / rel).is_file(), rel
-    assert json.loads((base / "concat.json").read_text())["version"] == 2
     t, ns = 15, [90, 90, 60]
     for rel in ["transitions/01-02.mp4", "transitions/02-03.mp4"]:
         assert int(_probe(base / rel)["streams"][0]["nb_read_frames"]) == t
