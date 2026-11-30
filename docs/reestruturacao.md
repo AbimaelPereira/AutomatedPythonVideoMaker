@@ -46,7 +46,6 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 
 ### Problemas abertos
 - Resolved antigo: a API não revalida o resolved gravado. v3 ainda renderiza (o studio aceita 3 e 4); v1/v2 viram job `failed` no studio. Para atualizar: `PUT /contents/{uid}/scenes/{n}` com `{"force": true}` em cada cena.
-- Valores dos presets de ação (slide, shake, punch, rise, ken_burns) foram escolha do dev; só pop_in e float vêm do contrato.
 - `opacity` animada não linear usa `geq` (custo em 1080p não medido).
 
 ## Próximos passos
