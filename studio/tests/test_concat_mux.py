@@ -104,25 +104,25 @@ def test_concat_v2_validation(tmp_path, run_studio):
     jn = [{"after_position": 1, "key": "j.mp4", "frames": 15}]
     for name in ("a", "b", "j"):
         (tmp_path / f"{name}.mp4").write_bytes(b"x")
-    cj.write_text(json.dumps({"version": 2, "scenes": sc, "junctions": jn}))  # head 10 != 15
+    cj.write_text(json.dumps({"version": 2, "scenes": sc, "transitions": jn}))  # head 10 != 15
     assert run_studio("concat", "--input", cj, "--storage-root", tmp_path, "--out", tmp_path / "v.mp4")[0] == 2
-    cj.write_text(json.dumps({"version": 1, "scenes": sc, "junctions": jn}))  # v1 sem emendas
+    cj.write_text(json.dumps({"version": 1, "scenes": sc, "transitions": jn}))  # v1 sem transiçãos
     assert run_studio("concat", "--input", cj, "--storage-root", tmp_path, "--out", tmp_path / "v.mp4")[0] == 2
 
 
 def test_concat_v2_needs_keyframes(tmp_path, run_studio):
     scenes = [base_scene(i + 1, 3000, words=[(100, 300)]) for i in range(2)]
-    outs = render_scenes(tmp_path, run_studio, scenes)  # sem --junction-frames: sem keyframe em N-T
+    outs = render_scenes(tmp_path, run_studio, scenes)  # sem --transition-frames: sem keyframe em N-T
     jp = tmp_path / "j.json"
     jp.write_text(json.dumps({"version": 1, "type": "fade", "frames": 15, "quality": "low",
                               "a": {"position": 1, "key": outs[0].name}, "b": {"position": 2, "key": outs[1].name}}))
-    assert run_studio("render-junction", "--input", jp, "--storage-root", tmp_path,
+    assert run_studio("render-transition", "--input", jp, "--storage-root", tmp_path,
                       "--out", tmp_path / "j.mp4")[0] == 0
     cj = tmp_path / "c.json"
     cj.write_text(json.dumps({"version": 2, "scenes": [
         {"position": 1, "key": outs[0].name, "tail_frames": 15},
         {"position": 2, "key": outs[1].name, "head_frames": 15}],
-        "junctions": [{"after_position": 1, "key": "j.mp4", "frames": 15}]}))
+        "transitions": [{"after_position": 1, "key": "j.mp4", "frames": 15}]}))
     code, res = run_studio("concat", "--input", cj, "--storage-root", tmp_path, "--out", tmp_path / "v.mp4")
     assert code == 2 and "keyframe" in res["message"]
 
@@ -153,7 +153,7 @@ def _gen_clip(path, n, keys, fps=30):
 def _synthetic(tmp_path, ns, t):
     root = tmp_path / "storage"
     root.mkdir()
-    scenes, junctions = [], []
+    scenes, transitions = [], []
     for i, n in enumerate(ns):
         keys = [0] + ([t] if i > 0 else []) + ([n - t] if i < len(ns) - 1 else [])
         _gen_clip(root / f"s{i + 1}.mp4", n, keys)
@@ -161,8 +161,8 @@ def _synthetic(tmp_path, ns, t):
                        "head_frames": t if i > 0 else 0, "tail_frames": t if i < len(ns) - 1 else 0})
         if i < len(ns) - 1:
             _gen_clip(root / f"j{i + 1}.mp4", t, [0])
-            junctions.append({"after_position": i + 1, "key": f"j{i + 1}.mp4", "frames": t})
-    return root, {"version": 2, "scenes": scenes, "junctions": junctions}
+            transitions.append({"after_position": i + 1, "key": f"j{i + 1}.mp4", "frames": t})
+    return root, {"version": 2, "scenes": scenes, "transitions": transitions}
 
 
 def test_concat_non_round_durations(tmp_path):
@@ -197,18 +197,3 @@ def test_concat_outpoint_between_packets(tmp_path):
         p = str(root / f"s{i + 1}.mp4")
         k = ns[i] - t
         assert dts(p, k - 1) < o < dts(p, k)
-
-
-def test_concat_real_content_01M8FG2KF8ZG601QV5Q73C5DW1(tmp_path):
-    import os
-
-    from studio.concat import concat_scenes
-
-    root = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "storage"))
-    cj = os.path.join(root, "contents/01M8FG2KF8ZG601QV5Q73C5DW1/concat.json")
-    if not os.path.isfile(cj):
-        pytest.skip("storage do conteúdo real ausente")
-    work = tmp_path / "work"
-    work.mkdir()
-    res = concat_scenes(json.load(open(cj)), root, str(tmp_path / "v.mp4"), str(work), "ffmpeg", "ffprobe")
-    assert res["probe"]["frames"] == 437

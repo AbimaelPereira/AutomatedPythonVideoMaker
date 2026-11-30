@@ -23,11 +23,11 @@ class _S(BaseModel):
 class ConcatScene(_S):
     position: int = Field(ge=1)
     key: str
-    head_frames: int = Field(0, ge=0)   # quadros do início consumidos pela emenda anterior (v2)
-    tail_frames: int = Field(0, ge=0)   # quadros do fim consumidos pela emenda seguinte (v2)
+    head_frames: int = Field(0, ge=0)   # quadros do início consumidos pela transição anterior (v2)
+    tail_frames: int = Field(0, ge=0)   # quadros do fim consumidos pela transição seguinte (v2)
 
 
-class ConcatJunction(_S):
+class ConcatTransition(_S):
     after_position: int = Field(ge=1)
     key: str
     frames: int = Field(gt=0)
@@ -37,7 +37,7 @@ class ConcatSpec(_S):
     version: Literal[1, 2] = 1
     overlap_frames: int = Field(0, ge=0)  # só v1
     scenes: list[ConcatScene] = Field(min_length=1)
-    junctions: list[ConcatJunction] = []
+    transitions: list[ConcatTransition] = []
 
 
 def parse_concat(data) -> ConcatSpec:
@@ -49,11 +49,11 @@ def parse_concat(data) -> ConcatSpec:
         errs = "; ".join(f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in e.errors()[:6])
         raise InvalidInput(f"concat inválido: {errs}") from e
     if spec.overlap_frames > 0:
-        raise Unsupported("overlap_frames > 0 (use concat v2 com junctions)")
+        raise Unsupported("overlap_frames > 0 (use concat v2 com transitions)")
     if len({s.position for s in spec.scenes}) != len(spec.scenes):
         raise InvalidInput("positions duplicadas no concat")
-    if spec.version == 1 and (spec.junctions or any(s.head_frames or s.tail_frames for s in spec.scenes)):
-        raise InvalidInput("junctions/head_frames/tail_frames exigem version 2")
+    if spec.version == 1 and (spec.transitions or any(s.head_frames or s.tail_frames for s in spec.scenes)):
+        raise InvalidInput("transitions/head_frames/tail_frames exigem version 2")
     return spec
 
 
@@ -77,23 +77,23 @@ def _probe_dict(p) -> dict:
             "width": p.width, "height": p.height, "codec": p.codec}
 
 
-def _check_pairs(spec: ConcatSpec, scenes: list[ConcatScene]) -> dict[int, ConcatJunction]:
-    """head/tail de cada cena batem com `frames` das emendas vizinhas (senão 2)."""
+def _check_pairs(spec: ConcatSpec, scenes: list[ConcatScene]) -> dict[int, ConcatTransition]:
+    """head/tail de cada cena batem com `frames` das transições vizinhas (senão 2)."""
     pos = [s.position for s in scenes]
-    jmap = {j.after_position: j for j in spec.junctions}
-    if len(jmap) != len(spec.junctions):
-        raise InvalidInput("junctions duplicadas no concat")
-    for k in jmap:
+    tmap = {j.after_position: j for j in spec.transitions}
+    if len(tmap) != len(spec.transitions):
+        raise InvalidInput("transitions duplicadas no concat")
+    for k in tmap:
         i = pos.index(k) if k in pos else -1
         if i < 0 or i == len(pos) - 1:
-            raise InvalidInput(f"junction após a cena {k}: sem cena seguinte")
+            raise InvalidInput(f"transição após a cena {k}: sem cena seguinte")
     for i, s in enumerate(scenes):
-        want_head = jmap[pos[i - 1]].frames if i > 0 and pos[i - 1] in jmap else 0
-        want_tail = jmap[s.position].frames if s.position in jmap else 0
+        want_head = tmap[pos[i - 1]].frames if i > 0 and pos[i - 1] in tmap else 0
+        want_tail = tmap[s.position].frames if s.position in tmap else 0
         if s.head_frames != want_head or s.tail_frames != want_tail:
             raise InvalidInput(f"cena {s.position}: head/tail ({s.head_frames}/{s.tail_frames}) diferem das "
-                               f"emendas vizinhas ({want_head}/{want_tail})")
-    return jmap
+                               f"transições vizinhas ({want_head}/{want_tail})")
+    return tmap
 
 
 def _keyframe_dts(path: str, ffprobe: str, idx: int) -> float:
@@ -105,7 +105,7 @@ def _keyframe_dts(path: str, ffprobe: str, idx: int) -> float:
     rows = [ln.split(",") for ln in r.stdout.splitlines() if ln.strip()]
     if idx >= len(rows) or "K" not in rows[idx][1]:
         raise InvalidInput(f"{os.path.basename(path)}: sem keyframe no quadro {idx} "
-                           f"(renderize a cena com --junction-frames)")
+                           f"(renderize a cena com --transition-frames)")
     return float(rows[idx][0])
 
 
@@ -116,7 +116,7 @@ def _q(p: str) -> str:
 def concat_scenes(data: dict, root: str, out: str, work_dir: str, ffmpeg: str, ffprobe: str) -> dict:
     spec = parse_concat(data)
     scenes = sorted(spec.scenes, key=lambda s: s.position)
-    jmap = _check_pairs(spec, scenes)
+    tmap = _check_pairs(spec, scenes)
     paths = []
     for s in scenes:
         p = resolve_key(root, s.key)
@@ -124,7 +124,7 @@ def concat_scenes(data: dict, root: str, out: str, work_dir: str, ffmpeg: str, f
             raise MissingFile(s.key)
         paths.append(p)
     jpaths = {}
-    for k, j in jmap.items():
+    for k, j in tmap.items():
         p = resolve_key(root, j.key)
         if not os.path.isfile(p):
             raise MissingFile(j.key)
@@ -158,9 +158,9 @@ def concat_scenes(data: dict, root: str, out: str, work_dir: str, ffmpeg: str, f
                 f.write(f"duration {(n - s.head_frames - s.tail_frames) / fps:.6f}\n")
             if s.position in jpaths:
                 nj = probe(jpaths[s.position], ffprobe).frames
-                if nj != jmap[s.position].frames:
-                    raise FfmpegFailed(f"emenda após a cena {s.position} com {nj} quadros, "
-                                       f"esperado {jmap[s.position].frames}")
+                if nj != tmap[s.position].frames:
+                    raise FfmpegFailed(f"transição após a cena {s.position} com {nj} quadros, "
+                                       f"esperado {tmap[s.position].frames}")
                 total += nj
                 f.write(f"file {_q(jpaths[s.position])}\n")
     out = os.path.abspath(out)

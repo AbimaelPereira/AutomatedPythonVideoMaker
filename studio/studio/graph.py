@@ -3,7 +3,7 @@
 Usado por `frame` (mode="frame": mesmo grafo, mais `trim` em t e `-frames:v 1`) e por `render-scene`
 (mode="video"). Todo tempo nas expressões é o `t` absoluto da cena.
 
-Ordem de composição (fixa): 1 fundo -> 2 elementos -> 3 filtros -> 4 transição -> 5 legenda.
+Ordem de composição (fixa): 1 fundo -> 2 elementos -> 3 filtros -> 4 legenda -> 5 intro/outro.
 Este arquivo só orquestra; a lógica mora em `segments.py`, `elements/` e `fx/`.
 """
 
@@ -15,7 +15,7 @@ from .elements import REGISTRY
 from .fx import animation, filters, motion, transitions
 from .layout import safe_rect, subtitle_box
 from .paths import resolve_key
-from .quality import fps_for
+from .quality import fps_for, scene_frames
 from .schema import Resolved, ResolvedVideoScene
 from .segments import bg_segments, segments_chain
 from .timing import sec as _sec
@@ -121,10 +121,9 @@ def build_scene_graph(
         )
         cur = "sub"
 
-    # ---------------- 5. transição por último: cobre a cena inteira, legenda inclusa (como no legado).
-    # Só render; `frame` mostra a cena sem transição.
+    # ---------------- 5. intro/outro por último (cobre a legenda). Só render; `frame` ignora.
     if is_video:
-        c, cur = transitions.apply(r.settings.transitions, cur, env)
+        c, cur = transitions.apply_edges(r.settings.transitions, cur, env, scene_frames(dur_ms, fps))
         chains.extend(c)
 
     # ---------------- saída

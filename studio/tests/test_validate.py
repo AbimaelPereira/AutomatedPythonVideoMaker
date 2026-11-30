@@ -84,7 +84,7 @@ def test_v2_features_are_5(patch, tmp_path, run_studio):
     elif patch == "video_el":
         d["scene"]["visual_elements"][0]["type"] = "video"
     elif patch == "transition":
-        d["settings"]["transitions"] = {"enabled": True, "type": "zoom", "duration": 0.5}
+        d["settings"]["transitions"] = {"type": "zoom", "frames": 15, "out_frames": 15}
     else:
         d["scene"]["motion"] = {"type": "shake"}
     assert run_studio("validate", "--input", write(tmp_path, d))[0] == 5

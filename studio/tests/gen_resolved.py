@@ -12,7 +12,7 @@ WORDS = "Isto é um teste de legenda com várias palavras para quebrar linhas.".
 def base_video(bg, **scene):
     words = [{"word": x, "start_ms": 200 + i * 220, "end_ms": 200 + i * 220 + 200} for i, x in enumerate(WORDS)]
     return {
-        "version": 2,
+        "version": 3,
         "output": {"ratio": "9:16", "quality": "low", "width": 360, "height": 640},
         "settings": {
             "tts": {"provider": "edge", "voice": "pt-BR-AntonioNeural"},
@@ -22,7 +22,7 @@ def base_video(bg, **scene):
                 "placement": {"anchor": ["center", "bottom"], "region": "90%"},
                 "style": "classic", "max_words": 3,
             },
-            "transitions": {"enabled": False, "type": "fade", "duration": 0.5},
+            "transitions": {"type": "fade", "frames": 0, "out_frames": 0, "intro": None, "outro": None},
             "placement": {"safe_area": {"top": 40, "bottom": 120, "side": 20}},
             "background": {"visual": bg},
         },
@@ -71,7 +71,7 @@ def main():
     cases["video_segments_zoom"] = v
 
     cases["image_scene"] = {
-        "version": 2,
+        "version": 3,
         "output": {"ratio": "9:16", "quality": "low", "width": 360, "height": 640},
         "settings": {
             "placement": {"safe_area": {"top": 40, "bottom": 120, "side": 20}},
@@ -102,15 +102,16 @@ def main():
         cases["shadow_" + st] = sh
 
 
-    # --- V5: transições (sem legenda na janela; 1 fixture por tipo)
-    for tt in ("fade", "fade_white", "zoom_in", "zoom_out", "slide_left", "slide_right", "slide_up",
-               "slide_down", "blur"):
+    # --- transições: intro/outro contra cor (sem legenda; 2 s = 60 quadros, janela 18 quadros)
+    for name, edge, val in (("transition_intro_fade", "intro", {"type": "fade", "frames": 18, "color": "black"}),
+                            ("transition_outro_fadewhite", "outro",
+                             {"type": "fadewhite", "frames": 18, "color": "white"})):
         d = base_video({"type": "image", "key": "assets/images/bg.jpg"})
         d["settings"]["subtitle"]["enabled"] = False
-        d["settings"]["transitions"] = {"enabled": True, "type": tt, "duration": 0.6}
+        d["settings"]["transitions"][edge] = val
         d["scene"]["duration_ms"] = 2000
         d["scene"]["narration"] = None
-        cases["transition_" + tt] = d
+        cases[name] = d
 
     for name, data in cases.items():
         with open(os.path.join(OUT, name + ".json"), "w") as f:
@@ -144,7 +145,7 @@ def text_box_cases():
         text="Um texto bem comprido que precisa quebrar em várias linhas dentro da área segura sem estourar",
         font_size=44, align="left", background_color="#FFFFFF33", padding=16, color="#FFEE88"))
     out["text_box_image"] = {
-        "version": 2,
+        "version": 3,
         "output": {"ratio": "9:16", "quality": "low", "width": 360, "height": 640},
         "settings": {
             "placement": {"safe_area": {"top": 40, "bottom": 120, "side": 20}},

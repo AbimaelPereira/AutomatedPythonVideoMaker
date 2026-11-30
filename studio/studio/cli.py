@@ -17,7 +17,7 @@ from .concat import cmd_concat, cmd_mux
 from .errors import FfmpegFailed, InvalidInput, MissingFile, StudioError
 from .ffmpeg import log, run_ffmpeg
 from .graph import Ctx, build_scene_graph
-from .junction import cmd_render_junction
+from .transition import cmd_render_transition
 from .paths import check_keys
 from .probe import probe
 from .quality import encode_args, fps_for, scene_frames
@@ -82,9 +82,9 @@ def _run_atomic(ffmpeg: str, args: list[str], out: str, tmp_ext: str = ".tmp") -
 
 
 def cmd_render_scene(a, work_dir: str) -> dict:
-    T = a.junction_frames
+    T = a.transition_frames
     if T < 0:
-        raise InvalidInput("--junction-frames deve ser >= 0")
+        raise InvalidInput("--transition-frames deve ser >= 0")
     r = parse_resolved(_read_json(a.input))
     if not isinstance(r, ResolvedVideoScene):
         raise InvalidInput("render-scene exige cena de vídeo")
@@ -96,8 +96,15 @@ def cmd_render_scene(a, work_dir: str) -> dict:
     n = scene_frames(r.scene.duration_ms, fps)
     ctx = Ctx(a.storage_root, work_dir, a.ffmpeg, a.ffprobe)
     inputs, fc, maps = build_scene_graph(r, "video", ctx)
+    tr = r.settings.transitions
+    ni = tr.intro.frames if tr.intro else 0
+    no = tr.outro.frames if tr.outro else 0
+    if n < ni + no + 1:
+        raise InvalidInput(f"cena com {n} quadros < intro+outro+1 ({ni}+{no})")
+    if T > 0 and (n < ni + T + 1 or n < T + no + 1):
+        raise InvalidInput(f"cena com {n} quadros curta demais para intro/outro ({ni}/{no}) + transição T={T}")
     if T > 0 and n < 2 * T + 1:
-        raise InvalidInput(f"cena com {n} quadros < 2T+1 (T={T}): curta demais para as emendas")
+        raise InvalidInput(f"cena com {n} quadros < 2T+1 (T={T}): curta demais para as transições")
     kf = "expr:eq(n,0)" + (f"+eq(n,{T})+eq(n,{n - T})" if T > 0 else "")
     args = [x for grp in inputs for x in grp]
     _run_atomic(a.ffmpeg, [*args, "-filter_complex", fc, *maps, "-frames:v", str(n), "-r", str(fps),
@@ -130,11 +137,11 @@ def build_parser() -> argparse.ArgumentParser:
     rs.add_argument("--input", required=True)
     rs.add_argument("--storage-root", required=True)
     rs.add_argument("--out", required=True)
-    rs.add_argument("--junction-frames", type=int, default=0)
-    rj = sp.add_parser("render-junction", parents=[common])
-    rj.add_argument("--input", required=True)
-    rj.add_argument("--storage-root", required=True)
-    rj.add_argument("--out", required=True)
+    rs.add_argument("--transition-frames", type=int, default=0)
+    rt = sp.add_parser("render-transition", parents=[common])
+    rt.add_argument("--input", required=True)
+    rt.add_argument("--storage-root", required=True)
+    rt.add_argument("--out", required=True)
     ra = sp.add_parser("render-audio", parents=[common])
     ra.add_argument("--input", required=True)
     ra.add_argument("--storage-root", required=True)
@@ -168,7 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     try:
         res = {"validate": cmd_validate, "frame": cmd_frame,
                "render-scene": cmd_render_scene,
-               "render-junction": cmd_render_junction, "render-audio": cmd_render_audio, "concat": cmd_concat, "mux": cmd_mux}[a.command](a, work_dir)
+               "render-transition": cmd_render_transition, "render-audio": cmd_render_audio, "concat": cmd_concat, "mux": cmd_mux}[a.command](a, work_dir)
         _emit({"ok": True, "command": a.command, **res, "elapsed_ms": round((time.monotonic() - t0) * 1000)})
         return 0
     except StudioError as e:

@@ -138,22 +138,22 @@ def render_tl(tmp_path, run_studio, extra, scenes, name="j"):
     return code, res, out
 
 
-def test_junctions_overlap_per_pair(tmp_path, run_studio):
+def test_transitions_overlap_per_pair(tmp_path, run_studio):
     scenes = [base_scene(1, 3000, music=music()), base_scene(2, 3000, music=music()), base_scene(3, 2000)]
     code, res, _ = render_tl(tmp_path, run_studio,
-                             {"junctions": [{"after_position": 1, "frames": 15}]}, scenes)
+                             {"transitions": [{"after_position": 1, "frames": 15}]}, scenes)
     assert code == 0, res
     assert res["probe"]["frames"] == 90 + 90 + 60 - 15  # só o par 1-2 sobrepõe
     code, res, _ = render_tl(tmp_path, run_studio,
-                             {"junctions": [{"after_position": 1, "frames": 15},
+                             {"transitions": [{"after_position": 1, "frames": 15},
                                             {"after_position": 2, "frames": 12}]}, scenes, "j2")
     assert res["probe"]["frames"] == 240 - 27
 
 
-def test_junctions_slots_unit():
+def test_transitions_slots_unit():
     from studio.timeline import build_slots, parse_timeline
     scenes = [base_scene(i, d) for i, d in ((1, 3000), (2, 3000), (3, 2000))]
-    tl = parse_timeline({"version": 1, "fps": 30, "junctions": [{"after_position": 1, "frames": 15},
+    tl = parse_timeline({"version": 1, "fps": 30, "transitions": [{"after_position": 1, "frames": 15},
                                                                  {"after_position": 2, "frames": 0}],
                          "scenes": scenes})
     sl = build_slots(tl)
@@ -161,9 +161,9 @@ def test_junctions_slots_unit():
     assert [s.slot_frames for s in sl] == [75, 90, 60]
 
 
-def test_junctions_and_overlap_exclusive(tmp_path, run_studio):
+def test_transitions_and_overlap_exclusive(tmp_path, run_studio):
     code, _, _ = render_tl(tmp_path, run_studio,
-                           {"overlap_frames": 3, "junctions": [{"after_position": 1, "frames": 15}]},
+                           {"overlap_frames": 3, "transitions": [{"after_position": 1, "frames": 15}]},
                            [base_scene(1, 3000), base_scene(2, 3000)])
     assert code == 2
 
@@ -172,7 +172,7 @@ def test_ducking_follows_overlapped_start(tmp_path, run_studio):
     duck = {**DUCK, "attack_ms": 50, "release_ms": 100}
     scenes = [base_scene(1, 3000, music=music(), ducking=duck),
               base_scene(2, 3000, [(600, 1400)], music=music(), ducking=duck)]
-    code, res, out = render_tl(tmp_path, run_studio, {"junctions": [{"after_position": 1, "frames": 15}]},
+    code, res, out = render_tl(tmp_path, run_studio, {"transitions": [{"after_position": 1, "frames": 15}]},
                                scenes)
     assert code == 0, res
     x = decode(out)

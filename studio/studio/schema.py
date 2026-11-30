@@ -64,21 +64,20 @@ class RSubtitle(_S):
     shadow: RShadow | None = None
 
 
+class RTransitionEdge(_S):
+    """Intro/outro contra cor (contrato 2026-11-28-transitions 3.2)."""
+    type: str = "fade"
+    frames: int = Field(ge=0)
+    color: str = Field("black", pattern=r"^(#[0-9a-fA-F]{6}|[a-zA-Z]+)$")
+
+
 class RTransitions(_S):
-    model_config = ConfigDict(extra="forbid", populate_by_name=True)
-    enabled: bool
-    type: str
-    duration: float = Field(ge=0)
-    in_: bool = Field(True, alias="in")    # aplica no início da cena (False: emenda ativa nesse lado)
-    out: bool = True                       # aplica no fim da cena
-
-
-class RJunction(_S):
-    """Emenda com mistura (contrato studio-junctions 3.2). `type` governa a saída (N -> N+1)."""
+    """`type` governa a saída (N -> N+1); `out_frames` 0 ou T. O lado de entrada vem do executor."""
     type: str = "fade"
     frames: int = Field(0, ge=0)
-    in_frames: int = Field(0, ge=0)
     out_frames: int = Field(0, ge=0)
+    intro: RTransitionEdge | None = None
+    outro: RTransitionEdge | None = None
 
 
 class RSafeArea(_S):
@@ -156,7 +155,6 @@ class RVideoSettings(_S):
     tts: dict[str, Any] | None = None
     subtitle: RSubtitle
     transitions: RTransitions
-    junction: RJunction | None = None
     placement: RPlacement
     background: RBackground
     audio: RAudio | None = None
@@ -303,14 +301,14 @@ class ResolvedImageSceneBody(_S):
 
 
 class ResolvedVideoScene(_S):
-    version: Literal[2] = 2
+    version: Literal[3] = 3
     output: ROutput
     settings: RVideoSettings
     scene: ResolvedVideoSceneBody
 
 
 class ResolvedImageScene(_S):
-    version: Literal[2] = 2
+    version: Literal[3] = 3
     output: ROutput
     settings: RImageSettings
     scene: ResolvedImageSceneBody
@@ -351,7 +349,6 @@ def check_supported(r: Resolved) -> None:
     from . import ass
     from .elements import REGISTRY
     from .fx import animation, filters, motion, transitions
-    from .fx import junction as fxj
 
     for el in r.scene.visual_elements:
         spec = REGISTRY.get(el.type)
@@ -367,9 +364,11 @@ def check_supported(r: Resolved) -> None:
                 raise Unsupported("visual_element.motion")
     if isinstance(r, ResolvedVideoScene):
         filters.check(r.scene.filters)
-        transitions.check(r.settings.transitions)
-        j = r.settings.junction
-        if j is not None and j.out_frames > 0:
-            fxj.check(j.type)
+        tr = r.settings.transitions
+        if tr.out_frames > 0:
+            transitions.check(tr.type)
+        for edge in (tr.intro, tr.outro):
+            if edge is not None:
+                transitions.check(edge.type)
         motion.check(r.scene.motion)
         ass.check_subtitle(r.settings.subtitle)

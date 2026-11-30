@@ -1,4 +1,4 @@
-"""`studio render-junction`: T quadros, assinatura igual à das cenas, catálogo, erros."""
+"""`studio render-transition`: T quadros, assinatura igual à das cenas, catálogo, erros."""
 
 import json
 import subprocess
@@ -10,7 +10,7 @@ from PIL import Image
 from conftest import FIXTURES, resolved_path
 from studio.cli import main
 from studio.concat import _video_signature
-from studio.fx.junction import CATALOG
+from studio.fx.transitions import CATALOG
 
 pytestmark = pytest.mark.needs_ffmpeg
 
@@ -19,13 +19,13 @@ T = 12
 
 @pytest.fixture(scope="module")
 def scenes(tmp_path_factory):
-    """Duas cenas distintas (cor 3 s e vídeo 3.5 s) com keyframes de emenda."""
-    d = tmp_path_factory.mktemp("jn")
+    """Duas cenas distintas (cor 3 s e vídeo 3.5 s) com keyframes de transição."""
+    d = tmp_path_factory.mktemp("tr")
     outs = []
     for name in ("color_classic", "video_segments_zoom"):
         o = d / f"{name}.mp4"
         assert main(["render-scene", "--input", resolved_path(name), "--storage-root", FIXTURES, "--out", str(o),
-                     "--junction-frames", str(T)]) == 0
+                     "--transition-frames", str(T)]) == 0
         outs.append(o)
     return d, outs
 
@@ -48,18 +48,22 @@ def frame_rgb(mp4, idx, tmp):
 def test_each_type(jtype, scenes, run_studio, tmp_path):
     d, outs = scenes
     out = tmp_path / "j.mp4"
-    code, res = run_studio("render-junction", "--input", spec(d, outs, jtype), "--storage-root", d, "--out", out)
+    code, res = run_studio("render-transition", "--input", spec(d, outs, jtype), "--storage-root", d, "--out", out)
     assert code == 0 and res["ok"], res
     assert res["probe"]["frames"] == T
     assert _video_signature(str(out), "ffprobe") == _video_signature(str(outs[0]), "ffprobe")
     assert not (tmp_path / "j.mp4.tmp").exists()
 
 
+def test_catalog_has_hblur_no_zoomin():
+    assert "hblur" in CATALOG and "zoomin" not in CATALOG
+
+
 def test_dissolve_endpoints(scenes, run_studio, tmp_path):
     """Primeiro quadro ~ cena A (quadro N_a-T), último ~ cena B (quadro T-1)."""
     d, outs = scenes
     out = tmp_path / "j.mp4"
-    assert run_studio("render-junction", "--input", spec(d, outs, "dissolve"), "--storage-root", d,
+    assert run_studio("render-transition", "--input", spec(d, outs, "dissolve"), "--storage-root", d,
                       "--out", out)[0] == 0
     n_a = 90
     first, last = frame_rgb(out, 0, tmp_path), frame_rgb(out, T - 1, tmp_path)
@@ -71,22 +75,26 @@ def test_dissolve_endpoints(scenes, run_studio, tmp_path):
 def test_errors(scenes, run_studio, tmp_path):
     d, outs = scenes
     out = tmp_path / "j.mp4"
-    assert run_studio("render-junction", "--input", spec(d, outs, "wipe_diagonal"), "--storage-root", d,
+    assert run_studio("render-transition", "--input", spec(d, outs, "wipe_diagonal"), "--storage-root", d,
                       "--out", out)[0] == 5
-    assert run_studio("render-junction", "--input", spec(d, outs, "fade", frames=999), "--storage-root", d,
+    assert run_studio("render-transition", "--input", spec(d, outs, "fade", frames=999), "--storage-root", d,
                       "--out", out)[0] == 2
     bad = spec(d, outs, "fade")
     bad.write_text(bad.read_text().replace(outs[1].name, "nao.mp4"))
-    assert run_studio("render-junction", "--input", bad, "--storage-root", d, "--out", out)[0] == 3
+    assert run_studio("render-transition", "--input", bad, "--storage-root", d, "--out", out)[0] == 3
     assert not out.exists()
 
 
-def test_validate_junction_type(tmp_path, run_studio):
+def test_validate_transition_type(tmp_path, run_studio):
     d = json.load(open(resolved_path("color_classic")))
-    d["settings"]["junction"] = {"type": "xyz", "frames": 15, "in_frames": 0, "out_frames": 0}
+    d["settings"]["transitions"] = {"type": "xyz", "frames": 15, "out_frames": 0}
     p = tmp_path / "r.json"
     p.write_text(json.dumps(d))
-    assert run_studio("validate", "--input", p)[0] == 0  # emenda inativa: tipo não é checado
-    d["settings"]["junction"]["out_frames"] = 15
+    assert run_studio("validate", "--input", p)[0] == 0  # mistura inativa: tipo não é checado
+    d["settings"]["transitions"]["out_frames"] = 15
+    p.write_text(json.dumps(d))
+    assert run_studio("validate", "--input", p)[0] == 5
+    d["settings"]["transitions"] = {"type": "none", "frames": 0, "out_frames": 0,
+                                    "intro": {"type": "zoomin", "frames": 10, "color": "black"}}
     p.write_text(json.dumps(d))
     assert run_studio("validate", "--input", p)[0] == 5

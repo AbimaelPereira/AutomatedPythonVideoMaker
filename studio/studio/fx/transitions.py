@@ -1,85 +1,66 @@
-"""Transição de entrada/saída da cena inteira contra cor (contrato D6). `frame` ignora (só mode="video").
+"""Transições (contrato 2026-11-28-transitions): catálogo `xfade`, mistura entre cenas e intro/outro contra cor.
 
-Cada tipo age nos primeiros e nos últimos `fd = min(duration, D/2)` segundos. Progresso:
-`pe` = 1 -> 0 na entrada, `px` = 0 -> 1 na saída (0 fora da janela). Cada lado só age se
-`tr.in_` / `tr.out` forem verdadeiros (lado com emenda ativa não tem transição de cor).
-- fade / fade_white: cena emerge de / some para preto / branco.
-- zoom_in: entrada cresce de 0.7x a 1x, saída cresce de 1x a 1.3x (sobre preto, com fade).
-- zoom_out: entrada encolhe de 1.3x a 1x, saída de 1x a 0.7x (sobre preto, com fade).
-- slide_left|right|up|down: cena entra pelo lado oposto à direção e sai pela direção (sobre preto).
-- blur: cena entra e sai desfocada (gblur sigma 24, mistura linear pelo progresso).
+Nomes = transições do filtro `xfade` do ffmpeg 4.4 (+ `hblur`). `zoomin` não existe no 4.4.
+- `apply`: par de cenas (`render-transition`): últimos T quadros de A com os primeiros T de B.
+- `apply_edges`: intro (cor -> primeiros I quadros da cena) e outro (últimos O quadros -> cor); N inalterado.
 """
+
+import re
 
 from ..context import SceneEnv
 from ..errors import Unsupported
 
-CATALOG = ("fade", "fade_white", "zoom_in", "zoom_out", "slide_left", "slide_right", "slide_up", "slide_down", "blur")
+CATALOG = ("fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright",
+           "slideup", "slidedown", "circleopen", "smoothleft", "hblur")
 
-ZOOM = 0.3
-BLUR_SIGMA = 24
-
-
-def check(tr) -> None:
-    """`tr` = RTransitions. Desabilitada ou duração 0 não valida o nome."""
-    if tr.enabled and tr.type not in CATALOG:
-        raise Unsupported(f"transitions.type={tr.type}")
+COLOR_RE = re.compile(r"^(#[0-9a-fA-F]{6}|[a-zA-Z]+)$")
 
 
-def apply(tr, label: str, env: SceneEnv, out: str = "fd") -> tuple[list[str], str]:
-    """Retorna (chains, label_saida); sem transição ativa: ([], label)."""
-    if env.mode != "video" or not env.is_video or not tr.enabled or tr.duration <= 0:
+def check(ttype: str) -> None:
+    if ttype not in CATALOG:
+        raise Unsupported(f"transitions.type={ttype}")
+
+
+def apply(ttype: str, frames: int, fps: int, a: str = "a", b: str = "b", out: str = "j") -> list[str]:
+    """Chain xfade com offset 0 e duração T/fps; `[a]` e `[b]` já com T quadros cada."""
+    return [f"[{a}][{b}]xfade=transition={ttype}:duration={frames / fps:.6f}:offset=0[{out}]"]
+
+
+def apply_edges(tr, label: str, env: SceneEnv, n: int, out: str = "te") -> tuple[list[str], str]:
+    """`tr` = RTransitions; `n` = quadros da cena. Sem intro/outro: ([], label)."""
+    if env.mode != "video" or not env.is_video:
         return [], label
-    tin, tout = tr.in_, tr.out
-    if not (tin or tout):
+    intro = tr.intro if tr.intro and tr.intro.frames > 0 else None
+    outro = tr.outro if tr.outro and tr.outro.frames > 0 else None
+    if not (intro or outro):
         return [], label
-    W, H, D, fps = env.W, env.H, env.D, env.fps
-    fd = min(tr.duration, D / 2)
-    ty = tr.type
-    pe = f"max(0,1-t/{fd:.4f})" if tin else "0"
-    px = f"max(0,(t-{D - fd:.4f})/{fd:.4f})" if tout else "0"
-    base = f"{out}_bg"
-
-    def fade_chain(col: str = "") -> str:
-        parts = ([f"fade=t=in:st=0:d={fd:.4f}{col}"] if tin else []) + \
-                ([f"fade=t=out:st={D - fd:.4f}:d={fd:.4f}{col}"] if tout else [])
-        return ",".join(parts)
-
-    fades = fade_chain()
-
-    def black() -> str:
-        return f"color=c=black:s={W}x{H}:r={fps}:d={D:.4f},setsar=1[{base}]"
-
-    if ty in ("fade", "fade_white"):
-        col = ":c=white" if ty == "fade_white" else ""
-        return [f"[{label}]{fade_chain(col)}[{out}]"], out
-
-    if ty in ("zoom_in", "zoom_out"):
-        z = f"(1-{ZOOM}*{pe}+{ZOOM}*{px})" if ty == "zoom_in" else f"(1+{ZOOM}*{pe}-{ZOOM}*{px})"
-        return [
-            black(),
-            f"[{label}]scale=w='trunc({W}*{z}/2)*2':h='trunc({H}*{z}/2)*2':eval=frame,{fades}[{out}_s]",
-            f"[{base}][{out}_s]overlay=x='(main_w-overlay_w)/2':y='(main_h-overlay_h)/2':"
-            f"eval=frame:shortest=1,format=yuv420p[{out}]",
-        ], out
-
-    if ty.startswith("slide_"):
-        d = ty[6:]
-        # left/up: entra por direita/baixo (+) e sai por esquerda/cima (-); right/down: inverso
-        sgn = {"left": 1, "up": 1, "right": -1, "down": -1}[d]
-        horiz = d in ("left", "right")
-        off = f"({sgn}*{W if horiz else H}*({pe}-{px}))"
-        x, y = (off, "0") if horiz else ("0", off)
-        return [
-            black(),
-            f"[{base}][{label}]overlay=x='{x}':y='{y}':eval=frame:shortest=1,format=yuv420p[{out}]",
-        ], out
-
-    # blur
-    ke = f"max(0,1-T/{fd:.4f})" if tin else "0"
-    kx = f"max(0,(T-{D - fd:.4f})/{fd:.4f})" if tout else "0"
-    k = f"min(1,max({ke},{kx}))"
-    return [
-        f"[{label}]split[{out}_a][{out}_b]",
-        f"[{out}_b]gblur=sigma={BLUR_SIGMA}[{out}_g]",
-        f"[{out}_a][{out}_g]blend=all_expr='A*(1-{k})+B*{k}'[{out}]",
-    ], out
+    W, H, fps = env.W, env.H, env.fps
+    norm = f"fps={fps},settb=1/{fps},setsar=1,format=yuv420p"
+    chains: list[str] = []
+    cur = label
+    if intro:
+        i = intro.frames
+        chains += [
+            f"[{cur}]split[{out}i0][{out}i1]",
+            f"[{out}i0]trim=end_frame={i},setpts=PTS-STARTPTS,{norm}[{out}ih]",
+            f"[{out}i1]trim=start_frame={i},setpts=PTS-STARTPTS,{norm}[{out}ir]",
+            f"color=c={intro.color}:s={W}x{H}:r={fps}:d={(i + 2) / fps:.6f},trim=end_frame={i},"
+            f"setpts=PTS-STARTPTS,{norm}[{out}ic]",
+            f"[{out}ic][{out}ih]xfade=transition={intro.type}:duration={i / fps:.6f}:offset=0[{out}ix]",
+            f"[{out}ix][{out}ir]concat=n=2:v=1:a=0,{norm}[{out}a]",
+        ]
+        cur = f"{out}a"
+    if outro:
+        o = outro.frames
+        nn = n - o
+        chains += [
+            f"[{cur}]split[{out}o0][{out}o1]",
+            f"[{out}o0]trim=end_frame={nn},setpts=PTS-STARTPTS,{norm}[{out}or]",
+            f"[{out}o1]trim=start_frame={nn},setpts=PTS-STARTPTS,{norm}[{out}ot]",
+            f"color=c={outro.color}:s={W}x{H}:r={fps}:d={(o + 2) / fps:.6f},trim=end_frame={o},"
+            f"setpts=PTS-STARTPTS,{norm}[{out}oc]",
+            f"[{out}ot][{out}oc]xfade=transition={outro.type}:duration={o / fps:.6f}:offset=0[{out}ox]",
+            f"[{out}or][{out}ox]concat=n=2:v=1:a=0,{norm}[{out}b]",
+        ]
+        cur = f"{out}b"
+    return chains, cur

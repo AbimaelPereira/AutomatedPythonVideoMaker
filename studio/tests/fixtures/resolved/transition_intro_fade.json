@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "output": {
     "ratio": "9:16",
     "quality": "low",
@@ -32,9 +32,15 @@
       "max_words": 3
     },
     "transitions": {
-      "enabled": true,
       "type": "fade",
-      "duration": 0.6
+      "frames": 0,
+      "out_frames": 0,
+      "intro": {
+        "type": "fade",
+        "frames": 18,
+        "color": "black"
+      },
+      "outro": null
     },
     "placement": {
       "safe_area": {

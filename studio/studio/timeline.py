@@ -26,8 +26,8 @@ class TimelineScene(_S):
     resolved: ResolvedVideoScene
 
 
-class TimelineJunction(_S):
-    after_position: int = Field(ge=1)  # emenda entre `after_position` e a cena seguinte
+class TimelineTransition(_S):
+    after_position: int = Field(ge=1)  # transição entre `after_position` e a cena seguinte
     frames: int = Field(ge=0)
 
 
@@ -35,7 +35,7 @@ class Timeline(_S):
     version: Literal[1] = 1
     fps: int = FPS
     overlap_frames: int = Field(0, ge=0)
-    junctions: list[TimelineJunction] = []
+    transitions: list[TimelineTransition] = []
     scenes: list[TimelineScene] = Field(min_length=1)
 
 
@@ -72,27 +72,27 @@ def parse_timeline(data) -> Timeline:
         if fps_for(s.resolved.output.quality) != tl.fps:
             raise InvalidInput(
                 f"fps {tl.fps} diverge da tabela de qualidade ({fps_for(s.resolved.output.quality)})")
-    if tl.junctions and tl.overlap_frames:
-        raise InvalidInput("`junctions` e `overlap_frames` > 0 são excludentes")
+    if tl.transitions and tl.overlap_frames:
+        raise InvalidInput("`transitions` e `overlap_frames` > 0 são excludentes")
     pos = {s.position for s in tl.scenes}
-    jp = [j.after_position for j in tl.junctions]
+    jp = [j.after_position for j in tl.transitions]
     if len(set(jp)) != len(jp):
-        raise InvalidInput("junctions duplicadas na timeline")
-    for j in tl.junctions:
+        raise InvalidInput("transitions duplicadas na timeline")
+    for j in tl.transitions:
         if j.after_position not in pos:
-            raise InvalidInput(f"junction após a cena {j.after_position}: posição inexistente")
+            raise InvalidInput(f"transição após a cena {j.after_position}: posição inexistente")
     if tl.fps != FPS:
         raise InvalidInput(f"fps {tl.fps} não suportado (tabela 3.3: {FPS})")
     return tl
 
 
 def build_slots(tl: Timeline) -> list[SceneSlot]:
-    """Cenas em ordem de `position`; `start(i+1) = start(i) + N_i - ov_i` (ov por par: junctions[] ou
+    """Cenas em ordem de `position`; `start(i+1) = start(i) + N_i - ov_i` (ov por par: transitions[] ou
     `overlap_frames` global; par ausente = 0). Última cena: slot = N."""
     scenes = sorted(tl.scenes, key=lambda s: s.position)
     if len({s.position for s in scenes}) != len(scenes):
         raise InvalidInput("positions duplicadas na timeline")
-    by_pos = {j.after_position: j.frames for j in tl.junctions}
+    by_pos = {j.after_position: j.frames for j in tl.transitions}
     slots: list[SceneSlot] = []
     start = 0
     for i, s in enumerate(scenes):
