@@ -147,7 +147,7 @@ def test_resolved_sempre_tem_audio_completo(client, session, token, cstorage):
 @pytest.mark.parametrize("patch", [
     lambda d: d["settings"].update(audio={"ducking": {"enabled": True}}),
     lambda d: d["scenes"][0].update(audio={"music_crossfade_ms": 1}),
-    lambda d: d["scenes"][0].update(sfx=[{"type": "file", "source": "assets/sfx/input.mp3", "at": {"ms": 0}}]),
+    lambda d: d["scenes"][0].update(sfx=[{"type": "file", "source": "assets/sfx/ui/beep.mp3", "at": {"ms": 0}}]),
 ])
 def test_image_recusa_audio_e_sfx(patch):
     d = copy.deepcopy(fixture("image_carousel"))
@@ -173,7 +173,7 @@ def test_ducking_invalido(ducking):
 # ---------- B: SFX ----------
 
 WHOOSH = "assets/sfx/whoosh"
-INPUT = "assets/sfx/input.mp3"
+INPUT = "assets/sfx/ui/beep.mp3"
 
 
 def _sfx_scene(*sfx, **kw):

@@ -64,7 +64,7 @@ def _bad(el):
 
 @pytest.mark.parametrize("patch", [
     {"to": None}, {"to": "x"}, {"duration": -1}, {"steps": 61}, {"steps": 0}, {"format": {"decimals": 7}},
-    {"ease": "nope"}, {"easing": "nope"}, {"foo": 1}, {"sfx": {"source": "assets/sfx/click", "on": "x"}},
+    {"ease": "nope"}, {"easing": "nope"}, {"foo": 1}, {"sfx": {"source": "assets/sfx/ui", "on": "x"}},
     {"visible": {"from": 1}, "motion": {"actions": []}},
 ])
 def test_counter_invalido_422(patch):
@@ -88,8 +88,8 @@ def test_aliases_e_raiz_movida_para_motion():
 
 def test_prepare_counter_resolved(client, session, token, cstorage):
     el = _el(steps=7, count_start={"word": "palavras"}, ease="out_expo",
-             sfx={"source": "assets/sfx/click", "on": "each", "volume": 0.5},
-             motion={"actions": [{"preset": "pop_in", "at": 1.5, "sfx": "assets/sfx/pop"}],
+             sfx={"source": "assets/sfx/ui", "on": "each", "volume": 0.5},
+             motion={"actions": [{"preset": "pop_in", "at": 1.5, "sfx": "assets/sfx/coins"}],
                      "visible": {"from": 1.5, "to": 3}})
     _, rows = _run(client, session, token, _body(_scene_with([el])))
     r = rows[0].resolved
@@ -103,7 +103,7 @@ def test_prepare_counter_resolved(client, session, token, cstorage):
     fx = r["scene"]["sfx"]
     each = [f for f in fx if f["anchor"] == "counter"]
     assert len(each) == len(ce["values"]) - 1 and all(f["volume"] == 0.5 for f in each)
-    assert each[0]["key"].startswith("assets/sfx/click/")
+    assert each[0]["key"].startswith("assets/sfx/ui/")
     assert [f["start_ms"] for f in fx] == sorted(f["start_ms"] for f in fx)
     assert any(f["anchor"] == "motion" and f["start_ms"] == 1500 for f in fx)
 

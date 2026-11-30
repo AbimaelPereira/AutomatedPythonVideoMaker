@@ -221,7 +221,7 @@ def test_intro_curto_demais_falha_prepare(client, session, token, cstorage):
 
 
 def test_sfx_out_ancora_na_emenda_ou_no_outro(client, session, token, cstorage):
-    sfx = {"type": "file", "source": "assets/sfx/input.mp3", "at": {"transition": "out"}}
+    sfx = {"type": "file", "source": "assets/sfx/ui/beep.mp3", "at": {"transition": "out"}}
     b = _body([_d({"sfx": [sfx]}), _d({"sfx": [sfx]})],
               settings={"transitions": {"type": "dissolve", "duration": 0.5, "outro": {"duration": 1.0}}})
     _, sc = _run(client, session, token, b)

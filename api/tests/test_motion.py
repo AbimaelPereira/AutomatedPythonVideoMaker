@@ -165,7 +165,7 @@ def test_on_missing(mode, expected):
 
 
 def test_on_missing_skip_e_strict():
-    r = res({"on_missing": "skip", "actions": [{"at": {"word": "zzz"}, "preset": "pop_in", "sfx": "assets/sfx/pop"},
+    r = res({"on_missing": "skip", "actions": [{"at": {"word": "zzz"}, "preset": "pop_in", "sfx": "assets/sfx/coins"},
                                                {"at": 1, "preset": "fade_in"}]})
     assert list(r.motion["tracks"]) == ["opacity"] and r.sfx == []
     with pytest.raises(M.MotionError, match="actions\\[0\\].at"):
@@ -218,9 +218,9 @@ def test_type_fora_dos_6_presets_422():
 @pytest.mark.parametrize("act", [
     {"preset": "pop_inn"}, {"preset": "pop_in", "ease": "bounce"}, {"tracks": {"foo": [0, 1]}},
     {"tracks": {"x": [[0, 1], 2]}}, {"tracks": {"x": [[1, 0], [0.5, 1]]}}, {"tracks": {"x": ["10em"]}},
-    {"preset": "pop_in", "sfx": {"source": "assets/sfx/pop", "volume": 2}},
-    {"preset": "pop_in", "sfx": {"source": "assets/sfx/pop", "x": 1}},
-    {"preset": "pop_in", "sfx": {"source": ""}}, {"preset": "pop_in", "sfx": {"source": "assets/sfx/pop", "offset": "a"}},
+    {"preset": "pop_in", "sfx": {"source": "assets/sfx/coins", "volume": 2}},
+    {"preset": "pop_in", "sfx": {"source": "assets/sfx/coins", "x": 1}},
+    {"preset": "pop_in", "sfx": {"source": ""}}, {"preset": "pop_in", "sfx": {"source": "assets/sfx/coins", "offset": "a"}},
     {"at": 1}, {"preset": "pop_in", "until": 3, "duration": 1},
     {"tracks": {"opacity": [0, 2]}}, {"tracks": {"x": [[0, 1, "nope"]]}},
 ])
@@ -305,7 +305,7 @@ def test_prepare_strict_falha_com_caminho(client, session, token, cstorage):
 
 # ---- sfx da ação ----
 
-POP = "assets/sfx/pop"
+COINS = "assets/sfx/coins"
 
 
 def _sfx_of(r):
@@ -314,32 +314,32 @@ def _sfx_of(r):
 
 def test_sfx_tempo_absoluto_offset_clamp(client, session, token, cstorage):
     acts = [
-        {"at": 2.0, "preset": "pop_in", "sfx": {"source": "assets/sfx/input.mp3", "volume": 0.6, "offset": -0.05}},
-        {"at": 0.0, "preset": "fade_in", "sfx": {"source": "assets/sfx/input.mp3", "offset": -1}},
+        {"at": 2.0, "preset": "pop_in", "sfx": {"source": "assets/sfx/ui/beep.mp3", "volume": 0.6, "offset": -0.05}},
+        {"at": 0.0, "preset": "fade_in", "sfx": {"source": "assets/sfx/ui/beep.mp3", "offset": -1}},
         {"at": 1.0, "preset": "fade_in", "sfx": False},
-        {"at": 4.0, "preset": "float", "loop": True, "sfx": "assets/sfx/input.mp3"},
+        {"at": 4.0, "preset": "float", "loop": True, "sfx": "assets/sfx/ui/beep.mp3"},
     ]
     sc = _scene_with([{"type": "text_box", "text": "a", "motion": {"actions": acts}}], narration=False)
     _, rows = _run(client, session, token, _body(sc))
     fx = _sfx_of(rows[0].resolved)
     assert [(f["start_ms"], f["volume"]) for f in fx] == [(0, 1.0), (1950, 0.6), (4000, 1.0)]
-    assert all(f["key"] == "assets/sfx/input.mp3" for f in fx)  # loop = 1 sfx só
+    assert all(f["key"] == "assets/sfx/ui/beep.mp3" for f in fx)  # loop = 1 sfx só
 
 
 def test_sfx_pasta_deterministica(client, session, token, cstorage):
-    acts = [{"at": 1.0 + i, "preset": "pop_in", "sfx": POP} for i in range(3)]
+    acts = [{"at": 1.0 + i, "preset": "pop_in", "sfx": COINS} for i in range(3)]
     sc = _scene_with([{"type": "text_box", "text": "a", "motion": {"actions": acts}}], narration=False)
     k1 = [f["key"] for f in _sfx_of(_run(client, session, token, _body(sc))[1][0].resolved)]
     k2 = [f["key"] for f in _sfx_of(_run(client, session, token, _body(sc))[1][0].resolved)]
     # uid muda entre os pedidos: só confere que são arquivos da pasta
-    assert all(k.startswith(POP + "/") for k in k1 + k2)
+    assert all(k.startswith(COINS + "/") for k in k1 + k2)
 
 
 def test_sfx_do_pedido_vem_antes_e_motion_ordenado(client, session, token, cstorage):
     sc = _scene_with([{"type": "text_box", "text": "a", "motion": {"actions": [
-        {"at": 3, "preset": "pop_in", "sfx": "assets/sfx/input.mp3"},
-        {"at": 1, "preset": "pop_in", "sfx": "assets/sfx/input.mp3"}]}}], narration=False,
-        sfx=[{"type": "file", "source": "assets/sfx/input.mp3", "at": {"ms": 4500}}])
+        {"at": 3, "preset": "pop_in", "sfx": "assets/sfx/ui/beep.mp3"},
+        {"at": 1, "preset": "pop_in", "sfx": "assets/sfx/ui/beep.mp3"}]}}], narration=False,
+        sfx=[{"type": "file", "source": "assets/sfx/ui/beep.mp3", "at": {"ms": 4500}}])
     _, rows = _run(client, session, token, _body(sc))
     assert [(f["anchor"], f["start_ms"]) for f in rows[0].resolved["scene"]["sfx"]] == [
         ("ms", 4500), ("motion", 1000), ("motion", 3000)]
