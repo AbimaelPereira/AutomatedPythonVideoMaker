@@ -73,3 +73,16 @@ Contratos: `docs/contracts/2026-11-30-narration-postprocess.md` e `-fixes.md`.
 - Placement no formato do motor antigo (ver contrato).
 - Defaults da marca não passam pela checagem de existência de assets.
 - `loc` do 422 de asset inexistente sem prefixo `body`; erros de schema do FastAPI trazem `body`.
+
+## Motion por keyframes e counter (resolved v4)
+
+Contrato: `docs/contracts/2026-11-30-motion-keyframes.md`. Código: `app/contents/motion.py` (validação + resolução), `motion_presets.py` (presets de ação em tabela), `counter.py`, catálogos em `catalogs.py` (`EASINGS`, `SCENE_MOTION_TYPES`, `MOTION_PROPS`).
+
+- `motion` (cena e elemento): preset `{type, intensity}` (6 de cena) ou ações `{default_ease, default_duration, on_missing, visible, stagger_group|stagger, actions[]}`; atalho `motion: [ação, ...]`. Misturar `type` com `actions` -> 422.
+- Ação: `name, at, until, duration, ease, preset, tracks, hold, loop, sfx`. Track: 5 formas (`[de,para]`, `[v0..vn]`, `[[t,v]]`, `[[t,v,ease]]`, valor único). Tempo do keyframe: `0..1`/`"40%"` = fração da ação, `"0.2s"`/número > 1 = segundos. Valores: número ou `"Npx"|"N%"|"Nvw"|"Nvh"` (px/vw/vh só em x/y).
+- Âncoras (`at`/`until`/`visible`): segundos ou `{word, nth, word_index, phrase, sentence (1-based), after|at_end_of, offset, align: start|center|end}`. `on_missing`: `strict` (falha o prepare), `proportional` (default; espalha as âncoras não achadas ao longo da cena), `start` (t=0+offset), `skip` (descarta a ação e o sfx). `until`/`visible` não achados: usa duração/limites padrão.
+- Resolução: ease = key > ação > preset > `default_ease`; duração = ação > `until` > `default_duration` explícito > preset > 0.5 (`ken_burns_*` = até o fim da cena); ação mais tardia na mesma prop vence a partir do seu início; `hold:false` = keyframe de retorno à base +1 ms; `loop` = `{period, from, to}` por track (um sfx só); clamp em `[0, D]`; máx. 24 keys/track; `blur` só constante.
+- Fundo da cena: só `zoom,x,y,rotation`, sem `visible`. `scene.motion.stagger` (s) = passo do `stagger_group` dos elementos (elemento k do grupo recebe `k*stagger`, somado às ações).
+- `sfx` da ação (`AssetKey` arquivo/pasta | `{source, volume, offset}` | `false`) e `sfx` do counter (`{source, on: start|each, volume}`) viram `scene.sfx` com `anchor: "motion"`/`"counter"`, depois do `sfx` do pedido (ordenados por `start_ms`). Pasta: `pick.pick_file(seed="{uid}|s{pos}|e{idx}|a{n}|sfx")`; fundo usa `bg` no lugar de `e{idx}`.
+- `counter`: `from`, `to`, `count_start` (âncora; default `visible.from`, `start`, 0), `duration`, `ease|easing`, `steps` (default `min(60, round(duration*30))`), `format {prefix,suffix,decimals,decimal,thousands}` (pt-BR por default); `visible`/`actions` na raiz = movidos para `motion`. Resolved: `{type:"counter", values:[{t,text}], font, font_size, color, background_color, padding, radius, ...}`; textos repetidos em sequência são fundidos. Proibido em `type=image`.
+- Resolved `version: 4` (v3 não valida mais: re-prepare). `RMotion` = `{type,intensity}` | `{tracks:{prop:{keys:[{t,v,ease}],loop?}}, visible?}`.

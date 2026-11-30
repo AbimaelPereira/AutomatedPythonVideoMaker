@@ -11,6 +11,9 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.assets.service import resolve_key
+from app.contents import counter as counter_mod
+from app.contents import motion as motion_mod
 from app.contents.defaults import (
     ANIMATION_DURATION_MS, DEFAULT_SCENE_DURATION, FILL, TRANSITION_FPS, MOTION_INTENSITY, SUBTITLE, SUBTITLE_SHADOW, TEXT_BOX,
     output_size,
@@ -60,11 +63,41 @@ def normalize_animation(anim: str | dict | None) -> dict | None:
             "duration_ms": ANIMATION_DURATION_MS if dur is None else max(1, int(round(float(dur) * 1000)))}
 
 
-def _element_motion(motion: dict | None) -> dict | None:
+def _element_motion(motion: dict | None, *, words: list[dict], D: float, path: str,
+                    stagger: float = 0.0) -> tuple[dict | None, list[dict]]:
+    """Motion de elemento do pedido -> (RMotion, eventos de sfx). Preset = formato v3; ações = tracks."""
     if not motion:
-        return None
-    inten = motion.get("intensity")
-    return {"type": motion["type"], "intensity": MOTION_INTENSITY if inten is None else inten}
+        return None, []
+    if "type" in motion:
+        return motion_mod.preset_motion(motion, MOTION_INTENSITY), []
+    r = motion_mod.resolve(motion, words=words, D=D, path=path, stagger=stagger)
+    return r.motion, r.sfx
+
+
+def _motion_sfx(events: list[dict], uid: str, position: int, slot: str, duration_ms: int,
+                anchor: str = "motion") -> list[dict]:
+    """Eventos de sfx de ação -> entradas `scene.sfx`. Pasta: arquivo sorteado de forma determinística."""
+    out = []
+    for ev in events:
+        src = ev["sfx"]["source"]
+        key = src
+        path = resolve_key(src)
+        if path is not None and path.is_dir():
+            key = pick.pick_file(src, seed=f"{uid}|s{position}|{slot}|a{ev['action']}|sfx", exts=pick.AUDIO_EXT)
+        out.append(motion_mod.sfx_entry(key, ev["sfx"]["volume"], ev["start"], ev["sfx"]["offset"], duration_ms, anchor))
+    return out
+
+
+def _counter_sfx(c: dict, vals: list[dict], uid: str, position: int, idx: int, duration_ms: int) -> list[dict]:
+    spec = counter_mod.sfx_spec(c)
+    if spec is None:
+        return []
+    key = spec["source"]
+    path = resolve_key(key)
+    if path is not None and path.is_dir():
+        key = pick.pick_file(key, seed=f"{uid}|s{position}|e{idx}|sfx", exts=pick.AUDIO_EXT)
+    return [motion_mod.sfx_entry(key, spec["volume"], t, 0.0, duration_ms, "counter")
+            for t in counter_mod.sfx_times(c, vals)]
 
 
 def _resolve_shadow(shadow: dict | None) -> dict | None:
@@ -404,13 +437,56 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     # --- elementos visuais ---
     words = (narration or {}).get("words") or []
     elements: list[dict[str, Any]] = []
+    D = (duration_ms or 0) / 1000
+    scene_motion = sc.get("motion") or {}
+    step = float(scene_motion.get("stagger") or 0) if "type" not in scene_motion else 0.0
+    group_n: dict[str, int] = {}
+    motion_sfx: list[dict] = []
+    prefix = f"scene {scene.position}"
     for i, el in enumerate(sc.get("visual_elements") or []):
         slot = f"el_{i:02d}"
-        timing = {} if is_image else {"start": el.get("start") or 0.0, "end": el.get("end"),
-                                      "animation": normalize_animation(el.get("animation")),
-                                      "motion": _element_motion(el.get("motion"))}
+        timing: dict[str, Any] = {}
+        offset = 0.0
+        if not is_image:
+            em = el.get("motion") or {}
+            grp = em.get("stagger_group") if "type" not in em else None
+            if grp:
+                offset = step * group_n.get(grp, 0)
+                group_n[grp] = group_n.get(grp, 0) + 1
+            try:
+                r_motion, events = _element_motion(el.get("motion"), words=words, D=D,
+                                                   path=f"visual_elements[{i}].motion", stagger=offset)
+            except motion_mod.MotionError as e:
+                raise ValueError(f"{prefix}: {e}") from None
+            motion_sfx += _motion_sfx(events, content.uid, scene.position, f"e{i}", duration_ms)
+            timing = {"start": el.get("start") or 0.0, "end": el.get("end"),
+                      "animation": normalize_animation(el.get("animation")), "motion": r_motion}
         base = {"placement": el.get("placement"), **timing}
         t = el["type"]
+        if t == "counter":
+            sub = {**SUBTITLE, **(settings.get("subtitle") or {})}
+            tb = {k: (el[k] if el.get(k) is not None else d) for k, d in TEXT_BOX.items()
+                  if k in ("padding", "radius", "background_color")}
+            m = el.get("motion") or {}
+            on_missing = (m.get("on_missing") if "type" not in m else None) or "proportional"
+            rm = base.get("motion")
+            vis = rm.get("visible") if rm and "tracks" in rm else None
+            cs = el.get("count_start")
+            try:
+                t0 = motion_mod.anchor_time(cs, words, D, on_missing, f"visual_elements[{i}].count_start")
+            except motion_mod.MotionError as e:
+                raise ValueError(f"{prefix}: {e}") from None
+            if t0 is None:
+                t0 = vis["from"] if vis else (base["start"] or 0.0)
+            else:
+                t0 += offset
+            vals = counter_mod.values(el, t0, D)
+            elements.append({"type": "counter", "values": vals,
+                             "font": {"key": el.get("font") or sub["font"]},
+                             "font_size": el.get("font_size") or sub["font_size"],
+                             "color": el.get("color") or sub["color"], **tb, **base})
+            motion_sfx += _counter_sfx(el, vals, content.uid, scene.position, i, duration_ms)
+            continue
         if t == "text_box":
             sub = {**SUBTITLE, **(settings.get("subtitle") or {})}  # defaults do text_box vêm da legenda (D4)
             tb = {k: (el[k] if el.get(k) is not None else d) for k, d in TEXT_BOX.items()}
@@ -460,7 +536,16 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             start_ms, anchor = _sfx_start_ms(fx, words, duration_ms, scene.position, i, jn_out or outro_f)
             vol = fx.get("volume")
             r_sfx.append({"key": key, "volume": 1.0 if vol is None else vol, "start_ms": start_ms, "anchor": anchor})
-        scene_body.update(duration_ms=duration_ms, narration=narration, motion=sc.get("motion"),
+        s_motion = sc.get("motion")
+        if s_motion and "type" not in s_motion:  # ações: tracks do fundo (+ sfx); só `stagger` = sem motion
+            try:
+                r = motion_mod.resolve(s_motion, words=words, D=D, path="motion", background=True)
+            except motion_mod.MotionError as e:
+                raise ValueError(f"{prefix}: {e}") from None
+            s_motion = r.motion
+            motion_sfx += _motion_sfx(r.sfx, content.uid, scene.position, "bg", duration_ms)
+        r_sfx += sorted(motion_sfx, key=lambda x: x["start_ms"])
+        scene_body.update(duration_ms=duration_ms, narration=narration, motion=s_motion,
                           filters=sc.get("filters"), sfx=r_sfx)
 
     resolved = {

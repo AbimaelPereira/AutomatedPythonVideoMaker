@@ -90,9 +90,18 @@ def test_job_falha_com_erro_do_studio(client, session, token, cstorage, monkeypa
 # ---------- E2E real ----------
 
 
+def _studio_accepts_v4() -> bool:
+    """O studio do repo só aceita resolved v4 depois do merge do motion por keyframes."""
+    from pathlib import Path
+
+    src = Path(__file__).resolve().parents[2] / "studio" / "studio" / "schema.py"
+    return src.exists() and "Literal[4]" in src.read_text()
+
+
 def _have_studio() -> bool:
     return bool(
         shutil.which("ffmpeg") and shutil.which("ffprobe") and shutil.which(shlex.split(settings.STUDIO_BIN)[0])
+        and _studio_accepts_v4()
     )
 
 

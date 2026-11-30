@@ -145,7 +145,7 @@ def test_desligada_transitions_sem_emenda_nem_bordas(client, session, token, cst
     _, sc = _run(client, session, token, _body([_d(), _d()]))
     for s in sc:
         tr = s.resolved["settings"]["transitions"]
-        assert s.resolved["version"] == 3
+        assert s.resolved["version"] == 4
         assert (tr["frames"], tr["out_frames"]) == (0, 0) and "intro" not in tr and "outro" not in tr
         assert "junction" not in s.resolved["settings"]
 
