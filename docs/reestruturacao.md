@@ -232,7 +232,6 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - **Performance do render**: entender os gargalos (vídeos com capítulos ficam lentos) e acelerar sem perder qualidade.
 
 ### Prepare e testes
-- Credenciais que faltam: Pollinations (sem crédito), Polly (AWS inválida), Google TTS e Veo (service account).
 - Testar de verdade: prepare concorrente em vários workers (html `animated` já testado no vídeo real de 2026-11-27).
 - Dados do teste E2E no banco `anonimo_reestruturacao`: usuários `e2e-*@example.com` (token na marca `default`) e contents "E2E prepare real", com arquivos em `storage/contents/`.
 
