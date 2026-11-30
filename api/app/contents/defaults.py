@@ -28,6 +28,19 @@ TTS_DEFAULTS: dict[str, dict[str, Any]] = {
 }
 DEFAULT_TTS_PROVIDER = "edge"
 
+# Remoção de silêncio da narração (`narration_fx.silence_removal`): preset -> parâmetros.
+SILENCE_PRESETS: dict[str, dict[str, Any]] = {
+    "tight": {"threshold_db": -45.0, "min_silence_ms": 600, "keep_silence_ms": 80},
+    "normal": {"threshold_db": -50.0, "min_silence_ms": 900, "keep_silence_ms": 110},
+    "relaxed": {"threshold_db": -55.0, "min_silence_ms": 1500, "keep_silence_ms": 140},
+}
+DEFAULT_SILENCE_PRESET = "normal"
+
+# Compressor da voz (`narration_fx.voice_fx.compressor`): defaults dos campos omitidos.
+COMPRESSOR_DEFAULTS: dict[str, Any] = {
+    "threshold_db": -18.0, "ratio": 4.0, "attack_ms": 20.0, "release_ms": 250.0, "makeup_db": 0.0,
+}
+
 SUBTITLE = {
     "enabled": False,
     "font": "assets/fonts/Inter/Inter-700.ttf",

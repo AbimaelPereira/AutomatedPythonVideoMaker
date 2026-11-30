@@ -241,6 +241,33 @@ class Transitions(Strict):
         return v
 
 
+class SilenceRemoval(Strict):
+    preset: Literal["tight", "normal", "relaxed"] | None = None
+    threshold_db: float | None = Field(None, ge=-90, le=0)
+    min_silence_ms: int | None = Field(None, ge=100)
+    keep_silence_ms: int | None = Field(None, ge=0)
+
+
+class Compressor(Strict):
+    threshold_db: float | None = Field(None, ge=-60, le=0)
+    ratio: float | None = Field(None, ge=1, le=20)
+    attack_ms: float | None = Field(None, gt=0)
+    release_ms: float | None = Field(None, gt=0)
+    makeup_db: float | None = Field(None, ge=0, le=24)
+
+
+class VoiceFx(Strict):
+    pitch_shift: float | None = Field(None, ge=0.5, le=2.0)
+    compressor: Annotated[float, Field(ge=1, le=20)] | Compressor | None = None  # número = ratio
+
+
+class NarrationFx(Strict):
+    """Pós-processamento da narração (só vídeo). `null` em qualquer camada desliga."""
+
+    silence_removal: SilenceRemoval | None = None
+    voice_fx: VoiceFx | None = None
+
+
 class Settings(Strict):
     tts: Tts | None = None
     subtitle: Subtitle | None = None
@@ -248,6 +275,7 @@ class Settings(Strict):
     transitions: Transitions | None = None
     placement: GlobalPlacement | None = None
     audio: AudioSettings | None = None
+    narration_fx: NarrationFx | None = None
 
 
 # ---------- elementos visuais ----------
@@ -400,7 +428,7 @@ class Output(Strict):
     quality: Literal["low", "medium", "high"] = "high"
 
 
-_IMAGE_FORBIDDEN_SETTINGS = ("tts", "subtitle", "transitions", "audio")
+_IMAGE_FORBIDDEN_SETTINGS = ("tts", "subtitle", "transitions", "audio", "narration_fx")
 _IMAGE_FORBIDDEN_SCENE = ("narration", "motion", "duration", "sfx")
 
 

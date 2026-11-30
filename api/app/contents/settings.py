@@ -46,7 +46,7 @@ def brand_settings(brand: Brand, request: ContentRequest) -> dict[str, Any]:
 
 
 # Campos da cena que são configuração (mesma forma de `Settings`); o resto é conteúdo da cena.
-SETTINGS_KEYS = ("tts", "subtitle", "background", "transitions", "placement", "audio")
+SETTINGS_KEYS = ("tts", "subtitle", "background", "transitions", "placement", "audio", "narration_fx")
 
 
 def _merge_tts(layers: list[dict[str, Any] | None]) -> dict[str, Any] | None:
