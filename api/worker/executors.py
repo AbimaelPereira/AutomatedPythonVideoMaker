@@ -101,6 +101,7 @@ def render_transition(session, job, content, scene, storage) -> None:
             raise RuntimeError(f"cena {s.position} sem output_key")
     manifest = {
         "version": 1, "type": _tr(scene)["type"], "frames": _t_frames(scene),
+        "flash_frames": int(_tr(scene).get("flash_frames") or 0),  # da cena A (nível do conteúdo)
         "quality": (content.settings or {}).get("output", {}).get("quality", "medium"),
         "a": {"position": scene.position, "key": scene.output_key},
         "b": {"position": nxt.position, "key": nxt.output_key},

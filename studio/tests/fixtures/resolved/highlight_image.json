@@ -1,0 +1,46 @@
+{
+  "version": 5,
+  "output": {
+    "ratio": "9:16",
+    "quality": "low",
+    "width": 360,
+    "height": 640
+  },
+  "settings": {
+    "placement": {
+      "safe_area": {
+        "top": 40,
+        "bottom": 120,
+        "side": 20
+      }
+    },
+    "background": {
+      "visual": {
+        "type": "color",
+        "color": "#336633"
+      }
+    }
+  },
+  "scene": {
+    "position": 1,
+    "chapter_position": null,
+    "visual_elements": [
+      {
+        "type": "highlight",
+        "color": "#FFE600",
+        "padding": 8,
+        "rotation": -2,
+        "softness": 1.5,
+        "radius": 6,
+        "opacity": 1,
+        "placement": {
+          "anchor": [
+            "center",
+            "center"
+          ],
+          "width": 220
+        }
+      }
+    ]
+  }
+}

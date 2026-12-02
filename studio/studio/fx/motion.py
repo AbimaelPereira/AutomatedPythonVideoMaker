@@ -51,7 +51,8 @@ def _chains(motion, label: str, W: int, H: int, D: float, out: str, rnd: str = "
 
 
 BG_PROPS = ("zoom", "x", "y", "rotation")
-ALL_PROPS = ("x", "y", "scale", "zoom", "rotation", "opacity", "blur")
+ALL_PROPS = ("x", "y", "scale", "zoom", "rotation", "opacity", "blur", "reveal_x", "reveal_y")
+REVEAL_MAX = 1.2
 _UNIT = re.compile(r"^(-?\d+(?:\.\d+)?)(px|%|vw|vh)$")
 
 
@@ -100,7 +101,9 @@ def check(motion, D: float | None = None, background: bool = False) -> None:
         for k in tr.keys:
             if D is not None and k.t > D + 1e-6:
                 raise InvalidInput(f"motion.{prop}: t={k.t} fora de [0, {D}]")
-            convert(k.v, prop, (1, 1), 1, 1)
+            v = convert(k.v, prop, (1, 1), 1, 1)
+            if prop.startswith("reveal_") and not 0 <= v <= REVEAL_MAX:
+                raise InvalidInput(f"motion.{prop}: valor {v} fora de [0, {REVEAL_MAX}]")
         if tr.loop is not None and tr.loop.to < tr.loop.from_:
             raise InvalidInput(f"motion.{prop}.loop: to < from")
         for k in tr.keys:
@@ -215,9 +218,11 @@ class MotionOut:
     visible: tuple[float, float] | None = None
 
 
-def element_motion(motion, label: str, rect, env: SceneEnv, out: str) -> MotionOut:
-    """Motion de elemento (preset ou tracks). Ordem: zoom -> rotation -> blur -> opacity [-> animation
-    -> scale, ver `scale_chain`] -> overlay (x/y/enable). Presets seguem o caminho antigo."""
+def element_motion(motion, label: str, rect, env: SceneEnv, out: str, reveal_box=None) -> MotionOut:
+    """Motion de elemento (preset ou tracks). Ordem: zoom -> reveal -> rotation -> blur -> opacity [-> animation
+    -> scale, ver `scale_chain`] -> overlay (x/y/enable). Presets seguem o caminho antigo.
+    `reveal_box` = (x, y, w, h) da caixa nominal dentro do raster (default: o raster todo); `reveal_x/y` = fração
+    da caixa (borda de recorte a x + v*w da esquerda / y + v*h do topo; `geq` no alfa com `T`)."""
     from ..layout import Rect
 
     if motion is None:
@@ -246,6 +251,20 @@ def element_motion(motion, label: str, rect, env: SceneEnv, out: str) -> MotionO
         chains.append(
             f"[{cur}]scale=w='{sw}':h='{sh}':eval=frame,"
             f"crop={cw}:{ch}:'trunc(({sw}-{cw})/4)*2':'trunc(({sh}-{ch})/4)*2',setsar=1[{o}]"
+        )
+        cur = o
+    rx, ry = (_prop_expr(motion, p, box, W, H, "T") for p in ("reveal_x", "reveal_y"))
+    conds = []
+    bx, by, bw, bh = reveal_box or (0, 0, cw, ch)
+    if not _is_const(rx, 1.0):
+        conds.append(f"gt({rx},0)*lt(X,{bx}+{bw}*({rx}))")
+    if not _is_const(ry, 1.0):
+        conds.append(f"gt({ry},0)*lt(Y,{by}+{bh}*({ry}))")
+    if conds:
+        o = nxt()
+        chains.append(
+            f"[{cur}]format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
+            f"a='alpha(X,Y)*({'*'.join(conds)})',format=rgba[{o}]"
         )
         cur = o
     rot = ex["rotation"]

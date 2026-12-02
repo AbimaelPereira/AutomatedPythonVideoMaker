@@ -1,16 +1,19 @@
 """`studio render-transition`: T quadros, assinatura igual à das cenas, catálogo, erros."""
 
 import json
+import os
+import shutil
 import subprocess
 
 import numpy as np
 import pytest
 from PIL import Image
 
-from conftest import FIXTURES, resolved_path
+from conftest import FIXTURES, GOLDEN, resolved_path
+from test_frame import psnr
 from studio.cli import main
 from studio.concat import _video_signature
-from studio.fx.transitions import CATALOG
+from studio.fx.transitions import CATALOG, EDGE_CATALOG
 
 pytestmark = pytest.mark.needs_ffmpeg
 
@@ -30,9 +33,9 @@ def scenes(tmp_path_factory):
     return d, outs
 
 
-def spec(d, outs, jtype, frames=T):
-    p = d / f"j_{jtype}_{frames}.json"
-    p.write_text(json.dumps({"version": 1, "type": jtype, "frames": frames, "quality": "low",
+def spec(d, outs, jtype, frames=T, flash=0):
+    p = d / f"j_{jtype}_{frames}_{flash}.json"
+    p.write_text(json.dumps({"version": 1, "type": jtype, "frames": frames, "flash_frames": flash, "quality": "low",
                              "a": {"position": 1, "key": outs[0].name}, "b": {"position": 2, "key": outs[1].name}}))
     return p
 
@@ -115,3 +118,72 @@ def test_transition_fractional_scene_exact_T(dur_ms, tmp_path, run_studio):
     code, res = run_studio("render-transition", "--input", spec(tmp_path, outs, "fade"), "--storage-root", tmp_path,
                            "--out", out)
     assert code == 0 and res["probe"]["frames"] == T, res
+
+
+CUSTOM = [t for t in CATALOG if t not in EDGE_CATALOG]
+
+
+@pytest.mark.parametrize("jtype", CUSTOM)
+def test_custom_flash(jtype, scenes, run_studio, tmp_path):
+    """T quadros, mesma assinatura, quadro do flash branco, último quadro ~ B."""
+    d, outs = scenes
+    out = tmp_path / "j.mp4"
+    code, res = run_studio("render-transition", "--input", spec(d, outs, jtype, flash=1), "--storage-root", d,
+                           "--out", out)
+    assert code == 0 and res["probe"]["frames"] == T, res
+    assert _video_signature(str(out), "ffprobe") == _video_signature(str(outs[0]), "ffprobe")
+    assert frame_rgb(out, 5, tmp_path).mean() > 250
+    last, b_last = frame_rgb(out, T - 1, tmp_path), frame_rgb(outs[1], T - 1, tmp_path)
+    mse = ((last - b_last) ** 2).mean()
+    assert 10 * np.log10(255**2 / max(mse, 1e-9)) >= 33  # reencode (crf 23, 2a geração) limita o PSNR a ~35
+
+
+def test_custom_errors(scenes, run_studio, tmp_path):
+    d, outs = scenes
+    out = tmp_path / "j.mp4"
+    assert run_studio("render-transition", "--input", spec(d, outs, "whip_left", frames=3), "--storage-root", d,
+                      "--out", out)[0] == 2
+    assert run_studio("render-transition", "--input", spec(d, outs, "whip_left", frames=5, flash=2),
+                      "--storage-root", d, "--out", out)[0] == 2
+
+
+@pytest.mark.parametrize("jtype,idx", [("whip_right", 4), ("zoom_in_through", 3), ("diagonal", 6)])
+def test_custom_frame_golden(jtype, idx, scenes, run_studio, tmp_path, update_golden):
+    d, outs = scenes
+    out = tmp_path / "j.mp4"
+    assert run_studio("render-transition", "--input", spec(d, outs, jtype, flash=1), "--storage-root", d,
+                      "--out", out)[0] == 0
+    png = tmp_path / "f.png"
+    subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(out), "-vf", f"select=eq(n\\,{idx})", "-frames:v", "1",
+                    str(png)], check=True)
+    golden = os.path.join(GOLDEN, f"transition_{jtype}_{idx}.png")
+    if update_golden:
+        shutil.copy(png, golden)
+    assert os.path.isfile(golden), "rode `pytest --update-golden`"
+    assert psnr(str(png), golden) >= 35.0
+
+
+def _edges_ok(arr, thr=10):
+    return min(arr[:, 0].mean(), arr[:, -1].mean(), arr[0].mean(), arr[-1].mean()) >= 0 and all(
+        e.mean() >= thr for e in (arr[:, 0], arr[:, -1], arr[0], arr[-1]))
+
+
+@pytest.mark.parametrize("jtype", ["whip_up", "whip_down", "whip_left", "whip_right", "diagonal"])
+def test_no_black_bands(jtype, scenes, run_studio, tmp_path):
+    """Nenhuma coluna/linha de borda preta (média < 10) em nenhum quadro (cenas de teste são claras/coloridas)."""
+    d, outs = scenes
+    out = tmp_path / "j.mp4"
+    assert run_studio("render-transition", "--input", spec(d, outs, jtype, flash=1), "--storage-root", d,
+                      "--out", out)[0] == 0
+    for n in range(T):
+        assert _edges_ok(frame_rgb(out, n, tmp_path)), f"{jtype} quadro {n}: faixa preta"
+
+
+def test_zoom_out_last_frame_is_b(scenes, run_studio, tmp_path):
+    d, outs = scenes
+    out = tmp_path / "j.mp4"
+    assert run_studio("render-transition", "--input", spec(d, outs, "zoom_out"), "--storage-root", d,
+                      "--out", out)[0] == 0
+    last, b = frame_rgb(out, T - 1, tmp_path), frame_rgb(outs[1], T - 1, tmp_path)
+    mse = ((last - b) ** 2).mean()
+    assert 10 * np.log10(255**2 / max(mse, 1e-9)) >= 35

@@ -1,7 +1,7 @@
 """`studio render-transition`: reencoda só a transição entre duas cenas (contrato 2026-11-28-transitions 3.4).
 
 Entrada: `transition.json` + os `output.mp4` das cenas. Saída: exatamente T quadros, mesma assinatura
-de vídeo das cenas (senão 4). Mistura os últimos T quadros de A com os primeiros T de B (xfade).
+de vídeo das cenas (senão 4). Mistura os últimos T quadros de A com os primeiros T de B (xfade ou composição por quadro de `fx/camera`).
 """
 
 import os
@@ -12,6 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 from .concat import _video_signature
 from .errors import FfmpegFailed, InvalidInput, MissingFile
 from .ffmpeg import run_ffmpeg
+from .fx import camera
 from .fx import transitions as fxt
 from .paths import resolve_key
 from .probe import probe
@@ -31,6 +32,7 @@ class TransitionSpec(_S):
     version: Literal[1] = 1
     type: str
     frames: int = Field(gt=0)
+    flash_frames: int = Field(0, ge=0, le=2)
     quality: Literal["low", "medium", "high"]
     a: TransitionScene
     b: TransitionScene
@@ -46,12 +48,12 @@ def parse_transition(data) -> TransitionSpec:
         raise InvalidInput(f"transition inválido: {errs}") from e
 
 
-def build_transition_graph(spec: TransitionSpec, n_a: int, fps: int) -> str:
+def build_transition_graph(spec: TransitionSpec, n_a: int, fps: int, W: int = 0, H: int = 0) -> str:
     T = spec.frames
     chains = [
         f"[0:v]trim=start_frame={n_a - T},setpts=PTS-STARTPTS,fps={fps},setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=-1,trim=end_frame={T}[a]",
         f"[1:v]trim=end_frame={T},setpts=PTS-STARTPTS,fps={fps},setsar=1,format=yuv420p,tpad=stop_mode=clone:stop=-1,trim=end_frame={T}[b]",
-        *fxt.apply(spec.type, T, fps),
+        *fxt.apply(spec.type, T, fps, W=W, H=H, flash=spec.flash_frames),
         "[j]format=yuv420p[vout]",
     ]
     return ";".join(chains)
@@ -61,6 +63,8 @@ def render_transition(data: dict, root: str, out: str, ffmpeg: str, ffprobe: str
     spec = parse_transition(data)
     fxt.check(spec.type)
     T = spec.frames
+    if spec.type not in fxt.XFADE:
+        camera.validate(T, spec.flash_frames)
     paths = []
     for s in (spec.a, spec.b):
         p = resolve_key(root, s.key)
@@ -80,7 +84,7 @@ def render_transition(data: dict, root: str, out: str, ffmpeg: str, ffprobe: str
     tmp = out + ".tmp"
     try:
         run_ffmpeg(ffmpeg, ["-i", paths[0], "-i", paths[1], "-filter_complex",
-                            build_transition_graph(spec, pa.frames, fps), "-map", "[vout]",
+                            build_transition_graph(spec, pa.frames, fps, pa.width, pa.height), "-map", "[vout]",
                             "-frames:v", str(T), "-r", str(fps), *encode_args(spec.quality),
                             "-force_key_frames", "expr:eq(n,0)", "-movflags", "+faststart", "-f", "mp4", tmp])
         os.replace(tmp, out)

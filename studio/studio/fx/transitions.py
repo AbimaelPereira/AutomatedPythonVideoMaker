@@ -1,6 +1,7 @@
 """Transições (contrato 2026-11-28-transitions): catálogo `xfade`, mistura entre cenas e intro/outro contra cor.
 
-Nomes = transições do filtro `xfade` do ffmpeg 4.4 (+ `hblur`). `zoomin` não existe no 4.4.
+Nomes = transições do filtro `xfade` do ffmpeg 4.4 (+ `hblur`; `zoomin` não existe no 4.4) e as de câmera de `camera.py`.
+`EDGE_CATALOG` = só xfade (intro/outro).
 - `apply`: par de cenas (`render-transition`): últimos T quadros de A com os primeiros T de B.
 - `apply_edges`: intro (cor -> primeiros I quadros da cena) e outro (últimos O quadros -> cor); N inalterado.
 """
@@ -10,8 +11,12 @@ import re
 from ..context import SceneEnv
 from ..errors import Unsupported
 
+EDGE_CATALOG = ("fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright",
+                "slideup", "slidedown", "circleopen", "smoothleft", "hblur")
 CATALOG = ("fade", "fadeblack", "fadewhite", "dissolve", "wipeleft", "wiperight", "slideleft", "slideright",
-           "slideup", "slidedown", "circleopen", "smoothleft", "hblur")
+           "slideup", "slidedown", "circleopen", "smoothleft", "hblur",
+           "whip_up", "whip_down", "whip_left", "whip_right", "zoom_in_through", "zoom_out", "diagonal")
+XFADE = EDGE_CATALOG
 
 COLOR_RE = re.compile(r"^(#[0-9a-fA-F]{6}|[a-zA-Z]+)$")
 
@@ -21,8 +26,19 @@ def check(ttype: str) -> None:
         raise Unsupported(f"transitions.type={ttype}")
 
 
-def apply(ttype: str, frames: int, fps: int, a: str = "a", b: str = "b", out: str = "j") -> list[str]:
-    """Chain xfade com offset 0 e duração T/fps; `[a]` e `[b]` já com T quadros cada."""
+def check_edge(ttype: str) -> None:
+    """intro/outro: só os xfade."""
+    if ttype not in EDGE_CATALOG:
+        raise Unsupported(f"transitions.type={ttype} (intro/outro)")
+
+
+def apply(ttype: str, frames: int, fps: int, a: str = "a", b: str = "b", out: str = "j",
+          W: int = 0, H: int = 0, flash: int = 0) -> list[str]:
+    """Par de cenas; `[a]` e `[b]` já com T quadros cada. xfade (offset 0, duração T/fps) ou `fx/camera`."""
+    if ttype not in XFADE:
+        from . import camera
+
+        return camera.apply(ttype, frames, fps, W, H, flash, a, b, out)
     return [f"[{a}][{b}]xfade=transition={ttype}:duration={frames / fps:.6f}:offset=0[{out}]"]
 
 

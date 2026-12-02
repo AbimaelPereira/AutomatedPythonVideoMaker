@@ -6,7 +6,7 @@ from pydantic import ValidationError
 from app.contents.resolved import ResolvedImageScene, ResolvedVideoScene
 
 VIDEO = {
-    "version": 4,
+    "version": 5,
     "output": {"ratio": "9:16", "quality": "high", "width": 1080, "height": 1920},
     "settings": {
         "tts": {"provider": "edge", "voice": "pt-BR-AntonioNeural", "rate": "+15%", "pitch": "+0Hz"},
@@ -36,7 +36,7 @@ VIDEO = {
     },
 }
 IMAGE = {
-    "version": 4,
+    "version": 5,
     "output": {"ratio": "4:5", "quality": "high", "width": 1080, "height": 1350},
     "settings": {"placement": {"safe_area": {"top": 0, "bottom": 0, "side": 0}},
                  "background": {"audio": None, "visual": {"type": "image", "key": "assets/images/1.png",

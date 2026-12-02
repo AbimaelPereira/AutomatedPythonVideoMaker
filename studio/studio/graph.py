@@ -97,7 +97,7 @@ def build_scene_graph(
         chains.extend(out.chains)
         rect, lab = out.rect, ec.label
         emo = getattr(el, "motion", None)
-        mo = motion.element_motion(emo, lab, rect, env, f"{ec.prefix}m")
+        mo = motion.element_motion(emo, lab, rect, env, f"{ec.prefix}m", out.extra.get("reveal_box"))
         chains.extend(mo.chains)
         lab, vrect = mo.label, mo.rect
         start = getattr(el, "start", 0.0) or 0.0

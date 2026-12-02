@@ -1,0 +1,167 @@
+{
+  "version": 5,
+  "output": {
+    "ratio": "9:16",
+    "quality": "low",
+    "width": 360,
+    "height": 640
+  },
+  "settings": {
+    "tts": {
+      "provider": "edge",
+      "voice": "pt-BR-AntonioNeural"
+    },
+    "subtitle": {
+      "enabled": false,
+      "font": {
+        "key": "assets/fonts/Inter/Inter-700.ttf"
+      },
+      "font_size": 30,
+      "color": "#FFFFFF",
+      "highlight_color": "#FFDD00",
+      "stroke_color": "#000000",
+      "stroke_width": 3,
+      "placement": {
+        "anchor": [
+          "center",
+          "bottom"
+        ],
+        "region": "90%"
+      },
+      "style": "classic",
+      "max_words": 3
+    },
+    "transitions": {
+      "type": "fade",
+      "frames": 0,
+      "out_frames": 0,
+      "intro": null,
+      "outro": null
+    },
+    "placement": {
+      "safe_area": {
+        "top": 40,
+        "bottom": 120,
+        "side": 20
+      }
+    },
+    "background": {
+      "visual": {
+        "type": "color",
+        "color": "#1B3A5C"
+      }
+    }
+  },
+  "scene": {
+    "position": 1,
+    "chapter_position": null,
+    "duration_ms": 3000,
+    "narration": {
+      "text": "Isto é um teste de legenda com várias palavras para quebrar linhas.",
+      "audio_key": "contents/u1/scenes/01/narration.wav",
+      "timestamps_source": "native",
+      "words": [
+        {
+          "word": "Isto",
+          "start_ms": 200,
+          "end_ms": 400
+        },
+        {
+          "word": "é",
+          "start_ms": 420,
+          "end_ms": 620
+        },
+        {
+          "word": "um",
+          "start_ms": 640,
+          "end_ms": 840
+        },
+        {
+          "word": "teste",
+          "start_ms": 860,
+          "end_ms": 1060
+        },
+        {
+          "word": "de",
+          "start_ms": 1080,
+          "end_ms": 1280
+        },
+        {
+          "word": "legenda",
+          "start_ms": 1300,
+          "end_ms": 1500
+        },
+        {
+          "word": "com",
+          "start_ms": 1520,
+          "end_ms": 1720
+        },
+        {
+          "word": "várias",
+          "start_ms": 1740,
+          "end_ms": 1940
+        },
+        {
+          "word": "palavras",
+          "start_ms": 1960,
+          "end_ms": 2160
+        },
+        {
+          "word": "para",
+          "start_ms": 2180,
+          "end_ms": 2380
+        },
+        {
+          "word": "quebrar",
+          "start_ms": 2400,
+          "end_ms": 2600
+        },
+        {
+          "word": "linhas.",
+          "start_ms": 2620,
+          "end_ms": 2820
+        }
+      ]
+    },
+    "visual_elements": [
+      {
+        "type": "text_reveal",
+        "text": "O segredo do dinheiro mora aqui",
+        "unit": "word",
+        "reveal_t": 1.0,
+        "font": {
+          "key": "assets/fonts/Inter/Inter-700.ttf"
+        },
+        "font_size": 44,
+        "color": "#FFFFFF",
+        "stagger_frames": 2.0,
+        "unit_duration_frames": 3,
+        "blur_from": 8,
+        "rise_px": 24,
+        "ease": "out_cubic",
+        "shadow": {
+          "color": "#000000A0",
+          "blur": 6,
+          "dx": 0,
+          "dy": 4
+        },
+        "align": "center",
+        "stroke_color": null,
+        "stroke_width": 0,
+        "placement": {
+          "anchor": [
+            "center",
+            "center"
+          ]
+        },
+        "start": 0.0,
+        "end": null,
+        "animation": null,
+        "motion": null
+      }
+    ],
+    "motion": null,
+    "filters": null,
+    "sfx": []
+  }
+}

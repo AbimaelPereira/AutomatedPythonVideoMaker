@@ -77,6 +77,7 @@ class RTransitions(_S):
     type: str = "fade"
     frames: int = Field(0, ge=0)
     out_frames: int = Field(0, ge=0)
+    flash_frames: int = Field(0, ge=0, le=2)
     intro: RTransitionEdge | None = None
     outro: RTransitionEdge | None = None
 
@@ -258,6 +259,8 @@ class RTracks(_S):
     rotation: RTrack | None = None
     opacity: RTrack | None = None
     blur: RTrack | None = None
+    reveal_x: RTrack | None = None
+    reveal_y: RTrack | None = None
 
 
 class RVisible(_S):
@@ -326,6 +329,47 @@ class _CounterFields(_S):
         return self
 
 
+class RRevealShadow(_S):
+    color: str
+    blur: float = Field(0.0, ge=0, le=50)
+    dx: float = 0.0
+    dy: float = 0.0
+
+
+class _TextRevealFields(_S):
+    """`text_reveal` (contrato 2026-12-02): letra/palavra com fade + blur + subida; `reveal_t` = s absolutos da cena."""
+    type: Literal["text_reveal"]
+    text: str
+    unit: Literal["letter", "word"] = "word"
+    reveal_t: float = Field(0.0, ge=0)
+    font: KeyRef | None = None
+    font_size: int | None = Field(None, gt=0)
+    color: str | None = None
+    stagger_frames: float | None = Field(None, ge=0)  # None: 1 (letra) / 2 (palavra)
+    unit_duration_frames: int | None = Field(None, ge=1, le=30)  # None: 4 (letra) / 3 (palavra)
+    blur_from: float = Field(6.0, ge=0, le=40)
+    rise_px: float = Field(20.0, ge=-200, le=200)
+    ease: str = "out_cubic"
+    shadow: RRevealShadow | None = None
+    align: Literal["left", "center", "right"] = "center"
+    stroke_color: str | None = None
+    stroke_width: int = Field(0, ge=0)
+
+
+class _HighlightFields(_S):
+    """Retângulo marca-texto (cor sólida); revelado por `reveal_x`."""
+    type: Literal["highlight"]
+    color: str
+    padding: int = Field(8, ge=0, le=200)
+    rotation: float = Field(0.0, ge=-5, le=5)
+    softness: float = Field(1.0, ge=0, le=10)
+    radius: int = Field(0, ge=0, le=100)
+    opacity: float = Field(1.0, ge=0, le=1)
+    text: str | None = None  # texto que o marca-texto cobre (mede a caixa; exige font/font_size)
+    font: KeyRef | None = None
+    font_size: int | None = Field(None, gt=0)
+
+
 class _DirFields(_S):
     type: Literal["directory"]
     source: str | None = None
@@ -345,6 +389,18 @@ class ResolvedDirectoryElement(_DirFields, _Timing, _ElBase):
 
 
 class ResolvedCounter(_CounterFields, _Timing, _ElBase):
+    pass
+
+
+class ResolvedTextReveal(_TextRevealFields, _Timing, _ElBase):
+    pass
+
+
+class ResolvedHighlight(_HighlightFields, _Timing, _ElBase):
+    pass
+
+
+class ResolvedImageHighlight(_HighlightFields, _ElBase):
     pass
 
 
@@ -371,7 +427,8 @@ class ResolvedVideoSceneBody(_S):
     narration: RNarration | None = None
     visual_elements: list[
         Annotated[
-            ResolvedMediaElement | ResolvedTextBox | ResolvedDirectoryElement | ResolvedCounter,
+            ResolvedMediaElement | ResolvedTextBox | ResolvedDirectoryElement | ResolvedCounter
+            | ResolvedTextReveal | ResolvedHighlight,
             Field(discriminator="type"),
         ]
     ]
@@ -385,21 +442,22 @@ class ResolvedImageSceneBody(_S):
     chapter_position: int | None = Field(None, ge=1)
     visual_elements: list[
         Annotated[
-            ResolvedImageMediaElement | ResolvedImageTextBox | ResolvedImageDirectoryElement | ResolvedImageCounter,
+            ResolvedImageMediaElement | ResolvedImageTextBox | ResolvedImageDirectoryElement | ResolvedImageCounter
+            | ResolvedImageHighlight,
             Field(discriminator="type"),
         ]
     ]
 
 
 class ResolvedVideoScene(_S):
-    version: Literal[3, 4] = 4
+    version: Literal[3, 4, 5] = 5
     output: ROutput
     settings: RVideoSettings
     scene: ResolvedVideoSceneBody
 
 
 class ResolvedImageScene(_S):
-    version: Literal[3, 4] = 4
+    version: Literal[3, 4, 5] = 5
     output: ROutput
     settings: RImageSettings
     scene: ResolvedImageSceneBody
@@ -439,7 +497,7 @@ def check_supported(r: Resolved) -> None:
     """
     from . import ass
     from .elements import REGISTRY
-    from .fx import animation, filters, motion, transitions
+    from .fx import animation, easing, filters, motion, transitions
 
     D = r.scene.duration_ms / 1000 if isinstance(r, ResolvedVideoScene) else None
     for el in r.scene.visual_elements:
@@ -456,6 +514,11 @@ def check_supported(r: Resolved) -> None:
             motion.check(emo, D=D, background=False)
             if not motion.element_supported(emo):
                 raise Unsupported("visual_element.motion")
+        if el.type == "text_reveal":
+            if el.ease not in easing.CATALOG:
+                raise Unsupported(f"easing={el.ease}")
+            if D is not None and el.reveal_t > D + 1e-6:
+                raise InvalidInput("text_reveal.reveal_t fora de [0, D]")
         if el.type == "counter":
             for v in el.values:
                 if D is not None and v.t > D:
@@ -467,6 +530,6 @@ def check_supported(r: Resolved) -> None:
             transitions.check(tr.type)
         for edge in (tr.intro, tr.outro):
             if edge is not None:
-                transitions.check(edge.type)
+                transitions.check_edge(edge.type)
         motion.check(r.scene.motion, D=D, background=True)
         ass.check_subtitle(r.settings.subtitle)

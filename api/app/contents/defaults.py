@@ -61,15 +61,28 @@ SUBTITLE_SHADOW = {"color": "#000000", "opacity": 0.6, "blur": 6, "offset": [0, 
 TEXT_BOX = {"padding": 24, "radius": 16, "align": "center", "stroke_color": None, "stroke_width": 0,
             "background_color": None}
 
+# text_reveal: defaults por `unit` e comuns (font/font_size/color vêm da legenda, como o text_box).
+TEXT_REVEAL = {
+    "letter": {"stagger_frames": 1.0, "unit_duration_frames": 4},
+    "word": {"stagger_frames": 2.0, "unit_duration_frames": 3},
+    "blur_from": 6, "rise_px": 20, "ease": "out_cubic",
+    "shadow": {"color": "#00000080", "blur": 6, "dx": 0, "dy": 4},
+}
+
+# highlight: defaults dos campos omitidos.
+HIGHLIGHT = {"padding": 8, "rotation": 0, "softness": 1, "radius": 0, "opacity": 1}
+
 # animation de elemento
 ANIMATION_DURATION_MS = 400
 MOTION_INTENSITY = 0.1
 
 # Transições: `duration` 0 = mistura entre cenas desligada (T = round(duration * TRANSITION_FPS) frames);
+# `flash_frames` (0..2) = quadros brancos no centro das transições de câmera;
 # `intro`/`outro` = xfade contra cor no início da 1ª cena / fim da última (duration 0 = desligado).
 TRANSITIONS = {
     "type": "fade",
     "duration": 0,
+    "flash_frames": 0,
     "intro": {"type": "fade", "duration": 0, "color": "black"},
     "outro": {"type": "fade", "duration": 0, "color": "black"},
 }

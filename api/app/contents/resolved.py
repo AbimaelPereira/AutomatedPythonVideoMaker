@@ -13,8 +13,9 @@ from app.contents.schemas import SubtitlePlacement, Tts, VisualPlacement
 
 # 3: transitions unificado (frames/out_frames/intro/outro; sem junction).
 # 4: motion por keyframes (`RMotion` = preset | tracks), elemento `counter`, `RSfx.anchor` motion/counter.
+# 5: transições de câmera (`transitions.flash_frames`), elementos `text_reveal`/`highlight`, tracks `reveal_x`/`reveal_y`.
 # Versões antigas não validam mais: re-prepare.
-RESOLVED_VERSION = 4
+RESOLVED_VERSION = 5
 
 
 class _S(BaseModel):
@@ -67,6 +68,7 @@ class RTransitions(_S):
     type: str
     frames: int = Field(ge=0)
     out_frames: int = Field(ge=0)
+    flash_frames: int = Field(0, ge=0, le=2)  # a API omite quando 0
     intro: REdge | None = None
     outro: REdge | None = None
 
@@ -340,6 +342,70 @@ class ResolvedCounter(_Timing, _ElBase):
         return self
 
 
+class RRevealShadow(_S):
+    color: str
+    blur: int = Field(ge=0, le=50)
+    dx: int
+    dy: int
+
+
+class _RevealFields(_S):
+    type: Literal["text_reveal"]
+    text: str = Field(min_length=1)
+    unit: Literal["letter", "word"]
+    reveal_t: float = Field(ge=0)  # s absolutos da cena (0 <= reveal_t <= duração, conferido no corpo da cena)
+    font: KeyRef
+    font_size: int = Field(gt=0)
+    color: str
+    stagger_frames: float = Field(ge=0)
+    unit_duration_frames: int = Field(ge=1, le=30)
+    blur_from: float = Field(ge=0, le=40)
+    rise_px: float = Field(ge=-200, le=200)
+    ease: str
+    shadow: RRevealShadow | None = None
+    align: Literal["left", "center", "right"]
+    stroke_color: str | None = None
+    stroke_width: int = Field(0, ge=0)
+
+    @field_validator("ease")
+    @classmethod
+    def _ease(cls, v):
+        if v not in EASINGS:
+            raise ValueError(f"easing fora do catálogo: {v}")
+        return v
+
+
+class _HighlightFields(_S):
+    type: Literal["highlight"]
+    color: str
+    padding: int = Field(8, ge=0, le=200)
+    rotation: float = Field(0, ge=-5, le=5)
+    softness: float = Field(1, ge=0, le=10)
+    radius: int = Field(0, ge=0, le=100)
+    opacity: float = Field(1, ge=0, le=1)
+    text: str | None = Field(None, min_length=1)
+    font: KeyRef | None = None
+    font_size: int | None = Field(None, gt=0)
+
+    @model_validator(mode="after")
+    def _text_com_fonte(self):
+        if self.text is not None and (self.font is None or self.font_size is None):
+            raise ValueError("highlight com `text` exige `font` e `font_size`")
+        return self
+
+
+class ResolvedTextReveal(_RevealFields, _Timing, _ElBase):
+    pass
+
+
+class ResolvedHighlight(_HighlightFields, _Timing, _ElBase):
+    pass
+
+
+class ResolvedImageHighlight(_HighlightFields, _ElBase):
+    pass
+
+
 class ResolvedMediaElement(_MediaFields, _Timing, _ElBase):
     pass
 
@@ -376,7 +442,8 @@ class ResolvedVideoSceneBody(_S):
     chapter_position: int | None = Field(None, ge=1)
     duration_ms: int = Field(gt=0)
     narration: RNarration | None = None
-    visual_elements: list[ResolvedMediaElement | ResolvedDirectoryElement | ResolvedTextBox | ResolvedCounter]
+    visual_elements: list[ResolvedMediaElement | ResolvedDirectoryElement | ResolvedTextBox | ResolvedCounter
+                          | ResolvedTextReveal | ResolvedHighlight]
     sfx: list[RSfx] = Field(default_factory=list)
     motion: RMotion | None = None
     filters: list[str] | None = None
@@ -385,11 +452,11 @@ class ResolvedVideoSceneBody(_S):
 class ResolvedImageSceneBody(_S):
     position: int = Field(ge=1)
     chapter_position: int | None = Field(None, ge=1)
-    visual_elements: list[ResolvedImageMediaElement | ResolvedImageTextBox]
+    visual_elements: list[ResolvedImageMediaElement | ResolvedImageTextBox | ResolvedImageHighlight]
 
 
 class ResolvedVideoScene(_S):
-    version: Literal[4] = RESOLVED_VERSION
+    version: Literal[5] = RESOLVED_VERSION
     output: ROutput
     settings: RVideoSettings
     scene: ResolvedVideoSceneBody
@@ -401,6 +468,8 @@ class ResolvedVideoScene(_S):
         if v is not None and v.type == "directory" and segments_total(v.segments) != dur:
             raise ValueError(f"background.visual.segments soma {segments_total(v.segments)} ms, esperado {dur}")
         for i, el in enumerate(self.scene.visual_elements):
+            if el.type == "text_reveal" and el.reveal_t > dur / 1000:
+                raise ValueError(f"visual_elements[{i}].reveal_t ({el.reveal_t}) maior que a duração da cena")
             if el.type == "directory":
                 want = element_target_ms(el.start, el.end, dur)
                 if segments_total(el.segments) != want:
@@ -410,7 +479,7 @@ class ResolvedVideoScene(_S):
 
 
 class ResolvedImageScene(_S):
-    version: Literal[4] = RESOLVED_VERSION
+    version: Literal[5] = RESOLVED_VERSION
     output: ROutput
     settings: RImageSettings
     scene: ResolvedImageSceneBody

@@ -16,6 +16,7 @@ from app.contents import counter as counter_mod
 from app.contents import motion as motion_mod
 from app.contents.defaults import (
     ANIMATION_DURATION_MS, DEFAULT_SCENE_DURATION, FILL, TRANSITION_FPS, MOTION_INTENSITY, SUBTITLE, SUBTITLE_SHADOW, TEXT_BOX,
+    HIGHLIGHT, TEXT_REVEAL,
     output_size,
 )
 from app.contents.models import Chapter, Content, Scene
@@ -432,6 +433,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
 
         r_settings.update(tts=tts_resolved, subtitle=sub, audio=settings["audio"], transitions={
             "type": jn_type, "frames": jn_total, "out_frames": jn_out,
+            "flash_frames": int(tr.get("flash_frames") or 0),  # só no nível do conteúdo (422 em capítulo/cena)
             "intro": _edge("intro", intro_f), "outro": _edge("outro", outro_f)})
 
     # --- elementos visuais ---
@@ -486,6 +488,48 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
                              "font_size": el.get("font_size") or sub["font_size"],
                              "color": el.get("color") or sub["color"], **tb, **base})
             motion_sfx += _counter_sfx(el, vals, content.uid, scene.position, i, duration_ms)
+            continue
+        if t == "text_reveal":
+            sub = {**SUBTITLE, **(settings.get("subtitle") or {})}
+            m = el.get("motion") or {}
+            on_missing = (m.get("on_missing") if "type" not in m else None) or "proportional"
+            rm = base.get("motion")
+            vis = rm.get("visible") if rm and "tracks" in rm else None
+            try:
+                t0 = motion_mod.anchor_time(el.get("reveal_start"), words, D, on_missing,
+                                            f"visual_elements[{i}].reveal_start")
+            except motion_mod.MotionError as e:
+                raise ValueError(f"{prefix}: {e}") from None
+            if t0 is None:
+                t0 = vis["from"] if vis else (base["start"] or 0.0)
+            else:
+                t0 += offset
+            letter = el.get("unit") == "letter"
+            d = TEXT_REVEAL["letter" if letter else "word"]
+            pick_ = lambda k: el[k] if el.get(k) is not None else TEXT_REVEAL[k]  # noqa: E731
+            shadow = el.get("shadow")
+            elements.append({
+                "type": "text_reveal", "text": el["text"], "unit": "letter" if letter else "word",
+                "reveal_t": round(min(D, max(0.0, t0)), 4),
+                "font": {"key": el.get("font") or sub["font"]},
+                "font_size": el.get("font_size") or sub["font_size"],
+                "color": el.get("color") or sub["color"],
+                "stagger_frames": float(el["stagger_frames"] if el.get("stagger_frames") is not None
+                                        else d["stagger_frames"]),
+                "unit_duration_frames": el.get("unit_duration_frames") or d["unit_duration_frames"],
+                "blur_from": pick_("blur_from"), "rise_px": pick_("rise_px"), "ease": pick_("ease"),
+                "shadow": None if shadow is None else {**TEXT_REVEAL["shadow"], **shadow},
+                "align": el.get("align") or TEXT_BOX["align"],
+                "stroke_color": el.get("stroke_color"), "stroke_width": el.get("stroke_width") or 0, **base})
+            continue
+        if t == "highlight":
+            hl = {"type": "highlight", "color": el["color"],
+                  **{k: (el[k] if el.get(k) is not None else d) for k, d in HIGHLIGHT.items()}}
+            if el.get("text"):
+                sub = {**SUBTITLE, **(settings.get("subtitle") or {})}
+                hl.update(text=el["text"], font={"key": el.get("font") or sub["font"]},
+                          font_size=el.get("font_size") or sub["font_size"])
+            elements.append({**hl, **base})
             continue
         if t == "text_box":
             sub = {**SUBTITLE, **(settings.get("subtitle") or {})}  # defaults do text_box vêm da legenda (D4)
@@ -567,6 +611,8 @@ def _drop_null_v2_keys(data: dict[str, Any]) -> None:
     para o studio (extra=forbid) e para o schema da API (default None)."""
     tr = data["settings"].get("transitions")
     if tr is not None:
+        if not tr.get("flash_frames"):
+            tr.pop("flash_frames", None)
         for k in ("intro", "outro"):
             if tr.get(k) is None:
                 tr.pop(k, None)

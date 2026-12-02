@@ -120,19 +120,48 @@ def test_redo_com_duration_na_cena_422(client, session, token, cstorage):
     assert r.status_code == 422
 
 
-def test_catalogo_api_igual_ao_studio():
+def _studio_literal(name: str):
     import ast
     from pathlib import Path
 
-    from app.contents.catalogs import TRANSITION_TYPES
-
     src = Path(__file__).resolve().parents[2] / "studio" / "studio" / "fx" / "transitions.py"
-    cat = None
     for node in ast.parse(src.read_text()).body:
-        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "CATALOG" for t in node.targets):
-            cat = ast.literal_eval(node.value)
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == name for t in node.targets):
+            return ast.literal_eval(node.value)
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", None) == name:
+            return ast.literal_eval(node.value)
+    return None
+
+
+def test_catalogo_api_igual_ao_studio():
+    from app.contents.catalogs import TRANSITION_EDGE_TYPES, TRANSITION_TYPES
+
+    cat, edge = _studio_literal("CATALOG"), _studio_literal("EDGE_CATALOG")
     assert cat is not None, "CATALOG não encontrado no studio"
-    assert set(cat) == set(TRANSITION_TYPES)
+    assert edge is not None, "EDGE_CATALOG não encontrado no studio"
+    assert set(cat) == set(TRANSITION_TYPES) and len(TRANSITION_TYPES) == 20
+    assert set(edge) == set(TRANSITION_EDGE_TYPES) and len(TRANSITION_EDGE_TYPES) == 13
+
+
+def test_tipos_de_camera_no_pedido_e_flash_frames():
+    for t in ("whip_up", "whip_down", "whip_left", "whip_right", "zoom_in_through", "zoom_out", "diagonal"):
+        ContentRequest.model_validate(_body([_d({"transitions": {"type": t}})], settings={"transitions": {"type": t}}))
+    ContentRequest.model_validate(_body([_d()], settings={"transitions": {"type": "whip_left", "flash_frames": 2}}))
+    ContentRequest.model_validate(_body([_d()], settings={"transitions": {"flash_frames": 0}}))
+
+
+def test_flash_frames_invalido_422():
+    _bad(_body([_d()], settings={"transitions": {"flash_frames": 3}}))
+    _bad(_body([_d()], settings={"transitions": {"flash_frames": -1}}))
+    _bad(_body([_d({"transitions": {"flash_frames": 1}})]))
+    ch = [{"title": "c", "settings": {"transitions": {"flash_frames": 1}}, "scenes": [_d()]}]
+    _bad(_body(None, chapters=ch))
+
+
+def test_intro_outro_so_xfade_422():
+    _bad(_body([_d()], settings={"transitions": {"intro": {"type": "whip_up"}}}))
+    _bad(_body([_d()], settings={"transitions": {"outro": {"type": "diagonal"}}}))
+    ContentRequest.model_validate(_body([_d()], settings={"transitions": {"intro": {"type": "circleopen"}}}))
 
 
 # ---- A2: resolved ----
@@ -145,7 +174,7 @@ def test_desligada_transitions_sem_emenda_nem_bordas(client, session, token, cst
     _, sc = _run(client, session, token, _body([_d(), _d()]))
     for s in sc:
         tr = s.resolved["settings"]["transitions"]
-        assert s.resolved["version"] == 4
+        assert s.resolved["version"] == 5
         assert (tr["frames"], tr["out_frames"]) == (0, 0) and "intro" not in tr and "outro" not in tr
         assert "junction" not in s.resolved["settings"]
 
@@ -329,6 +358,34 @@ def test_executores_fake_emenda_none_sem_arquivo(client, session, token, cstorag
     assert all(j.status == "done" for j in _jobs(session, c))
     jd = cstorage / "contents" / c.uid / "transitions"
     assert not (jd / "01-02.mp4").exists() and (jd / "02-03.mp4").is_file()
+
+
+def test_flash_frames_no_resolved_e_no_manifest(client, session, token, cstorage, monkeypatch):
+    from app.core.config import settings as cfg
+    from worker import executors
+    from worker.storage import LocalStorage
+
+    calls = []
+    b = _body([_d(), _d(), _d()], settings={"transitions": {"type": "whip_left", "duration": 0.4, "flash_frames": 1}})
+    c = _create(client, session, token, b)
+    drain(session, content_id=c.id)
+    scenes = list(session.scalars(select(Scene).where(Scene.content_id == c.id).order_by(Scene.position)))
+    for s in scenes:
+        ResolvedVideoScene.model_validate(s.resolved)
+        assert s.resolved["version"] == 5
+        tr = s.resolved["settings"]["transitions"]
+        assert (tr["type"], tr["frames"], tr["flash_frames"]) == ("whip_left", 12, 1)
+        s.output_key = f"contents/{c.uid}/scenes/{s.position:02d}/output.mp4"
+    monkeypatch.setattr(executors, "run_studio", lambda cmd, args, stdin=None: calls.append((cmd, stdin)) or {"ok": True, "elapsed_ms": 1})
+    monkeypatch.setattr(cfg, "FAKE_STUDIO", False)
+    executors.render_transition(session, Job(content_id=c.id, type="x"), c, scenes[0], LocalStorage())
+    cmd, man = calls[-1]
+    assert cmd == "render-transition" and (man["type"], man["frames"], man["flash_frames"]) == ("whip_left", 12, 1)
+
+
+def test_sem_flash_omitido_no_resolved_e_manifest_zero(client, session, token, cstorage):
+    _, sc = _run(client, session, token, _body([_d(), _d()], settings=JD))
+    assert all("flash_frames" not in s.resolved["settings"]["transitions"] for s in sc)
 
 
 def test_executores_manifestos_com_transitions(client, session, token, cstorage, monkeypatch):

@@ -304,8 +304,72 @@ def main_v4():
             json.dump(data, f, indent=2, ensure_ascii=False)
 
 
+# ---- v5: câmera, text_reveal, highlight, reveal_x/y
+def _v5(bg=None, **scene):
+    c = base_video(bg or {"type": "color", "color": "#1B3A5C"})
+    c["version"] = 5
+    c["settings"]["subtitle"]["enabled"] = False
+    c["scene"]["duration_ms"] = 3000
+    c["scene"].update(scene)
+    return c
+
+
+def _reveal(**kw):
+    el = {
+        "type": "text_reveal", "text": "O segredo do dinheiro", "unit": "letter", "reveal_t": 1.0,
+        "font": {"key": FONT}, "font_size": 44, "color": "#FFFFFF", "stagger_frames": 1.0,
+        "unit_duration_frames": 4, "blur_from": 8, "rise_px": 24, "ease": "out_cubic",
+        "shadow": None, "align": "center", "stroke_color": None, "stroke_width": 0,
+        "placement": {"anchor": ["center", "center"]}, "start": 0.0, "end": None, "animation": None, "motion": None,
+    }
+    el.update(kw)
+    return el
+
+
+WIPE = [0, .11, .30, .49, .65, .79, .89, .96, 1.01, 1.03, 1.04, 1.03, 1.02, 1.01, 1.00]
+
+
+def v5_cases():
+    cases = {}
+    cases["text_reveal_letter"] = _v5(visual_elements=[_reveal()])
+    cases["text_reveal_word"] = _v5(visual_elements=[_reveal(
+        unit="word", stagger_frames=2.0, unit_duration_frames=3, text="O segredo do dinheiro mora aqui",
+        shadow={"color": "#000000A0", "blur": 6, "dx": 0, "dy": 4})])
+    cases["highlight_wipe"] = _v5(visual_elements=[{
+        "type": "highlight", "color": "#FFE600", "padding": 8, "rotation": 0, "softness": 0, "radius": 4,
+        "opacity": 1, "placement": {"anchor": ["center", "center"], "width": 200}, "start": 0.0, "end": None,
+        "animation": None,
+        "motion": {"tracks": {"reveal_x": {"keys": [
+            {"t": round(1.0 + i / 30, 4), "v": v, "ease": "linear"} for i, v in enumerate(WIPE)]}}}}])
+    h = {"version": 5, "output": {"ratio": "9:16", "quality": "low", "width": 360, "height": 640},
+         "settings": {"placement": {"safe_area": {"top": 40, "bottom": 120, "side": 20}},
+                      "background": {"visual": {"type": "color", "color": "#336633"}}},
+         "scene": {"position": 1, "chapter_position": None, "visual_elements": [{
+             "type": "highlight", "color": "#FFE600", "padding": 8, "rotation": -2, "softness": 1.5, "radius": 6,
+             "opacity": 1, "placement": {"anchor": ["center", "center"], "width": 220}}]}}
+    cases["highlight_text"] = _v5(visual_elements=[{
+        "type": "highlight", "color": "#FFE600", "padding": 8, "rotation": 0, "softness": 0, "radius": 4,
+        "opacity": 1, "text": "TÍTULO DA CENA", "font": {"key": FONT}, "font_size": 28,
+        "placement": {"anchor": ["center", "center"], "width": 100}, "start": 0.0, "end": None, "animation": None,
+        "motion": None}])
+    cases["highlight_image"] = h
+    t = _v5()
+    t["settings"]["transitions"] = {"type": "whip_left", "frames": 12, "out_frames": 12, "flash_frames": 1,
+                                    "intro": None, "outro": None}
+    cases["transition_whip_left"] = t
+    return cases
+
+
+def main_v5():
+    os.makedirs(OUT, exist_ok=True)
+    for name, data in v5_cases().items():
+        with open(os.path.join(OUT, name + ".json"), "w") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     main()
     v2()
     main_v3()
     main_v4()
+    main_v5()

@@ -8,7 +8,7 @@ from pydantic import (
 )
 
 from app.contents import motion as motion_mod
-from app.contents.catalogs import EASINGS, SCENE_MOTION_TYPES, TRANSITION_TYPES
+from app.contents.catalogs import EASINGS, SCENE_MOTION_TYPES, TRANSITION_EDGE_TYPES, TRANSITION_TYPES
 
 
 def _check_asset_key(v: str) -> str:
@@ -224,16 +224,17 @@ class TransitionEdge(Strict):
     @field_validator("type")
     @classmethod
     def _type(cls, v):
-        if v is not None and v not in TRANSITION_TYPES:
-            raise ValueError(f"`type` fora do catálogo: {v}")
+        if v is not None and v not in TRANSITION_EDGE_TYPES:
+            raise ValueError(f"`type` de intro/outro fora do catálogo ({', '.join(TRANSITION_EDGE_TYPES)}): {v}")
         return v
 
 
 class Transitions(Strict):
-    """Mistura entre cenas + intro/outro. `duration`/`intro`/`outro` só no nível do conteúdo; `type` governa N -> N+1."""
+    """Mistura entre cenas + intro/outro. `duration`/`flash_frames`/`intro`/`outro` só no nível do conteúdo; `type` governa N -> N+1."""
 
     type: str | None = None
     duration: float | None = Field(None, ge=0, le=2)
+    flash_frames: int | None = Field(None, ge=0, le=2)  # quadros brancos nas transições de câmera
     intro: TransitionEdge | None = None
     outro: TransitionEdge | None = None
 
@@ -434,6 +435,68 @@ class VisualTextBox(_VisualBase):
     stroke_width: int | None = Field(None, ge=0)
 
 
+class TextRevealShadow(Strict):
+    color: str = "#00000080"
+    blur: int = Field(6, ge=0, le=50)
+    dx: int = 0
+    dy: int = 4
+
+
+TEXT_REVEAL_MAX_UNITS = 400
+
+
+class VisualTextReveal(_VisualBase):
+    """Texto revelado por letra/palavra (fade + blur + subida). Defaults por `unit` são aplicados no prepare."""
+
+    type: Literal["text_reveal"]
+    text: str = Field(min_length=1)
+    unit: Literal["letter", "word"] = "word"
+    reveal_start: MotionTime | None = None
+    stagger_frames: float | None = Field(None, ge=0)
+    unit_duration_frames: int | None = Field(None, ge=1, le=30)
+    blur_from: float | None = Field(None, ge=0, le=40)
+    rise_px: float | None = Field(None, ge=-200, le=200)
+    ease: str | None = None
+    shadow: TextRevealShadow | None = None
+    font: AssetKey | None = None
+    font_size: int | None = Field(None, gt=0)
+    color: str | None = None
+    align: Literal["left", "center", "right"] | None = None
+    stroke_color: str | None = None
+    stroke_width: int | None = Field(None, ge=0)
+
+    @field_validator("ease")
+    @classmethod
+    def _ease(cls, v):
+        if v is not None and v not in EASINGS:
+            raise ValueError(f"easing `{v}` fora do catálogo")
+        return v
+
+    @model_validator(mode="after")
+    def _units(self):
+        n = sum(1 for c in self.text if not c.isspace()) if self.unit == "letter" else len(self.text.split())
+        if n == 0:
+            raise ValueError("`text` sem conteúdo visível")
+        if n > TEXT_REVEAL_MAX_UNITS:
+            raise ValueError(f"`text_reveal` com {n} unidades (máximo {TEXT_REVEAL_MAX_UNITS})")
+        return self
+
+
+class VisualHighlight(_VisualBase):
+    """Retângulo marca-texto (cor sólida, borda suave); revelado por `reveal_x` (preset `highlight_wipe`)."""
+
+    type: Literal["highlight"]
+    color: str
+    padding: int | None = Field(None, ge=0, le=200)
+    rotation: float | None = Field(None, ge=-5, le=5)
+    softness: float | None = Field(None, ge=0, le=10)
+    radius: int | None = Field(None, ge=0, le=100)
+    opacity: float | None = Field(None, ge=0, le=1)
+    text: str | None = Field(None, min_length=1)  # texto que o marca-texto cobre (caixa medida pela fonte)
+    font: str | None = None
+    font_size: int | None = Field(None, gt=0)
+
+
 class VisualHtml(_VisualBase):
     type: Literal["html"]
     html: str | None = None
@@ -545,7 +608,7 @@ class VisualCounter(_VisualBase):
 
 VisualElement = Annotated[
     VisualTextBox | VisualHtml | VisualIcon | VisualImage | VisualDirectory | VisualRemoteAsset | VisualAi
-    | VisualCounter,
+    | VisualCounter | VisualTextReveal | VisualHighlight,
     Field(discriminator="type"),
 ]
 
@@ -611,12 +674,12 @@ _IMAGE_FORBIDDEN_SCENE = ("narration", "motion", "duration", "sfx")
 
 
 def transitions_scope_errors(obj: Settings, where: str) -> list[str]:
-    """`duration`/`intro`/`outro` só valem no nível do conteúdo (capítulo e cena só trocam `type`)."""
+    """`duration`/`flash_frames`/`intro`/`outro` só valem no nível do conteúdo (capítulo e cena só trocam `type`)."""
     tr = obj.transitions
     if tr is None:
         return []
     return [f"{where}: `transitions.{f}` só existe no nível do conteúdo (settings)"
-            for f in ("duration", "intro", "outro") if getattr(tr, f) is not None]
+            for f in ("duration", "flash_frames", "intro", "outro") if getattr(tr, f) is not None]
 
 
 def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
@@ -637,8 +700,8 @@ def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
                 errs.append(f"{where}.visual_elements[{i}]: `animated` não é permitido em type=image")
             if el.type == "ai" and el.content_type == "video":
                 errs.append(f"{where}.visual_elements[{i}]: `content_type=video` não é permitido em type=image")
-            if el.type == "counter":
-                errs.append(f"{where}.visual_elements[{i}]: `counter` não é permitido em type=image")
+            if el.type in ("counter", "text_reveal"):
+                errs.append(f"{where}.visual_elements[{i}]: `{el.type}` não é permitido em type=image")
             if el.start is not None or el.end is not None or el.animation is not None or el.motion is not None:
                 errs.append(f"{where}.visual_elements[{i}]: tempo/animação/motion não são permitidos em type=image")
     return errs

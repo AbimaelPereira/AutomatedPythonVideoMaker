@@ -17,6 +17,10 @@ PRESETS: dict[str, dict[str, Any]] = {
     "ken_burns_in": {"duration": None, "tracks": {"zoom": ([1, 1.15], "in_out_sine")}},
     "ken_burns_out": {"duration": None, "tracks": {"zoom": ([1.15, 1], "in_out_sine")}},
     "float": {"duration": 2.0, "tracks": {"y": ([0, "-3%", 0], "in_out_sine")}},
+    # marca-texto: pico em 104% e volta a 100% (curva tabelada, 15 keys a 30 fps)
+    "highlight_wipe": {"duration": 14 / 30, "tracks": {"reveal_x": (
+        [0, 0.11, 0.30, 0.49, 0.65, 0.79, 0.89, 0.96, 1.01, 1.03, 1.04, 1.03, 1.02, 1.01, 1.00], "linear")}},
+    "scan_down": {"duration": 0.3, "tracks": {"reveal_y": ([0, 1], "out_cubic")}},
 }
 
 for _side, _axis, _in, _out in (("left", "x", "-30%", "-30%"), ("right", "x", "30%", "30%"),

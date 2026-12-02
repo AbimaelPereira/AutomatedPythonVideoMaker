@@ -121,3 +121,25 @@ def test_bad_args_json_error(run_studio, capsys):
 def test_video_and_directory_elements_supported(tmp_path, run_studio):
     for case in ["el_video_opaque", "el_directory"]:
         assert run_studio("validate", "--input", resolved_path(case))[0] == 0
+
+
+def test_v5_accepted_and_v4_fixtures_still_ok(run_studio):
+    for case in ["transition_whip_left", "text_reveal_letter", "text_reveal_word", "highlight_wipe", "highlight_image"]:
+        code, res = run_studio("validate", "--input", resolved_path(case))
+        assert code == 0, (case, res)
+    for case in ["counter_basic", "motion_all", "motion_bg"]:  # v4
+        assert load(case)["version"] == 4
+        assert run_studio("validate", "--input", resolved_path(case))[0] == 0
+
+
+def test_camera_transition_in_intro_outro_is_5(tmp_path, run_studio):
+    d = load("transition_whip_left")
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 0  # custom entre cenas: ok
+    d["settings"]["transitions"]["intro"] = {"type": "whip_up", "frames": 8, "color": "black"}
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 5
+    d = load("transition_whip_left")
+    d["settings"]["transitions"]["outro"] = {"type": "diagonal", "frames": 8, "color": "black"}
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 5
+    d = load("transition_whip_left")
+    d["settings"]["transitions"]["flash_frames"] = 3
+    assert run_studio("validate", "--input", write(tmp_path, d))[0] == 2

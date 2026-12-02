@@ -108,12 +108,14 @@ def test_fixtures_validate_ok(tmp_path):
         assert validate(tmp_path, load(c)) == 0, c
 
 
-def test_v3_and_v4_versions_accepted(tmp_path):
+def test_v3_v4_v5_versions_accepted(tmp_path):
     d = load("color_classic")
     assert d["version"] == 3 and validate(tmp_path, d) == 0
     d["version"] = 4
     assert validate(tmp_path, d) == 0
     d["version"] = 5
+    assert validate(tmp_path, d) == 0
+    d["version"] = 6
     assert validate(tmp_path, d) == 2
 
 
@@ -281,3 +283,148 @@ def test_render_scene_duration(case, tmp_path, run_studio):
     assert code == 0, res
     assert res["probe"]["frames"] == round(3 * res["probe"]["fps"])
     assert (res["probe"]["width"], res["probe"]["height"]) == (360, 640)
+
+
+# ---------------------------------------------------------------- reveal_x / reveal_y (v5)
+
+
+def reveal_case(prop, v):
+    d = el_motion(load("motion_scale_back"), {"tracks": {prop: k((0, v, "linear"))}})
+    d["version"] = 5
+    return d
+
+
+def test_reveal_validation(tmp_path):
+    assert validate(tmp_path, reveal_case("reveal_x", 0.5)) == 0
+    assert validate(tmp_path, reveal_case("reveal_x", 1.2)) == 0
+    assert validate(tmp_path, reveal_case("reveal_x", 1.5)) == 2
+    assert validate(tmp_path, reveal_case("reveal_y", -0.1)) == 2
+    assert validate(tmp_path, reveal_case("reveal_y", "50%")) == 2
+    d = load("motion_bg")
+    d["scene"]["motion"] = {"tracks": {"reveal_x": k((0, 0.5, "linear"))}}
+    assert validate(tmp_path, d) == 2
+
+
+def _logo_bbox(a, b):
+    ys, xs = np.where(np.abs(a - b).sum(axis=2) > 30)
+    return xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+
+
+def test_reveal_x_half(tmp_path, run_studio):
+    def render(d, name):
+        p = tmp_path / f"{name}.json"
+        p.write_text(json.dumps(d))
+        code, res = run_studio("frame", "--input", p, "--storage-root", FIXTURES, "--out", tmp_path / f"{name}.png",
+                               "--t-ms", 2500)
+        assert code == 0, res
+        return px(tmp_path / f"{name}.png")
+
+    full = el_motion(load("motion_scale_back"), None)
+    bg = copy.deepcopy(full)
+    bg["scene"]["visual_elements"] = []
+    a, b = render(full, "a"), render(bg, "b")
+    x0, x1, y0, y1 = _logo_bbox(a, b)
+    r = render(reveal_case("reveal_x", 0.5), "r")
+    mid = x0 + (x1 - x0) // 2
+    dl = np.abs(r[y0:y1, x0 + 2:mid - 2] - a[y0:y1, x0 + 2:mid - 2])
+    assert (dl.max(axis=2) > 12).mean() < 0.01  # esquerda = elemento (ruído de arredondamento do geq)
+    assert np.abs(r[y0:y1, mid + 2:x1] - b[y0:y1, mid + 2:x1]).max() < 12  # direita = fundo
+    ry = render(reveal_case("reveal_y", 0.5), "ry")
+    midy = y0 + (y1 - y0) // 2
+    assert (np.abs(ry[y0 + 2:midy - 2, x0:x1] - a[y0 + 2:midy - 2, x0:x1]).max(axis=2) > 12).mean() < 0.01  # topo
+    assert np.abs(ry[midy + 2:y1, x0:x1] - b[midy + 2:y1, x0:x1]).max() < 12  # base = fundo
+    r1 = render(reveal_case("reveal_x", 1.0), "r1")  # >= 1: tudo
+    assert (np.abs(r1 - a).max(axis=2) > 12).mean() < 0.001
+
+
+def test_highlight_wipe_overshoot(tmp_path, run_studio):
+    """Largura colorida = v * w: ~104% no 10º quadro da curva, 100% depois; 0 antes de começar."""
+    def width(t):
+        p = frame(run_studio, "highlight_wipe", t, tmp_path / f"h{t}.png")
+        a = px(p)
+        row = a[280]  # linha central da caixa (centro da área segura)
+        return int((np.abs(row - np.array([255, 230, 0])).sum(axis=1) < 60).sum())
+
+    w = 200 + 16  # placement.width + 2*padding
+    assert width(900) == 0
+    assert abs(width(1333) - 1.04 * w) <= 2
+    assert abs(width(2500) - w) <= 2
+
+
+def test_highlight_image_static(tmp_path, run_studio):
+    a = px(frame(run_studio, "highlight_image", 0, tmp_path / "h.png"))
+    yellow = np.abs(a - np.array([255, 230, 0])).sum(axis=2) < 60
+    assert yellow.sum() > 5000
+
+
+def test_highlight_wipe_render_overshoot_frames(tmp_path, run_studio):
+    """No mp4 (30 fps): quadro 40 (1.333 s) ~104%, quadro 44 (curva já em 1.00) = 100%, quadro 29 = vazio."""
+    out = tmp_path / "o.mp4"
+    code, res = run_studio("render-scene", "--input", resolved_path("highlight_wipe"), "--storage-root", FIXTURES,
+                           "--out", out)
+    assert code == 0, res
+
+    def width(n):
+        png = tmp_path / f"w{n}.png"
+        subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(out), "-vf", f"select=eq(n\\,{n})", "-frames:v", "1",
+                        str(png)], check=True)
+        row = px(png)[280]
+        return int((np.abs(row - np.array([255, 230, 0])).sum(axis=1) < 90).sum())
+
+    w = 216
+    assert width(29) == 0
+    assert abs(width(40) - 1.04 * w) <= 4
+    assert abs(width(60) - w) <= 4
+
+
+def test_reveal_x_zero_hides_whole_raster(tmp_path, run_studio):
+    """reveal_x=0: alfa 0 em todo o raster (inclusive coluna 0 e margem de softness/rotação); 1 não muda."""
+    d = load("highlight_wipe")
+    el = d["scene"]["visual_elements"][0]
+    el.update(softness=2.0, rotation=3.0)
+    el["motion"] = {"tracks": {"reveal_x": k((0, 0.0, "linear"))}}
+    p = tmp_path / "h0.json"
+    p.write_text(json.dumps(d))
+    code, res = run_studio("frame", "--input", p, "--storage-root", FIXTURES, "--out", tmp_path / "h0.png",
+                           "--t-ms", 2500)
+    assert code == 0, res
+    a = px(tmp_path / "h0.png")
+    assert (a == a[0, 0]).all()  # nenhum pixel do marca-texto
+    el["motion"] = {"tracks": {"reveal_x": k((0, 1.0, "linear"))}}
+    p.write_text(json.dumps(d))
+    code, res = run_studio("frame", "--input", p, "--storage-root", FIXTURES, "--out", tmp_path / "h1.png",
+                           "--t-ms", 2500)
+    assert code == 0, res
+    assert (np.abs(px(tmp_path / "h1.png") - np.array([255, 230, 0])).sum(axis=2) < 60).sum() > 1000
+
+
+def test_highlight_text_box_measured(tmp_path, run_studio, update_golden):
+    from PIL import ImageFont
+
+    d = load("highlight_text")
+    el = d["scene"]["visual_elements"][0]
+    f = ImageFont.truetype(os.path.join(FIXTURES, el["font"]["key"]), el["font_size"])
+    asc, desc = f.getmetrics()
+    p = frame(run_studio, "highlight_text", 2500, tmp_path / "t.png")
+    a = px(p)
+    m = np.abs(a - np.array([255, 230, 0])).sum(axis=2) < 60
+    ys, xs = np.where(m)
+    pad = el["padding"]
+    import math
+    assert abs((xs.max() - xs.min() + 1) - (math.ceil(f.getlength(el["text"])) + 2 * pad)) <= 2
+    assert abs((ys.max() - ys.min() + 1) - (asc + desc + 2 * pad)) <= 2
+    golden = os.path.join(GOLDEN, "highlight_text_2500.png")
+    if update_golden:
+        shutil.copy(p, golden)
+    assert os.path.isfile(golden), "rode `pytest --update-golden`"
+    assert psnr(p, golden) >= 35.0
+
+
+def test_highlight_text_without_font_is_2(tmp_path):
+    d = load("highlight_text")
+    del d["scene"]["visual_elements"][0]["font"]
+    from studio.cli import main
+    p = tmp_path / "r.json"
+    p.write_text(json.dumps(d))
+    assert main(["frame", "--input", str(p), "--storage-root", FIXTURES, "--out", str(tmp_path / "x.png"),
+                 "--t-ms", "0"]) == 2

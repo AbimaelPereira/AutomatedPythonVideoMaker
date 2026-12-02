@@ -79,7 +79,7 @@ def test_default_ease_e_duration():
 
 
 def test_todos_os_presets_expandem():
-    assert len(PRESETS) == 18
+    assert len(PRESETS) == 20
     for name in PRESETS:
         r = res({"actions": [{"at": 1, "preset": name}]})
         assert r.motion["tracks"]
@@ -324,7 +324,7 @@ def test_prepare_v4_preset_antigo_identico(client, session, token, cstorage):
     sc = _scene_with([{"type": "text_box", "text": "a", "motion": {"type": "zoom_in"}}], {"type": "pan_left"})
     _, rows = _run(client, session, token, _body(sc))
     r = rows[0].resolved
-    assert r["version"] == 4
+    assert r["version"] == 5
     assert r["scene"]["motion"] == {"type": "pan_left", "intensity": None}
     assert r["scene"]["visual_elements"][0]["motion"] == {"type": "zoom_in", "intensity": 0.1}
     ResolvedVideoScene.model_validate(r)
@@ -433,3 +433,43 @@ def test_deepcopy_nao_altera_pedido():
     before = copy.deepcopy(m)
     res(m)
     assert m == before
+
+
+# ---- reveal_x / reveal_y / highlight_wipe (contrato 2026-12-02-whip-text-reveal.md) ----
+
+
+def test_highlight_wipe_15_keys_exatas():
+    r = res({"actions": [{"at": 1, "preset": "highlight_wipe"}]})
+    ks = keys(r, "reveal_x")
+    assert len(ks) == 15
+    assert [v for _, v, _ in ks] == [0, .11, .30, .49, .65, .79, .89, .96, 1.01, 1.03, 1.04, 1.03, 1.02, 1.01, 1.00]
+    assert all(e == "linear" for _, _, e in ks)
+    assert ks[0][0] == 1.0 and ks[-1][0] == pytest.approx(1 + 14 / 30, abs=1e-3)
+    assert [t for t, _, _ in ks][1] == pytest.approx(1 + 1 / 30, abs=1e-3)
+
+
+def test_scan_down_reveal_y():
+    r = res({"actions": [{"at": 0, "preset": "scan_down"}]})
+    assert keys(r, "reveal_y") == [(0.0, 0, "out_cubic"), (0.3, 1, "out_cubic")]
+
+
+def test_reveal_valores_e_fundo_422():
+    def el(v):
+        return {"type": "highlight", "color": "#FFE600", "motion": {"actions": [{"at": 1, "tracks": {"reveal_x": v}}]}}
+
+    ContentRequest.model_validate(_body(_scene_with([el([0, 1.2])], narration=False)))
+    for bad in (1.3, -0.1, "50%", [0, 1.5]):
+        _bad(_scene_with([el(bad)], narration=False))
+    _bad(_scene_with([], {"actions": [{"at": 1, "tracks": {"reveal_x": [0, 1]}}]}, narration=False))
+    _bad(_scene_with([], {"actions": [{"at": 1, "preset": "scan_down"}]}, narration=False))
+
+
+def test_reveal_props_catalogo_igual_ao_studio():
+    from app.contents.catalogs import MOTION_PROPS
+
+    src = STUDIO_FX / "motion.py"
+    for node in ast.parse(src.read_text()).body:
+        if isinstance(node, ast.Assign) and any(getattr(t, "id", None) == "ALL_PROPS" for t in node.targets):
+            assert set(ast.literal_eval(node.value)) == set(MOTION_PROPS)
+            return
+    pytest.skip("ALL_PROPS não é literal no studio (ainda)")

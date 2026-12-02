@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from app.contents.catalogs import (
-    BACKGROUND_MOTION_PROPS, EASINGS, MOTION_BASE, MOTION_MAX_KEYS, MOTION_PROPS, SCENE_MOTION_TYPES,
+    BACKGROUND_MOTION_PROPS, EASINGS, MOTION_BASE, MOTION_MAX_KEYS, MOTION_PROPS, REVEAL_MAX, REVEAL_PROPS,
+    SCENE_MOTION_TYPES,
 )
 from app.contents.motion_presets import PRESETS
 
@@ -95,6 +96,10 @@ def _num(v: Any) -> bool:
 
 
 def check_value(prop: str, v: Any, path: str) -> None:
+    if prop in REVEAL_PROPS:
+        if not _num(v) or not 0 <= v <= REVEAL_MAX:
+            raise MotionError(f"{path}: `{prop}` aceita número de 0 a {REVEAL_MAX} (sem unidade), recebeu {v!r}")
+        return
     if _num(v):
         if prop == "opacity" and not 0 <= v <= 1:
             raise MotionError(f"{path}: opacity numérica fica em 0..1 (use `\"N%\"` para porcentagem)")

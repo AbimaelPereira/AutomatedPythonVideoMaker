@@ -74,7 +74,7 @@ Contratos: `docs/contracts/2026-11-30-narration-postprocess.md` e `-fixes.md`.
 - Defaults da marca não passam pela checagem de existência de assets.
 - `loc` do 422 de asset inexistente sem prefixo `body`; erros de schema do FastAPI trazem `body`.
 
-## Motion por keyframes e counter (resolved v4)
+## Motion por keyframes e counter (resolved v4; v5 acrescenta câmera, `text_reveal`, `highlight`)
 
 Contrato: `docs/contracts/2026-11-30-motion-keyframes.md`. Código: `app/contents/motion.py` (validação + resolução), `motion_presets.py` (presets de ação em tabela), `counter.py`, catálogos em `catalogs.py` (`EASINGS`, `SCENE_MOTION_TYPES`, `MOTION_PROPS`).
 
@@ -85,4 +85,14 @@ Contrato: `docs/contracts/2026-11-30-motion-keyframes.md`. Código: `app/content
 - Fundo da cena: só `zoom,x,y,rotation`, sem `visible`. `scene.motion.stagger` (s) = passo do `stagger_group` dos elementos (elemento k do grupo recebe `k*stagger`, somado às ações).
 - `sfx` da ação (`AssetKey` arquivo/pasta | `{source, volume, offset}` | `false`) e `sfx` do counter (`{source, on: start|each, volume}`) viram `scene.sfx` com `anchor: "motion"`/`"counter"`, depois do `sfx` do pedido (ordenados por `start_ms`). Pasta: `pick.pick_file(seed="{uid}|s{pos}|e{idx}|a{n}|sfx")`; fundo usa `bg` no lugar de `e{idx}`.
 - `counter`: `from`, `to`, `count_start` (âncora; default `visible.from`, `start`, 0), `duration`, `ease|easing`, `steps` (default `min(60, round(duration*30))`), `format {prefix,suffix,decimals,decimal,thousands}` (pt-BR por default); `visible`/`actions` na raiz = movidos para `motion`. Resolved: `{type:"counter", values:[{t,text}], font, font_size, color, background_color, padding, radius, ...}`; textos repetidos em sequência são fundidos. Proibido em `type=image`.
-- Resolved `version: 4` (a API grava só v4; v3 ainda renderiza; refazer: `force: true` na cena). `RMotion` = `{type,intensity}` | `{tracks:{prop:{keys:[{t,v,ease}],loop?}}, visible?}`.
+- Resolved `version: 5` (a API grava só v5; v3/v4 ainda renderizam no studio; refazer: `force: true` na cena). `RMotion` = `{type,intensity}` | `{tracks:{prop:{keys:[{t,v,ease}],loop?}}, visible?}`.
+
+## Transições de câmera, `text_reveal`, `highlight` (resolved v5)
+
+Contrato: `docs/contracts/2026-12-02-whip-text-reveal.md`. Sem migration (tudo no JSON).
+
+- `transitions.type` (cena/capítulo/conteúdo) aceita os 13 xfade + `whip_up|down|left|right`, `zoom_in_through`, `zoom_out`, `diagonal` (`TRANSITION_TYPES`, 20). `intro/outro.type` só os 13 xfade (`TRANSITION_EDGE_TYPES`; câmera -> 422). Ambos espelham `CATALOG`/`EDGE_CATALOG` de `studio/studio/fx/transitions.py` (teste por `ast`).
+- `transitions.flash_frames` (int 0..2, default 0 em `defaults.TRANSITIONS`): só no nível do conteúdo (422 em capítulo/cena). O resolved leva `settings.transitions.flash_frames` só quando > 0; `render_transition` copia da cena A para o manifest (`flash_frames`, sempre presente).
+- Motion: props `reveal_x`/`reveal_y` (fração da caixa do elemento, número 0..1.2 sem unidade; `>= 1` mostra tudo; base 1). Proibidas no fundo. Presets `highlight_wipe` (15 keys, 14/30 s, `linear`, pico 1.04) e `scan_down` (`reveal_y` 0->1, `out_cubic`, 0.3 s).
+- `text_reveal`: defaults por `unit` completados no prepare; `reveal_t` = `reveal_start` (âncora/segundos; `+` stagger do grupo) senão `motion.visible.from`, `start`, 0; clamp em `[0, D]`. `on_missing` vem do `motion` do elemento (como o `count_start`; `strict` falha o prepare). `shadow` parcial é completada; `null`/ausente = sem sombra.
+- `highlight`: defaults `padding 8, rotation 0, softness 1, radius 0, opacity 1`. Em `type=image` é estático (sem tempo/motion). Opcionais `text`, `font` (chave no storage), `font_size`: com `text`, o studio mede a caixa pelo texto (largura + 2·padding; `placement.width` ignorado). Se `text` vier sem `font`/`font_size`, o prepare preenche com a fonte/tamanho da legenda da marca (mesmo default do `text_reveal`); sem `text`, nada muda e as chaves não vão ao resolved. No resolved, `text` exige `font` e `font_size`.
