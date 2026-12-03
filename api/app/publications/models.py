@@ -50,6 +50,7 @@ class _PublicationColumns:
     content_id: Mapped[int] = mapped_column(ForeignKey("app_contents.id"))
     thumbnail_content_id: Mapped[int | None] = mapped_column(ForeignKey("app_contents.id"))
     status: Mapped[str] = mapped_column(String(20), server_default=text("'waiting_content'"))
+    approval: Mapped[str] = mapped_column(String(10), server_default=text("'required'"))  # required | auto
     scheduled_at: Mapped[datetime | None]
     approved_at: Mapped[datetime | None]
     published_at: Mapped[datetime | None]

@@ -11,6 +11,7 @@
 - `V202612031001__create_app_brand_account_youtube_publications.sql`
 - `V202612031002__create_app_brand_account_instagram_publications.sql`
 - `V202612031003__account_tokens_encrypted.sql` (ajustes nas contas, ver 3.1)
+- `V202612031004__add_approval_to_publications.sql` (coluna `approval` nas duas tabelas de publicação)
 - Pronto: `./database/flyway.sh migrate` ok em `anonimo_reestruturacao`; `SHOW CREATE TABLE` igual ao 3.1.
 
 ### api-dev (depende do db-migration)
@@ -53,6 +54,7 @@ CREATE TABLE app_brand_account_youtube_publications (
   content_id int NOT NULL,
   thumbnail_content_id int NULL,
   status varchar(20) NOT NULL DEFAULT 'waiting_content',
+  approval varchar(10) NOT NULL DEFAULT 'required' COMMENT 'required|auto',  -- V202612031004, após status
   scheduled_at datetime(3) NULL COMMENT 'UTC',
   approved_at datetime(3) NULL,
   published_at datetime(3) NULL,
@@ -161,7 +163,7 @@ ALTER TABLE app_brand_account_instagram
 | POST | `/contents/{uid}/publications/{network}/{pub_uid}/cancel` | — | `Publication`; status `canceled`; IG já enviado: pede `DELETE` no publisher; YouTube já subido: 409 |
 | POST | `/contents/{uid}/release` | `{"publications":[uid]?}` (vazio = todas) | `{"youtube":[...],"instagram":[...]}`; libera publicações em `awaiting_approval` (grava `approved_at`). Conteúdo não `rendered`: 409 |
 
-- `Publication`: `uid, network, account_id, content_uid, thumbnail_uid, status, scheduled_at, approved_at, published_at, external_id, external_url, attempts, error` + campos da rede.
+- `Publication`: `uid, network, account_id, content_uid, thumbnail_uid, status, approval, scheduled_at, approved_at, published_at, external_id, external_url, attempts, error` + campos da rede.
 - `/approve` existente (preview) não muda.
 - Alterar antes de liberar: PATCH na publicação; conteúdo pelo `PUT /contents/{uid}/scenes/{position}` existente. Se o conteúdo voltar a renderizar, publicações não enviadas voltam a `waiting_content` (mantendo `approved_at` apagado se `approval=required`).
 - `GET /contents/{uid}` ganha `parent_uid`, `children` (uids) e `publications` (resumo: network, uid, status).

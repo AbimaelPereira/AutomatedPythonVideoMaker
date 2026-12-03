@@ -177,6 +177,7 @@ def test_fluxo_aprovacao_e_youtube_publicado(client, session, token, cstorage, a
     uid = d["uid"]
     p = one(client, token, uid)
     assert p["status"] == "waiting_content" and p["title"] == "Pub" and p["privacy"] == "unlisted"
+    assert p["approval"] == "required"
     assert p["thumbnail_uid"] == d["thumbnail_uid"] and p["account_id"] == accs["youtube"].id
     release(client, token, uid, 409)
     render(session, cstorage, uid)
@@ -210,6 +211,8 @@ def test_fluxo_aprovacao_e_youtube_publicado(client, session, token, cstorage, a
 def test_auto_com_data_futura_sobe_private_com_publish_at(client, session, token, cstorage, accs):
     spec = {"scheduled_at": iso(timedelta(days=3)), "privacy": "public"}
     uid = post(client, token, video({"approval": "auto", "youtube": spec}))["uid"]
+    p = one(client, token, uid)
+    assert p["approval"] == "auto" and p["status"] == "waiting_content" and p["approved_at"] is None
     render(session, cstorage, uid)
     p = one(client, token, uid)
     assert p["status"] == "queued" and p["approved_at"]

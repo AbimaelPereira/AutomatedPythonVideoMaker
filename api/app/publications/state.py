@@ -1,8 +1,8 @@
 """Máquina de estados das publicações (contrato 3.6). Usado pela API e pelo worker.
 
 waiting_content -> awaiting_approval (required) | queued (auto) -> uploading -> scheduled | published | failed.
-Sem coluna de `approval`: publicação `auto` nasce com `approved_at == created_at`; na `required`, `approved_at`
-fica null até o release (e volta a null se o conteúdo renderizar de novo).
+`approved_at` é gravado quando a publicação entra em `queued` (`auto`) ou no release (`required`); na
+`required` volta a null se o conteúdo renderizar de novo.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -24,10 +24,6 @@ Publication = YoutubePublication | InstagramPublication
 def utcnow() -> datetime:
     now = datetime.now(UTC).replace(tzinfo=None)
     return now.replace(microsecond=now.microsecond // 1000 * 1000)  # datetime(3)
-
-
-def is_auto(p: Publication) -> bool:
-    return p.approved_at is not None and p.approved_at == p.created_at
 
 
 def maybe_sent(p: Publication) -> bool:
@@ -56,8 +52,11 @@ def sync(session: Session, p: Publication) -> None:
         return
     ready = content_ready(session, p)
     if p.status == "waiting_content":
-        if ready:
-            p.status = "queued" if p.approved_at else "awaiting_approval"
+        if ready and p.approval == "auto":
+            p.status = "queued"
+            p.approved_at = p.approved_at or utcnow()
+        elif ready:
+            p.status = "awaiting_approval"
         return
     if ready or leased(p) or maybe_sent(p):
         return
@@ -69,7 +68,7 @@ def sync(session: Session, p: Publication) -> None:
     if isinstance(p, YoutubePublication):
         p.upload_session_url = None  # upload parcial é do arquivo antigo (não cria vídeo)
         p.thumbnail_set_at = None
-    if not is_auto(p):
+    if p.approval == "required":
         p.approved_at = None
 
 

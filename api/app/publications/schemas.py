@@ -134,6 +134,7 @@ class _PublicationOut(BaseModel):
     content_uid: str
     thumbnail_uid: str | None
     status: str
+    approval: str
     scheduled_at: UtcOut
     approved_at: UtcOut
     published_at: UtcOut

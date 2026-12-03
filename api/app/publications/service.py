@@ -79,13 +79,11 @@ def default_title(title: str) -> str:
 def add_publication(session: Session, content: Content, network: str, cols: dict, approval: str,
                     thumbnail_id: int | None):
     """Grava a publicação já no status que o conteúdo permite (sem commit)."""
-    now = state.utcnow()
     cols = dict(cols)
     if network == "youtube" and not cols.get("title"):
         cols["title"] = default_title(content.title)
     p = MODELS[network](uid=str(ULID()), content_id=content.id, thumbnail_content_id=thumbnail_id,
-                        status="waiting_content", attempts=0, created_at=now,
-                        approved_at=now if approval == "auto" else None, **cols)
+                        status="waiting_content", approval=approval, attempts=0, created_at=state.utcnow(), **cols)
     session.add(p)
     session.flush()
     state.sync(session, p)
