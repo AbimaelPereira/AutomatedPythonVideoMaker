@@ -13,6 +13,9 @@ O de/para abaixo descreve o formato antigo só como histórico; não ler nem dep
   "preview": "auto",                    // none | auto | approve (padrão auto); bool = 422. approve: render_video espera POST /contents/{uid}/approve
   "output": { "ratio": "9:16", "quality": "high" },   // sem `dir`
   "settings": { ... },                  // ver "Settings" (mesmo modelo de app_brands.defaults)
+  "parent_uid": null,                   // só type=image: thumb de um vídeo existente (ver "Thumb e publicação")
+  "thumbnail": { "output": {...}, "settings": {...}, "scenes": [ Scene ] },  // só type=video: cria a thumb filha
+  "publish": { "approval": "required", "youtube": {...}, "instagram": {...} },
   // exatamente UM dos dois:
   "scenes":   [ Scene, ... ],
   "chapters": [ { "title": "...", "settings": { ... }, "scenes": [ Scene, ... ] } ]
@@ -28,6 +31,42 @@ O de/para abaixo descreve o formato antigo só como histórico; não ler nem dep
 - `output.ratio` (vídeo e imagem): `9:16` | `16:9` | `1:1` | `4:5` | `2:3`.
 - `position` não vem no pedido: é a ordem global da cena (1..N), também atravessando capítulos.
 - `id` de cena/capítulo do formato antigo: removido (identidade = `position`).
+
+## Thumb e publicação
+
+Contrato: `docs/contracts/2026-12-03-thumbnail-publicacoes.md`.
+
+### Thumb (conteúdo `image` filho de um `video`)
+
+- `parent_uid`: só `type=image`, exatamente 1 cena; o pai é `video` da mesma marca e sem pai. Senão 422.
+- `thumbnail` (só `type=video`; senão 422): `scenes` com exatamente 1 cena (regras de `type=image`), `settings` opcional (merge com a marca, **não** com o `settings` do vídeo), `output` opcional (default: o do vídeo). Cria o filho com `title` `"<título> (thumb)"`; a resposta traz `thumbnail_uid`.
+- Referência ao pai, em `background.visual` e `visual_elements[]` (só em thumb; fora dela 422):
+  `{"type": "parent", "scene": N, "asset": "background"|"element", "index": i, "at": s}`
+  - `scene` = posição no pai (1-based); `index` 0-based, obrigatório com `asset=element` e proibido com `background`; `at` (s, default 0) só tem efeito se o arquivo for vídeo (limitado ao fim). Em elemento valem os campos normais (`placement`); tempo/animação/motion -> 422.
+  - Fonte: fundo/elemento `image`, `video`, `ai`, `remote_asset`, `html`, `icon` (mesmo arquivo do `resolved` do pai; vídeo vira quadro em `contents/<uid>/thumb_frames/`), `directory` (o 1º segmento sorteado no pai; `at` conta do início do arquivo).
+  - 422: fundo `color` ou ausente (efetivo: marca + pedido + capítulo + cena), elemento `text_box`/`highlight`/`text_reveal`/`progress_bar`/`counter`/`parent`, cena ou índice inexistente.
+- Execução: o `prepare` da thumb só fica pronto quando as cenas citadas do pai têm `resolved` (até lá job `pending`, sem contar tentativa; conteúdo `queued`; se o `prepare` do pai falhar, a thumb segue esperando até ele ser refeito). No `resolved` vira `image` comum. Refazer o pai não refaz a thumb; refazer a thumb usa os arquivos atuais. Apagar o pai apaga os filhos.
+
+### `publish`
+
+- `approval`: `required` (default) | `auto`. Informe `youtube` e/ou `instagram`.
+- `youtube` (só `type=video`): `account_id`, `scheduled_at` (ISO **com fuso**), `title` (<= 100; default título do conteúdo), `description` (<= 5000), sem `<`/`>` em ambos, `tags` (<= 500 caracteres), `category_id` (default da conta; no envio, `22`), `privacy` `public|unlisted|private` (default `default_privacy` da conta), `made_for_kids` (false), `synthetic_media` (false), `language`, `playlist_id`, `notify_subscribers` (true), `thumbnail` `"auto"` (default; filho do campo `thumbnail`; explícito sem esse campo -> 422) | `null`. Nos endpoints, também o `uid` de um filho image.
+- `scheduled_at` futuro no YouTube exige privacidade efetiva `public` (o `publishAt` publica como público) -> senão 422.
+- `instagram`: `account_id`, `media_type` (obrigatório) `reels|image|carousel|story`, `caption` (<= 2200), `scheduled_at`, `share_to_feed` (true), `cover_offset_ms`. `reels` exige `video`; `image` exige conteúdo image de 1 cena; `story` aceita vídeo ou image de 1 cena; `carousel` exige image de 2..10 cenas.
+- `account_id`: conta ativa da marca; omitido = a única ativa (0 ou 2+ -> 422).
+
+### Endpoints de publicação
+
+| Método | Rota | Obs. |
+|---|---|---|
+| POST | `/contents/{uid}/publications/youtube` \| `/instagram` | objeto de `publish.<rede>` + `approval`; 201 `Publication` |
+| GET | `/contents/{uid}/publications` | `{youtube: [], instagram: []}` |
+| PATCH | `/contents/{uid}/publications/{rede}/{pub_uid}` | só `waiting_content`/`awaiting_approval`, ou `queued` com `scheduled_at` futuro, e não enviado; senão 409. `approval` não é editável |
+| POST | `.../{pub_uid}/cancel` | `canceled` (final, idempotente). 409: publicada, em envio, YouTube já subido (ou último bloco enviado), publisher respondeu 409 |
+| POST | `/contents/{uid}/release` | `{publications?: [uid]}` (vazio = todas em `awaiting_approval`). 409 se o conteúdo não está `rendered` ou uid pedido fora de `awaiting_approval`; 404 uid desconhecido. Responde a listagem completa |
+
+- Estados: `waiting_content` -> `awaiting_approval` | `queued` -> `uploading` -> `scheduled` -> `published` | `failed` | `canceled`. Exigem o conteúdo (e a thumb da publicação) `rendered`; se voltar a renderizar antes do envio, volta a `waiting_content`.
+- Datas das publicações são UTC (`...Z`). `GET /contents/{uid}` traz `parent_uid`, `children`, `publications [{network, uid, status}]`.
 
 ## Settings (`settings`, `chapters[].settings`, `app_brands.defaults`)
 

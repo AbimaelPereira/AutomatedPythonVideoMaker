@@ -12,6 +12,7 @@ Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`:
 | `PUT` | `/contents/{uid}/scenes/{position}` | Refaz cena. Body `{request: Scene\|null, force}`. Mesmo hash sem `force` -> `replanned: false`. Job `running` -> 409. |
 | `POST` | `/contents/{uid}/approve` | Sem body. Só `preview_mode=approve`: grava `approved_at` nas cenas pendentes, libera `render_video`. 200 `ContentStatus`; 409 se não usa aprovação, nada a aprovar ou preview de alguma cena ainda não `done` (nada é aprovado). |
 | `GET` | `/assets` | Lista chaves de asset (já existia). |
+| `POST`/`GET`/`PATCH` | `/contents/{uid}/publications[...]`, `/contents/{uid}/release` | Publicações YouTube/Instagram: ver "Thumb e publicação" em `docs/contracts/content-request.md`. |
 
 ## Jobs
 

@@ -8,6 +8,10 @@ from pathlib import Path
 _toml = (Path(__file__).resolve().parents[2] / "database" / "flyway.toml").read_text()
 os.environ["FAKE_GENERATORS"] = "1"  # geradores com stubs determinísticos (sem rede/credencial)
 os.environ["FAKE_STUDIO"] = "1"  # executores de render com marcadores (o teste `studio` desliga)
+os.environ["FAKE_PUBLISHERS"] = "1"  # Google/Meta/R2/publisher falsos
+os.environ["APP_SECRET_KEY"] = "dGVzdGUtdGVzdGUtdGVzdGUtdGVzdGUtdGVzdGUtMTI="  # chaves só de teste
+os.environ["PUBLISHER_TOKEN_KEY"] = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+os.environ["PUBLISHER_WINDOW_DAYS"] = "7"
 os.environ["MYSQL_DBNAME"] = re.search(r'schemas\s*=\s*\[\s*"([^"]+)"', _toml).group(1)
 
 import pytest  # noqa: E402

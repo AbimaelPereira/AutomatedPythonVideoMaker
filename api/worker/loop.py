@@ -5,10 +5,12 @@ from sqlalchemy.orm import Session
 import app.brands.models  # noqa: F401  (metadata completo p/ FKs)
 import app.users.models  # noqa: F401
 from app.contents.models import Content, Scene
+from app.contents.parent_ref import ParentNotReady
 from app.contents.status import refresh_status
 from app.jobs.models import Job
 from app.jobs.plan import MAX_RETRIES, ready_jobs
 from worker.executors import execute
+from worker.publications import tick
 from worker.storage import LocalStorage
 from worker.studio import StudioError
 
@@ -42,6 +44,13 @@ def run_one(session: Session, storage: LocalStorage | None = None, content_id: i
         job.status = "done"
         job.error = None
         job.finished_at = datetime.now()
+    except ParentNotReady:  # thumb esperando o pai: volta a pending sem contar tentativa
+        session.rollback()
+        job = session.get(Job, job_id)
+        job.status = "pending"
+        job.attempts -= 1
+        job.started_at = None
+        content = session.get(Content, content_id)
     except Exception as e:  # noqa: BLE001
         session.rollback()
         job = session.get(Job, job_id)
@@ -69,3 +78,9 @@ def drain(
     while n < max_jobs and run_one(session, storage, content_id):
         n += 1
     return n
+
+
+def step(session: Session, storage: LocalStorage | None = None) -> tuple[bool, bool]:
+    """Uma volta do worker: no máximo um job e depois as publicações. -> (rodou job, enviou publicação)."""
+    ran = run_one(session, storage)
+    return ran, tick(session, storage)

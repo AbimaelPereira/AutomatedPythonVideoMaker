@@ -48,6 +48,25 @@ class Settings(BaseSettings):
     # `DEBUG_DUMP_INPUT=1`: grava a entrada (stdin) de cada chamada ao studio em `storage/_debug/` (só diagnóstico).
     DEBUG_DUMP_INPUT: bool = False
 
+    # Publicação (YouTube pelo worker local; Instagram pelo Cloudflare Worker `publisher/`).
+    # `FAKE_PUBLISHERS=1`: Google, Meta, R2 e publisher trocados por fakes em memória (testes).
+    FAKE_PUBLISHERS: bool = False
+    APP_SECRET_KEY: str | None = None  # Fernet: tokens das contas no MySQL
+    GOOGLE_OAUTH_CLIENT_ID: str | None = None
+    GOOGLE_OAUTH_CLIENT_SECRET: str | None = None
+    META_APP_ID: str | None = None
+    META_APP_SECRET: str | None = None  # Instagram app secret (Instagram Login)
+    PUBLISHER_URL: str | None = None
+    PUBLISHER_API_KEY: str | None = None
+    PUBLISHER_TOKEN_KEY: str | None = None  # base64 de 32 bytes; = segredo TOKEN_KEY do Worker
+    PUBLISHER_WINDOW_DAYS: int = 7
+    R2_ACCOUNT_ID: str | None = None
+    R2_ACCESS_KEY_ID: str | None = None
+    R2_SECRET_ACCESS_KEY: str | None = None
+    R2_BUCKET: str = "general"
+    YOUTUBE_CHUNK_MB: int = 8  # múltiplo de 256 KiB
+    YOUTUBE_UPLOAD_BUDGET_S: float = 30  # por volta do worker; depois devolve a vez aos jobs de render
+
     @cached_property
     def database_url(self) -> str:
         return (

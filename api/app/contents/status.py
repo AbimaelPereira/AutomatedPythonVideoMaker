@@ -7,6 +7,8 @@ from app.contents.models import Chapter, Content, Scene
 from app.contents.schemas import ContentStatus, Progress, SceneStatus, StepStatus
 from app.jobs.models import Job
 from app.jobs.plan import IMAGE_STEPS, VIDEO_STEPS, current_jobs
+from app.publications import service as publications
+from app.publications import state as publication_state
 
 _STARTED = ("running", "done")
 
@@ -119,6 +121,10 @@ def build_status(session: Session, content: Content) -> ContentStatus:
         audio_key=content.audio_key,
         output_key=content.output_key,
         error=_first_error(jobs),
+        parent_uid=session.scalar(select(Content.uid).where(Content.id == content.parent_id))
+        if content.parent_id else None,
+        children=list(session.scalars(select(Content.uid).where(Content.parent_id == content.id).order_by(Content.id))),
+        publications=publications.summaries(session, content.id),
     )
 
 
@@ -133,3 +139,4 @@ def refresh_status(session: Session, content: Content) -> None:
     content.status = content_status(jobs, _content_awaiting(content, scenes, jobs))
     content.error = _first_error(jobs)
     session.flush()
+    publication_state.sync_content(session, content.id)

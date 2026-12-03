@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from app.assets.service import resolve_key
 from app.contents import counter as counter_mod
 from app.contents import motion as motion_mod
+from app.contents import parent_ref
 from app.contents.defaults import (
     ANIMATION_DURATION_MS, DEFAULT_SCENE_DURATION, FILL, TRANSITION_FPS, MOTION_INTENSITY, SUBTITLE, SUBTITLE_SHADOW, TEXT_BOX,
     HIGHLIGHT, PROGRESS_BAR, PROGRESS_PERCENT, TEXT_REVEAL,
@@ -319,6 +320,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     mats_by_slot = {m.slot: m for m in per_scene.get(scene.id, [])}
 
     settings, sc, audio_scope = _effective_for(content, scene, chapters)
+    settings, sc = parent_ref.substitute(session, storage, content, settings, sc)  # thumb: ref ao pai -> imagem
     scene_dir = f"contents/{content.uid}/scenes/{scene.position:02d}"
     storage.delete_tree(f"{scene_dir}/assets")  # redo: não deixa sobra de execução anterior
     chapter = chapters.get(scene.chapter_id) if scene.chapter_id else None

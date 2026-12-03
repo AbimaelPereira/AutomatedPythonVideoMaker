@@ -9,6 +9,8 @@ from pydantic import (
 
 from app.contents import motion as motion_mod
 from app.contents.catalogs import EASINGS, SCENE_MOTION_TYPES, TRANSITION_EDGE_TYPES, TRANSITION_TYPES
+from app.publications.rules import format_error
+from app.publications.schemas import PublicationSummary, PublishBlock
 
 
 def _check_asset_key(v: str) -> str:
@@ -181,8 +183,16 @@ def _check_ai(provider: str | None, content_type: str) -> None:
         raise ValueError(f"provider `{provider}` inválido para ai {content_type} (use {', '.join(ok)})")
 
 
+ParentAsset = Literal["background", "element"]
+
+
+def _check_parent_ref(asset: str | None, index: int | None) -> None:
+    if (asset == "element") != (index is not None):
+        raise ValueError("`index` é obrigatório com asset=element e só vale nele")
+
+
 class BackgroundVisual(Strict):
-    type: Literal["color", "image", "video", "directory", "remote_asset", "ai"]
+    type: Literal["color", "image", "video", "directory", "remote_asset", "ai", "parent"]
     color: str | None = None
     source: AssetKey | None = None
     slug: str | None = None  # remote_asset
@@ -191,15 +201,27 @@ class BackgroundVisual(Strict):
     provider: str | None = None  # ai
     params: dict[str, Any] | None = None  # ai
     fill: Fill | None = None  # directory
+    scene: int | None = Field(None, ge=1)  # parent (só em thumb)
+    asset: ParentAsset | None = None  # parent
+    index: int | None = Field(None, ge=0)  # parent, asset=element
+    at: float | None = Field(None, ge=0)  # parent, quando o asset é vídeo
 
     @model_validator(mode="after")
     def _by_type(self):
         if self.fill is not None and self.type != "directory":
             raise ValueError("`fill` só vale para type=directory")
         need = {"color": "color", "image": "source", "video": "source", "directory": "source",
-                "remote_asset": "slug", "ai": "prompt"}[self.type]
+                "remote_asset": "slug", "ai": "prompt", "parent": "scene"}[self.type]
         if getattr(self, need) is None:
             raise ValueError(f"`{need}` é obrigatório para type={self.type}")
+        if self.type == "parent":
+            if self.asset is None:
+                raise ValueError("`asset` é obrigatório para type=parent")
+            _check_parent_ref(self.asset, self.index)
+        else:
+            for f in ("scene", "asset", "index", "at"):
+                if f in self.model_fields_set and getattr(self, f) is not None:
+                    raise ValueError(f"`{f}` só vale para type=parent")
         if self.type != "ai":
             for f in ("content_type", "provider", "params"):
                 if getattr(self, f) is not None:
@@ -601,6 +623,21 @@ class VisualAi(_VisualBase):
         return self
 
 
+class VisualParent(_VisualBase):
+    """Asset de uma cena do conteúdo pai (só em thumb). Vira imagem comum no prepare."""
+
+    type: Literal["parent"]
+    scene: int = Field(ge=1)
+    asset: ParentAsset
+    index: int | None = Field(None, ge=0)
+    at: float | None = Field(None, ge=0)
+
+    @model_validator(mode="after")
+    def _ref(self):
+        _check_parent_ref(self.asset, self.index)
+        return self
+
+
 class CounterFormat(Strict):
     prefix: str | None = None
     suffix: str | None = None
@@ -657,7 +694,7 @@ class VisualCounter(_VisualBase):
 
 VisualElement = Annotated[
     VisualTextBox | VisualHtml | VisualIcon | VisualImage | VisualDirectory | VisualRemoteAsset | VisualAi
-    | VisualCounter | VisualTextReveal | VisualHighlight | VisualProgressBar,
+    | VisualCounter | VisualTextReveal | VisualHighlight | VisualProgressBar | VisualParent,
     Field(discriminator="type"),
 ]
 
@@ -756,6 +793,25 @@ def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
     return errs
 
 
+def parent_ref_fields(obj: Settings, where: str) -> list[str]:
+    """Onde `type=parent` aparece em settings, capítulo ou cena."""
+    found = []
+    if obj.background is not None and obj.background.visual is not None and obj.background.visual.type == "parent":
+        found.append(f"{where}.background.visual")
+    for i, el in enumerate(getattr(obj, "visual_elements", None) or []):
+        if el.type == "parent":
+            found.append(f"{where}.visual_elements[{i}]")
+    return found
+
+
+class Thumbnail(Strict):
+    """Thumb criada junto com o vídeo: conteúdo `image` filho, de 1 cena."""
+
+    output: Output | None = None  # default: o do vídeo
+    settings: Settings | None = None
+    scenes: list[Scene] = Field(min_length=1, max_length=1)
+
+
 class ContentRequest(Strict):
     title: str = Field(min_length=1, max_length=255)
     type: Literal["video", "image"] = "video"
@@ -764,6 +820,39 @@ class ContentRequest(Strict):
     settings: Settings | None = None
     scenes: list[Scene] | None = Field(None, min_length=1)
     chapters: list[Chapter] | None = Field(None, min_length=1)
+    parent_uid: str | None = None  # thumb de um vídeo existente (só type=image)
+    thumbnail: Thumbnail | None = None  # só type=video
+    publish: PublishBlock | None = None
+
+    def _family_errors(self) -> list[str]:
+        errs: list[str] = []
+        if self.parent_uid is not None:
+            if self.type != "image":
+                errs.append("`parent_uid` só vale para type=image")
+            elif len(self.all_scenes()) != 1:
+                errs.append("type=image com `parent_uid` exige exatamente 1 cena")
+        else:
+            refs = parent_ref_fields(self.settings, "settings") if self.settings else []
+            for ci, ch in enumerate(self.chapters or []):
+                if ch.settings:
+                    refs += parent_ref_fields(ch.settings, f"chapters[{ci}].settings")
+            for pos, sc in enumerate(self.all_scenes(), 1):
+                refs += parent_ref_fields(sc, f"scene {pos}")
+            errs += [f"{r}: `type=parent` só vale em thumb (com `parent_uid` ou dentro de `thumbnail`)" for r in refs]
+        if self.thumbnail is not None:
+            if self.type != "video":
+                errs.append("`thumbnail` só vale para type=video")
+            if self.thumbnail.settings:
+                errs += image_errors(self.thumbnail.settings, "thumbnail.settings", False)
+            errs += image_errors(self.thumbnail.scenes[0], "thumbnail.scene 1", True)
+        if self.publish is not None:
+            n = len(self.all_scenes())
+            if self.publish.youtube and (msg := format_error("youtube", None, self.type, n)):
+                errs.append(msg)
+            ig = self.publish.instagram
+            if ig and (msg := format_error("instagram", ig.media_type, self.type, n)):
+                errs.append(msg)
+        return errs
 
     @model_validator(mode="after")
     def _shape(self):
@@ -775,6 +864,7 @@ class ContentRequest(Strict):
                 jerrs += transitions_scope_errors(ch.settings, f"chapters[{ci}].settings")
         for pos, sc in enumerate(self.all_scenes(), 1):
             jerrs += transitions_scope_errors(sc, f"scene {pos}")
+        jerrs += self._family_errors()
         if jerrs:
             raise ValueError("; ".join(jerrs))
         if self.type == "image":
@@ -806,6 +896,7 @@ class ContentCreated(BaseModel):
     status: str
     scenes: int
     jobs: int
+    thumbnail_uid: str | None = None
 
 
 class Progress(BaseModel):
@@ -846,6 +937,9 @@ class ContentStatus(BaseModel):
     output_key: str | None = None
     error: str | None = None
     replanned: bool | None = None
+    parent_uid: str | None = None
+    children: list[str] = Field(default_factory=list)
+    publications: list[PublicationSummary] = Field(default_factory=list)
 
 
 class SceneRedo(Strict):

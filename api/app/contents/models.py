@@ -13,6 +13,7 @@ class Content(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     uid: Mapped[str] = mapped_column(String(26))
     brand_id: Mapped[int] = mapped_column(ForeignKey("app_brands.id"))
+    parent_id: Mapped[int | None] = mapped_column(ForeignKey("app_contents.id"))  # thumb (image) -> video
     requested_by_user_id: Mapped[int | None] = mapped_column(ForeignKey("app_users.id"))
     title: Mapped[str] = mapped_column(String(255))
     type: Mapped[str] = mapped_column(String(20))

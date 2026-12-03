@@ -5,6 +5,7 @@ from collections import defaultdict
 from sqlalchemy import select, update
 from sqlalchemy.orm import Session
 
+from app.contents import parent_ref
 from app.contents.models import Content, Scene
 from app.contents.prepare import transition_frames
 from app.jobs.models import Job
@@ -15,6 +16,7 @@ SCENE_TYPES = {"prepare", "preview", "render_video", "render_transition", "rende
 CONTENT_TYPES = {"render_audio", "concat_video", "mux"}
 
 # type -> o que precisa estar `done` antes (regra em código, sem coluna)
+# Fora da tabela: o `prepare` de uma thumb com referência também espera o `resolved` das cenas do pai.
 DEPENDENCIES = {
     "preview": "prepare da mesma cena",
     "render_video": "prepare da mesma cena (preview_mode=approve: + preview done e approved_at da cena)",
@@ -112,7 +114,10 @@ def ready_jobs(session: Session, limit: int | None = None, content_id: int | Non
             pos_cache[j.content_id] = dict(
                 session.execute(select(Scene.id, Scene.position).where(Scene.content_id == j.content_id)).all())
         scene = session.get(Scene, j.scene_id) if j.scene_id else None
-        if is_ready(j, cache[j.content_id], session.get(Content, j.content_id), scene, pos_cache[j.content_id]):
+        content = session.get(Content, j.content_id)
+        if j.type == "prepare" and content.parent_id is not None and not parent_ref.is_ready(session, content, scene):
+            continue  # thumb espera o material do pai
+        if is_ready(j, cache[j.content_id], content, scene, pos_cache[j.content_id]):
             out.append(j)
             if limit and len(out) >= limit:
                 break

@@ -10,12 +10,16 @@ from sqlalchemy.orm import Session
 from ulid import ULID
 
 from app.assets.service import resolve_key
+from app.contents import parent_ref
 from app.contents import status as status_mod
 from app.contents.models import Chapter, Content, Scene
-from app.contents.schemas import ContentCreated, ContentRequest, ContentStatus, Scene as SceneSchema, image_errors
+from app.contents.schemas import (
+    ContentCreated, ContentRequest, ContentStatus, Scene as SceneSchema, image_errors, parent_ref_fields,
+)
 from app.contents.settings import InvalidBrandDefaults, brand_settings, effective
 from app.core.auth import Principal
 from app.jobs.plan import SceneBusy, build_plan, current_jobs, replan_scene
+from app.publications import service as publications
 from app.remote_assets.service import slug_has_media
 
 log = logging.getLogger(__name__)
@@ -86,39 +90,61 @@ def _own_content(session: Session, principal: Principal, uid: str) -> Content:
     return c
 
 
-def create_content(session: Session, principal: Principal, body: ContentRequest) -> ContentCreated:
-    errs = find_missing_assets(_dump(body))
-    if errs:
-        raise HTTPException(422, errs)
-    errs = find_missing_slugs(session, _dump(body))
-    if errs:
-        raise HTTPException(422, errs)
+def _merged_settings(principal: Principal, body: ContentRequest) -> dict[str, Any]:
     try:
         merged = brand_settings(principal.brand, body)
     except InvalidBrandDefaults:
         log.exception("defaults da marca %s inválidos", principal.brand.slug)
         raise HTTPException(500, "Defaults da marca inválidos")
-    if body.type == "video":
-        output = body.output.model_dump(mode="json")
-        pos = 0
-        groups = [(None, body.scenes)] if body.scenes is not None else [(c.settings, c.scenes) for c in body.chapters]
-        for ch_settings, scs in groups:
-            for sc in scs:
-                pos += 1
-                msg = voice_error(merged, output, _dump(ch_settings) if ch_settings else None, _dump(sc), pos)
-                if msg:
-                    raise HTTPException(422, msg)
+    return {**merged, "output": body.output.model_dump(mode="json")}
 
+
+def _scene_requests(body: ContentRequest) -> list[tuple[dict | None, dict]]:
+    """(settings do capítulo, pedido da cena) na ordem global."""
+    groups = [(None, body.scenes)] if body.scenes is not None else [(c.settings, c.scenes) for c in body.chapters]
+    return [(_dump(ch) if ch else None, _dump(sc)) for ch, scs in groups for sc in scs]
+
+
+def _check_refs(thumb: ContentRequest, thumb_settings: dict, parents: list, where: str) -> None:
+    for ch_settings, req in _scene_requests(thumb):
+        info = parent_ref.scene_info(thumb_settings, ch_settings, req, "image")
+        if errors := parent_ref.ref_errors(info, parents):
+            raise HTTPException(422, f"{where}: {'; '.join(errors)}")
+
+
+def _parent_content(session: Session, principal: Principal, uid: str) -> Content:
+    parent = session.scalar(select(Content).where(Content.uid == uid, Content.brand_id == principal.brand.id))
+    if parent is None or parent.type != "video" or parent.parent_id is not None:
+        raise HTTPException(422, "parent_uid: o pai deve ser um conteúdo type=video da mesma marca, sem pai")
+    return parent
+
+
+def _thumbnail_request(body: ContentRequest) -> ContentRequest:
+    """O bloco `thumbnail` como pedido completo de um conteúdo image (`parent_uid` é preenchido na gravação)."""
+    data = _dump(body.thumbnail)
+    return ContentRequest.model_validate({
+        **data,
+        "title": f"{body.title[:247]} (thumb)",
+        "type": "image",
+        "output": data.get("output") or body.output.model_dump(mode="json"),
+        "parent_uid": "",
+    })
+
+
+def _insert(session: Session, principal: Principal, body: ContentRequest, settings: dict, stored: dict,
+            parent: Content | None) -> tuple[Content, int, int]:
+    """Conteúdo + capítulos + cenas + jobs (sem commit)."""
     content = Content(
         uid=str(ULID()),
         brand_id=principal.brand.id,
+        parent_id=parent.id if parent else None,
         requested_by_user_id=principal.user.id,
         title=body.title,
         type=body.type,
         preview_mode="none" if body.type == "image" else body.preview,
         status="queued",
-        request=_dump(body),
-        settings={**merged, "output": body.output.model_dump(mode="json")},
+        request=stored,
+        settings=settings,
     )
     session.add(content)
     session.flush()
@@ -149,8 +175,60 @@ def create_content(session: Session, principal: Principal, body: ContentRequest)
 
     jobs = build_plan(content, scenes)
     session.add_all(jobs)
+    session.flush()
+    return content, len(scenes), len(jobs)
+
+
+def create_content(session: Session, principal: Principal, body: ContentRequest) -> ContentCreated:
+    errs = find_missing_assets(_dump(body))
+    if errs:
+        raise HTTPException(422, errs)
+    errs = find_missing_slugs(session, _dump(body))
+    if errs:
+        raise HTTPException(422, errs)
+    settings = _merged_settings(principal, body)
+    if body.type == "video":
+        output = settings["output"]
+        for pos, (ch_settings, req) in enumerate(_scene_requests(body), 1):
+            msg = voice_error(settings, output, ch_settings, req, pos)
+            if msg:
+                raise HTTPException(422, msg)
+
+    parent = None
+    if body.parent_uid is not None:
+        parent = _parent_content(session, principal, body.parent_uid)
+        _check_refs(body, settings, parent_ref.content_infos(session, parent), "parent")
+    thumb = thumb_settings = None
+    if body.thumbnail is not None:
+        thumb = _thumbnail_request(body)
+        thumb_settings = _merged_settings(principal, thumb)
+        own = [parent_ref.scene_info(settings, ch, req, body.type) for ch, req in _scene_requests(body)]
+        _check_refs(thumb, thumb_settings, own, "thumbnail")
+
+    # publicações: valida tudo antes de gravar
+    specs = {}
+    if body.publish is not None:
+        for network in ("youtube", "instagram"):
+            spec = getattr(body.publish, network)
+            if spec is not None:
+                specs[network] = publications.prepare_spec(session, principal.brand.id, network, spec)
+        yt = body.publish.youtube
+        if yt is not None and yt.thumbnail not in (None, "auto"):
+            raise HTTPException(422, "publish.youtube.thumbnail: no POST do conteúdo use \"auto\" ou null")
+        if yt is not None and "thumbnail" in yt.model_fields_set and yt.thumbnail == "auto" and thumb is None:
+            raise HTTPException(422, "publish.youtube.thumbnail=auto exige o campo `thumbnail`")
+
+    content, n_scenes, n_jobs = _insert(session, principal, body, settings, _dump(body), parent)
+    child = None
+    if thumb is not None:
+        stored = {**_dump(thumb), "parent_uid": content.uid}
+        child, _, _ = _insert(session, principal, thumb, thumb_settings, stored, content)
+    for network, cols in specs.items():
+        thumb_id = child.id if child and network == "youtube" and body.publish.youtube.thumbnail == "auto" else None
+        publications.add_publication(session, content, network, cols, body.publish.approval, thumb_id)
     session.commit()
-    return ContentCreated(uid=content.uid, status=content.status, scenes=len(scenes), jobs=len(jobs))
+    return ContentCreated(uid=content.uid, status=content.status, scenes=n_scenes, jobs=n_jobs,
+                          thumbnail_uid=child.uid if child else None)
 
 
 def get_status(session: Session, principal: Principal, uid: str) -> ContentStatus:
@@ -175,6 +253,15 @@ def redo_scene(
         errs += find_missing_slugs(session, req)
         if errs:
             raise HTTPException(422, errs)
+        used = parent_ref_fields(new_request, f"scene {position}")
+        if used and content.parent_id is None:
+            raise HTTPException(422, f"{'; '.join(used)}: `type=parent` só vale em thumb")
+        if content.parent_id is not None:
+            chapter = session.get(Chapter, scene.chapter_id) if scene.chapter_id else None
+            info = parent_ref.scene_info(content.settings, chapter.settings if chapter else None, req, content.type)
+            parent = session.get(Content, content.parent_id)
+            if errors := parent_ref.ref_errors(info, parent_ref.content_infos(session, parent)):
+                raise HTTPException(422, "; ".join(errors))
         if content.type == "video":
             chapter = session.get(Chapter, scene.chapter_id) if scene.chapter_id else None
             msg = voice_error(content.settings, content.settings.get("output", {}), chapter.settings if chapter else None,

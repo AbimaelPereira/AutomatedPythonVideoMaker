@@ -6,10 +6,12 @@ from app.assets.router import router as assets_router
 from app.contents.router import router as contents_router
 from app.core.auth import CurrentPrincipal
 from app.core.db import get_session
+from app.publications.router import router as publications_router
 
 app = FastAPI(title="AutomatedPythonVideoMaker API")
 app.include_router(assets_router)
 app.include_router(contents_router)
+app.include_router(publications_router)
 
 
 @app.get("/health")
