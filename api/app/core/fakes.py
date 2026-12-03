@@ -112,6 +112,7 @@ class FakePublisher(_Fake):
         self.accounts: dict[str, dict] = {}
         self.posts: dict[str, dict] = {}
         self.pending_results: list[dict] = []
+        self.canceled: set[str] = set()
 
     def put_account(self, ig_user_id, token_enc, expires_at):
         self._call("put_account", ig_user_id)
@@ -119,12 +120,14 @@ class FakePublisher(_Fake):
 
     def create_post(self, post):
         self._call("create_post", post["id"])
-        stored = self.posts.setdefault(post["id"], post)  # repetir o id não muda nada
+        # repetir o id não muda nada; id cancelado (lápide) não reativa
+        stored = post if post["id"] in self.canceled else self.posts.setdefault(post["id"], post)
         return {"id": post["id"], "media_urls": [f"https://publisher.fake/m/{k}" for k in stored["r2_keys"]]}
 
     def delete_post(self, post_id):
         self._call("delete_post", post_id)
-        self.posts.pop(post_id, None)
+        if self.posts.pop(post_id, None) is not None:
+            self.canceled.add(post_id)
 
     def results(self):
         self._call("results")

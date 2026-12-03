@@ -321,7 +321,7 @@ def test_sessao_sumida_depois_do_ultimo_bloco_nao_reenvia(client, session, token
     assert len(fakes.youtube.named("start_upload")) == 1
 
 
-def test_falha_na_thumb_nao_sobe_de_novo_e_falha_apos_5(client, session, token, cstorage, accs):
+def test_falha_na_thumb_nao_sobe_de_novo_e_segue_com_aviso(client, session, token, cstorage, accs):
     d = post(client, token, video({"approval": "auto", "youtube": {}}, thumbnail=THUMB))
     uid = d["uid"]
     render(session, cstorage, uid)
@@ -335,9 +335,12 @@ def test_falha_na_thumb_nao_sobe_de_novo_e_falha_apos_5(client, session, token, 
         assert timedelta(minutes=minutes - 1) < p.next_attempt_at - state.utcnow() <= timedelta(minutes=minutes)
         due(session, pid)
     run(session, cstorage, uid)
-    p = row(session, pid)
-    assert p.status == "failed" and p.attempts == 5 and p.external_id == "vid001"
+    p = row(session, pid)  # o vídeo já está lá: segue, com aviso
+    assert p.status == "published" and p.attempts == 5 and p.external_id == "vid001" and p.published_at
+    assert p.error.startswith("aviso:") and "403" in p.error
     assert len(fakes.youtube.named("start_upload")) == 1
+    r = client.post(f"/contents/{uid}/publications/youtube/{pid}/cancel", headers=auth(token))
+    assert r.status_code == 409
 
 
 def test_upload_em_fatias_devolve_a_vez(client, session, token, cstorage, accs, monkeypatch):
@@ -385,19 +388,21 @@ def test_instagram_janela_envio_e_resultados(client, session, token, cstorage, a
     p = one(client, token, uid, "instagram")
     assert p["status"] == "scheduled", p["error"]
     assert p["sent_at"] and len(p["media_urls"]) == 2
-    sent = fakes.publisher.posts[pid]
-    assert sent["r2_keys"] == [f"ig/{pid}/0.jpg", f"ig/{pid}/1.jpg"] and sent["scheduled_at"].endswith("+00:00")
+    rid = row(session, pid, "instagram").remote_id
+    assert rid.startswith(f"{pid}-") and len(rid) <= 64
+    sent = fakes.publisher.posts[rid]
+    assert sent["r2_keys"] == [f"ig/{rid}/0.jpg", f"ig/{rid}/1.jpg"] and sent["scheduled_at"].endswith("+00:00")
     assert sent["ig_user_id"] == accs["instagram"].ig_user_id
-    assert fakes.bucket.objects[f"ig/{pid}/0.jpg"][:3] == b"\xff\xd8\xff"
+    assert fakes.bucket.objects[f"ig/{rid}/0.jpg"][:3] == b"\xff\xd8\xff"
     path = f"/contents/{uid}/publications/instagram/{pid}"
     assert client.patch(path, json={"caption": "x"}, headers=auth(token)).status_code == 409
     publish_instagram.reset_throttles()
-    fakes.publisher.pending_results = [{"id": pid, "status": "published", "external_id": None, "external_url": None,
+    fakes.publisher.pending_results = [{"id": rid, "status": "published", "external_id": None, "external_url": None,
                                         "error": None, "published_at": "2026-12-05T10:00:00.000Z"}]
     run(session, cstorage, uid)
     p = one(client, token, uid, "instagram")
     assert p["status"] == "published" and p["published_at"] == "2026-12-05T10:00:00.000Z" and p["external_id"] is None
-    assert fakes.publisher.named("ack") == [([pid],)]
+    assert fakes.publisher.named("ack") == [([rid],)]
 
 
 def test_instagram_cancelar_enviado_e_409_do_publisher(client, session, token, cstorage, accs):
@@ -405,12 +410,189 @@ def test_instagram_cancelar_enviado_e_409_do_publisher(client, session, token, c
     render(session, cstorage, uid)
     pid = one(client, token, uid, "instagram")["uid"]
     run(session, cstorage, uid)
-    assert fakes.publisher.posts[pid]["r2_keys"] == [f"ig/{pid}/0.mp4"]
+    rid = row(session, pid, "instagram").remote_id
+    assert fakes.publisher.posts[rid]["r2_keys"] == [f"ig/{rid}/0.mp4"]
     path = f"/contents/{uid}/publications/instagram/{pid}/cancel"
     fakes.publisher.errors["delete_post"] = [ExternalError("publisher: HTTP 409", 409)]
     assert client.post(path, headers=auth(token)).status_code == 409
     r = client.post(path, headers=auth(token))
-    assert r.status_code == 200 and r.json()["status"] == "canceled" and pid not in fakes.publisher.posts
+    assert r.status_code == 200 and r.json()["status"] == "canceled" and rid not in fakes.publisher.posts
+
+
+# ---------- Instagram: envio não confirmado ----------
+
+
+class LostResponse:
+    """O POST chega ao publisher e a resposta se perde."""
+
+    def __enter__(self):
+        real = fakes.publisher.create_post
+
+        def lost(post):
+            real(post)
+            raise ExternalError("publisher: falha de rede (resposta perdida)")
+
+        fakes.publisher.create_post = lost
+        return self
+
+    def __exit__(self, *exc):
+        del fakes.publisher.create_post
+
+
+def unconfirmed_ig(client, session, token, cstorage, arrived, approval="required", **spec):
+    uid = post(client, token, video({"approval": approval, "instagram": {"media_type": "reels", **spec}}))["uid"]
+    render(session, cstorage, uid)
+    if approval == "required":
+        release(client, token, uid)
+    pid = one(client, token, uid, "instagram")["uid"]
+    if arrived:
+        with LostResponse():
+            run(session, cstorage, uid)
+    else:
+        fakes.publisher.errors["create_post"] = [ExternalError("publisher: falha de rede")]
+        run(session, cstorage, uid)
+    p = row(session, pid, "instagram")
+    assert p.status == "queued" and p.remote_id and p.sent_at is None
+    return uid, pid, p.remote_id
+
+
+def redo(client, token, uid):
+    r = client.put(f"/contents/{uid}/scenes/1", json={"request": {"duration": 3}}, headers=auth(token))
+    assert r.status_code == 200, r.text
+
+
+@pytest.mark.parametrize("arrived", [False, True])
+def test_rerender_com_envio_nao_confirmado_exige_nova_aprovacao(client, session, token, cstorage, accs, arrived):
+    uid, pid, old = unconfirmed_ig(client, session, token, cstorage, arrived)
+    redo(client, token, uid)
+    p = row(session, pid, "instagram")
+    assert p.status == "waiting_content" and p.approved_at is None and p.remote_id is None
+    assert fakes.publisher.named("delete_post") == [(old,)] and old not in fakes.publisher.posts
+    render(session, cstorage, uid)
+    assert not run(session, cstorage, uid) and not fakes.publisher.posts
+    assert row(session, pid, "instagram").status == "awaiting_approval"
+    release(client, token, uid)
+    run(session, cstorage, uid)
+    p = row(session, pid, "instagram")
+    assert p.status == "scheduled" and p.remote_id != old and list(fakes.publisher.posts) == [p.remote_id]
+    assert fakes.publisher.posts[p.remote_id]["r2_keys"] == [f"ig/{p.remote_id}/0.mp4"]
+
+
+def test_cancelamento_falho_segura_em_waiting_content(client, session, token, cstorage, accs):
+    uid, pid, old = unconfirmed_ig(client, session, token, cstorage, True, "auto")
+    fakes.publisher.errors["delete_post"] = [ExternalError("publisher: HTTP 500", 500)]
+    redo(client, token, uid)
+    render(session, cstorage, uid)
+    p = row(session, pid, "instagram")
+    assert p.status == "waiting_content" and p.remote_id == old and "cancelar" in p.error
+    assert not run(session, cstorage, uid)  # espera antes de tentar de novo
+    due(session, pid, "instagram")
+    run(session, cstorage, uid)
+    p = row(session, pid, "instagram")
+    assert p.status == "scheduled" and p.remote_id != old and list(fakes.publisher.posts) == [p.remote_id]
+
+
+def test_rerender_com_publisher_ja_publicando_nao_reenvia(client, session, token, cstorage, accs):
+    uid, pid, old = unconfirmed_ig(client, session, token, cstorage, True)
+    fakes.publisher.errors["delete_post"] = [ExternalError("publisher: HTTP 409", 409)]
+    redo(client, token, uid)
+    render(session, cstorage, uid)
+    run(session, cstorage, uid)
+    p = row(session, pid, "instagram")
+    assert p.status == "scheduled" and p.remote_id == old and p.sent_at and "publicando" in p.error
+    assert len(fakes.publisher.named("create_post")) == 1
+    publish_instagram.reset_throttles()
+    fakes.publisher.pending_results = [{"id": old, "status": "published", "external_id": "1", "external_url": None,
+                                        "error": None, "published_at": None}]
+    run(session, cstorage, uid)
+    assert row(session, pid, "instagram").status == "published"
+
+
+def test_retry_cancela_o_anterior_e_usa_id_novo(client, session, token, cstorage, accs):
+    uid, pid, old = unconfirmed_ig(client, session, token, cstorage, True)
+    due(session, pid, "instagram")
+    run(session, cstorage, uid)
+    p = row(session, pid, "instagram")
+    assert p.status == "scheduled" and p.remote_id != old and list(fakes.publisher.posts) == [p.remote_id]
+    assert old in fakes.publisher.canceled
+
+
+def test_patch_com_envio_nao_confirmado_cancela_antes(client, session, token, cstorage, accs):
+    uid, pid, old = unconfirmed_ig(client, session, token, cstorage, True, scheduled_at=iso(timedelta(days=2)))
+    path = f"/contents/{uid}/publications/instagram/{pid}"
+    for status, expected in ((500, 502), (None, 200)):
+        if status:
+            fakes.publisher.errors["delete_post"] = [ExternalError("publisher: HTTP 500", status)]
+        r = client.patch(path, json={"caption": "nova"}, headers=auth(token))
+        assert r.status_code == expected, r.text
+    assert old not in fakes.publisher.posts and row(session, pid, "instagram").remote_id is None
+    due(session, pid, "instagram")
+    run(session, cstorage, uid)
+    p = row(session, pid, "instagram")
+    assert fakes.publisher.posts[p.remote_id]["caption"] == "nova"
+
+
+def test_sem_publisher_nao_marca_envio(client, session, token, cstorage, accs, monkeypatch):
+    from app.core import clients
+
+    def missing():
+        raise RuntimeError("PUBLISHER_URL/PUBLISHER_API_KEY não configurados")
+
+    uid = post(client, token, video({"approval": "auto", "instagram": {"media_type": "reels"}}))["uid"]
+    render(session, cstorage, uid)
+    monkeypatch.setattr(clients, "publisher", missing)
+    run(session, cstorage, uid)
+    p = row(session, one(client, token, uid, "instagram")["uid"], "instagram")
+    assert p.status == "queued" and p.attempts == 1 and p.remote_id is None
+
+
+@pytest.mark.parametrize("during", ["upload", "post"])
+def test_rerender_durante_o_envio_nao_publica(client, session, token, cstorage, accs, during):
+    uid = post(client, token, video({"instagram": {"media_type": "reels"}}))["uid"]
+    render(session, cstorage, uid)
+    release(client, token, uid)
+    pid = one(client, token, uid, "instagram")["uid"]
+    fake, name = (fakes.bucket, "upload") if during == "upload" else (fakes.publisher, "create_post")
+    real = getattr(fake, name)
+
+    def hook(*args):
+        redo(client, token, uid)
+        return real(*args)
+
+    setattr(fake, name, hook)
+    try:
+        run(session, cstorage, uid)
+    finally:
+        delattr(fake, name)
+    run(session, cstorage, uid)
+    p = row(session, pid, "instagram")
+    assert p.status == "waiting_content" and p.approved_at is None and p.remote_id is None
+    assert not fakes.publisher.posts
+
+
+@pytest.mark.parametrize("files", [1, 2])
+def test_cancelado_com_trava_vencida_no_upload_nao_envia(client, session, token, cstorage, accs, files):
+    body = (video({"approval": "auto", "instagram": {"media_type": "reels"}}) if files == 1
+            else image(2, {"approval": "auto", "instagram": {"media_type": "carousel"}}))
+    uid = post(client, token, body)["uid"]
+    render(session, cstorage, uid)
+    pid = one(client, token, uid, "instagram")["uid"]
+    real = fakes.bucket.upload
+
+    def slow(path, key, mime):
+        real(path, key, mime)
+        due(session, pid, "instagram")  # o upload passou da trava
+        r = client.post(f"/contents/{uid}/publications/instagram/{pid}/cancel", headers=auth(token))
+        assert r.status_code == 200, r.text
+
+    fakes.bucket.upload = slow
+    try:
+        run(session, cstorage, uid)
+    finally:
+        del fakes.bucket.upload
+    p = row(session, pid, "instagram")
+    assert p.status == "canceled" and p.remote_id is None
+    assert not fakes.publisher.named("create_post") and len(fakes.bucket.named("upload")) == 1
 
 
 def test_instagram_renova_token_e_expirado(client, session, token, cstorage, accs):

@@ -19,6 +19,7 @@ from app.contents.schemas import (
 from app.contents.settings import InvalidBrandDefaults, brand_settings, effective
 from app.core.auth import Principal
 from app.jobs.plan import SceneBusy, build_plan, current_jobs, replan_scene
+from app.publications import remote as publication_remote
 from app.publications import service as publications
 from app.remote_assets.service import slug_has_media
 
@@ -299,6 +300,7 @@ def redo_scene(
     content.error = None
     status_mod.refresh_status(session, content)
     session.commit()
+    publication_remote.flush_stale(session, content.id)  # envio ao publisher não confirmado: cancela já
     out = status_mod.build_status(session, content)
     out.replanned = True
     return out

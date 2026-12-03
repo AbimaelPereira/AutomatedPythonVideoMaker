@@ -13,7 +13,7 @@ import app.users.models  # noqa: F401
 from app.core.config import settings
 from app.core.external import AuthRevoked
 from app.core.storage import LocalStorage
-from app.publications import state
+from app.publications import remote, state
 from app.publications.models import ACCOUNTS, MODELS, InstagramPublication, YoutubePublication
 from app.publications.state import utcnow
 from worker import publish_instagram, publish_youtube
@@ -104,7 +104,8 @@ def _check_youtube(session: Session, content_id: int | None) -> None:
             session.rollback()
             p = session.get(m, pub_id, populate_existing=True)
             p.last_synced_at = utcnow()
-            p.error = f"{type(e).__name__}: {e}"[:2000]
+            if not (p.error or "").startswith(state.WARNING):
+                p.error = f"{type(e).__name__}: {e}"[:2000]
             if isinstance(e, AuthRevoked):
                 state.disconnect_account(session, "youtube", session.get(ACCOUNTS["youtube"], p.account_id), str(e))
             session.commit()
@@ -115,6 +116,7 @@ def tick(session: Session, storage: LocalStorage | None = None, content_id: int 
     storage = storage or LocalStorage()
     worked = False
     steps = [
+        ("cancelar envios antigos", lambda: remote.flush_stale(session, content_id)),
         ("promover", lambda: _promote(session, content_id)),
         ("contas instagram", lambda: publish_instagram.maintain_accounts(session)),
         ("youtube", lambda: _send_one(session, storage, "youtube", content_id)),

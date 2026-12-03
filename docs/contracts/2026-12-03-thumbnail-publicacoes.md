@@ -176,12 +176,16 @@ ALTER TABLE app_brand_account_instagram
 - YouTube: `scheduled_at` futuro → sobe `private` + `publishAt` → `scheduled`; sem data ou passada → privacidade pedida → `published`.
 - Instagram: envia ao publisher → `scheduled`; resultado do publisher → `published`/`failed`.
 - Erro: `attempts+1`, backoff (1, 5, 30 min); após 5 → `failed`. `canceled` é final.
+- YouTube com `external_id` (vídeo já enviado): falha de thumbnail/playlist (tentativas esgotadas ou conta desconectada) não vira `failed`; segue para `scheduled`/`published`, com a falha em `error` como aviso (`aviso: ...`).
+- Instagram com envio não confirmado (`remote_id` sem `sent_at`): re-render volta a `waiting_content` (inclusive durante o envio) e só sai dele depois do `DELETE /posts/{remote_id}`; PATCH e retry também cancelam antes. 409 no `DELETE` = já em publicação: `scheduled`, aguarda o resultado, sem reenviar (PATCH responde 409). Falha no `DELETE`: nada é reenviado (PATCH 502).
 
 ### 3.7 Worker local (api/worker)
 - Mesmo processo do laço atual; a cada volta, após jobs: `publications.tick()`.
 - YouTube: upload resumível (`upload_session_url` salvo para retomar), depois `thumbnails.set` (JPEG ≤ 2 MB; recomprimir se passar), `playlistItems.insert` se `playlist_id`. `scheduled` → `published`: checa `videos.list` após `publishAt` e grava `published_at`.
 - Instagram: só envia ao publisher quando `scheduled_at` ≤ agora + `PUBLISHER_WINDOW_DAYS` (default 7). Até lá fica `queued`.
-- Envio IG: sobe arquivos ao R2 (`ig/<pub_uid>/<n>.<ext>`) via S3 API, chama `POST /posts` no publisher.
+- Envio IG: cada `POST /posts` usa um id novo `<pub_uid>-<12 hex>` (gravado em `remote_id`); sobe arquivos ao R2 (`ig/<remote_id>/<n>.<ext>`) via S3 API e chama o publisher. `/results` é casado por `remote_id`.
+- Antes de cada arquivo e do `POST`, o worker relê a publicação e renova a trava; cancelada, refeita ou retomada no meio: não envia (POST já feito é cancelado).
+- YouTube: falha depois do upload segue a regra de aviso do 3.6.
 - Sync: `GET /results` → grava status/`external_id`/`external_url`/`error` → `POST /results/ack` (publisher apaga a linha).
 
 ### 3.8 publisher/ (Cloudflare Worker)

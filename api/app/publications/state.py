@@ -3,6 +3,9 @@
 waiting_content -> awaiting_approval (required) | queued (auto) -> uploading -> scheduled | published | failed.
 `approved_at` é gravado quando a publicação entra em `queued` (`auto`) ou no release (`required`); na
 `required` volta a null se o conteúdo renderizar de novo.
+
+Instagram com `remote_id` sem `sent_at` = envio não confirmado (pode estar no publisher): só sai de
+`waiting_content`, é editado ou reenviado depois do DELETE no publisher (`remote.py`).
 """
 
 from datetime import UTC, datetime, timedelta
@@ -17,6 +20,7 @@ MAX_ATTEMPTS = 5
 BACKOFF_MIN = (1, 5, 30, 30)
 FINAL_PREFIX = "final:"
 RECONNECT = "reconectar conta"
+WARNING = "aviso: "  # `error` de publicação que seguiu apesar de uma falha
 
 Publication = YoutubePublication | InstagramPublication
 
@@ -32,7 +36,12 @@ def maybe_sent(p: Publication) -> bool:
         return True
     if isinstance(p, YoutubePublication):
         return (p.upload_session_url or "").startswith(FINAL_PREFIX)
-    return p.sent_at is not None or p.remote_id is not None
+    return p.sent_at is not None
+
+
+def unconfirmed(p: Publication) -> bool:
+    """Instagram: o `POST /posts` foi tentado e não confirmado."""
+    return isinstance(p, InstagramPublication) and p.remote_id is not None and p.sent_at is None
 
 
 def leased(p: Publication) -> bool:
@@ -50,6 +59,8 @@ def sync(session: Session, p: Publication) -> None:
     """Ajusta o status de uma publicação ao estado do conteúdo (e da thumb)."""
     if p.status not in ("waiting_content", "awaiting_approval", "queued", "uploading"):
         return
+    if p.status == "waiting_content" and unconfirmed(p):
+        return  # o envio anterior precisa ser cancelado no publisher antes
     ready = content_ready(session, p)
     if p.status == "waiting_content":
         if ready and p.approval == "auto":
@@ -58,11 +69,14 @@ def sync(session: Session, p: Publication) -> None:
         elif ready:
             p.status = "awaiting_approval"
         return
-    if ready or leased(p) or maybe_sent(p):
+    if ready or maybe_sent(p) or (leased(p) and isinstance(p, YoutubePublication)):
         return
-    # voltou a renderizar antes do envio
+    # voltou a renderizar antes do envio. No Instagram vale mesmo durante o envio: o worker relê antes do POST;
+    # se o POST pode estar em curso, a trava fica até ele terminar (só então o publisher é cancelado).
+    in_flight = unconfirmed(p) and leased(p)
     p.status = "waiting_content"
-    p.next_attempt_at = None
+    if not in_flight:
+        p.next_attempt_at = None
     p.attempts = 0
     p.error = None
     if isinstance(p, YoutubePublication):
@@ -82,12 +96,32 @@ def sync_content(session: Session, content_id: int) -> None:
     session.flush()
 
 
+def finish_uploaded(p: YoutubePublication) -> None:
+    """Status final de um vídeo que já está no YouTube."""
+    p.next_attempt_at = None
+    if p.scheduled_at and p.scheduled_at > utcnow():
+        p.status = "scheduled"
+    else:
+        p.status = "published"
+        p.published_at = utcnow()
+
+
+def give_up(p: Publication, message: str) -> None:
+    """Sem mais tentativas. Vídeo já enviado não vira `failed`: segue, com a falha como aviso."""
+    if isinstance(p, YoutubePublication) and p.external_id:
+        finish_uploaded(p)
+        p.error = f"{WARNING}thumbnail/playlist não aplicadas: {message}"[:2000]
+    else:
+        p.status = "failed"
+        p.next_attempt_at = None
+        p.error = message[:2000]
+
+
 def register_error(p: Publication, message: str, permanent: bool = False) -> None:
     p.attempts += 1
     p.error = message[:2000]
     if permanent or p.attempts >= MAX_ATTEMPTS:
-        p.status = "failed"
-        p.next_attempt_at = None
+        give_up(p, message)
     else:
         p.status = "queued"
         p.next_attempt_at = utcnow() + timedelta(minutes=BACKOFF_MIN[p.attempts - 1])
@@ -101,7 +135,5 @@ def disconnect_account(session: Session, network: str, account, reason: str) -> 
     q = select(model).where(model.account_id == account.id,
                             model.status.in_(("waiting_content", "awaiting_approval", "queued", "uploading")))
     for p in session.scalars(q.with_for_update().execution_options(populate_existing=True)):
-        p.status = "failed"
-        p.next_attempt_at = None
-        p.error = f"{RECONNECT}: {reason}"[:2000]
+        give_up(p, f"{RECONNECT}: {reason}")
     session.flush()

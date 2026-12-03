@@ -11,7 +11,7 @@ from app.contents.models import Content, Scene
 from app.core import clients
 from app.core.auth import Principal
 from app.core.external import ExternalError
-from app.publications import state
+from app.publications import remote, state
 from app.publications.models import ACCOUNTS, MODELS
 from app.publications.rules import format_error
 from app.publications.schemas import (
@@ -202,6 +202,17 @@ def patch(session: Session, principal: Principal, uid: str, network: str, pub_ui
     elif "media_type" in changes:
         if msg := format_error(network, changes["media_type"], content.type, _scene_count(session, content)):
             raise _422(msg)
+    if state.unconfirmed(p):  # o publisher não aplica edição: cancela o envio anterior antes
+        try:
+            remote.cancel_unconfirmed(p)
+        except (ExternalError, RuntimeError) as e:
+            session.rollback()
+            raise HTTPException(502, str(e))
+        if p.status == "scheduled":
+            session.commit()
+            raise HTTPException(409, "O publisher já está publicando o envio anterior")
+        p.error = None
+        p.next_attempt_at = None
     for k, v in changes.items():
         setattr(p, k, v)
     if network == "youtube":

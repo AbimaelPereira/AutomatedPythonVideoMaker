@@ -123,12 +123,7 @@ def process(session: Session, storage: LocalStorage, p: YoutubePublication) -> N
     if p.playlist_id:
         api.add_to_playlist(token, p.playlist_id, p.external_id)
     p.error = None
-    p.next_attempt_at = None
-    if p.scheduled_at and p.scheduled_at > utcnow():
-        p.status = "scheduled"
-    else:
-        p.status = "published"
-        p.published_at = utcnow()
+    state.finish_uploaded(p)
 
 
 def check_scheduled(session: Session, p: YoutubePublication) -> None:
@@ -142,4 +137,5 @@ def check_scheduled(session: Session, p: YoutubePublication) -> None:
     elif video.get("status", {}).get("privacyStatus") != "private":
         p.status = "published"
         p.published_at = utcnow()
-        p.error = None
+        if not (p.error or "").startswith(state.WARNING):
+            p.error = None
