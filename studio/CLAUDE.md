@@ -10,6 +10,8 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contratos em `docs/co
 - `uv sync` · `uv run pytest` (requer ffmpeg/ffprobe) · `uv run pytest --update-golden` (regrava `tests/golden/*.png`).
 - `uv run studio validate --input r.json [--kind video|image]`
 - `uv run studio frame --input r.json --storage-root <dir> --out x.png [--t-ms N] [--scale 0.5]`
+- `uv run studio layout --input r.json --storage-root <dir> [--t-ms N] [--kind video|image]` (relatório de layout; não roda ffmpeg).
+- Em worktree, `studio/.venv` é link para o repo principal (editable aponta para lá): rode com `UV_PROJECT_ENVIRONMENT=<pasta temporária> uv run pytest`.
 - `--input -` lê JSON de stdin em todos os subcomandos (vazio/inválido -> 2); `timestamps_key` obsoleto (aceito e ignorado). Contrato `2026-11-30-studio-stdin.md`.
 - Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`), S2 (`render-scene --input r.json --storage-root <dir> --out x.mp4 [--transition-frames T]`), S3 (`render-audio`), S4 (`concat --input c.json --storage-root <dir> --out v.mp4`, `mux --video v.mp4 --audio a.m4a --out o.mp4`). V1 do studio completa. Transições (contrato `2026-11-28-transitions.md`, substitui `studio-transitions`): `render-transition --input t.json --storage-root <dir> --out x.mp4`.
 
@@ -24,6 +26,12 @@ Motor de render novo (desenho em `docs/reestruturacao.md`, contratos em `docs/co
 - `timeline.py` manifesto + inícios em frames inteiros (1 frame = 1600 amostras a 48k) · `audio.py` `render-audio` (narração em bus, música por blocos loop/playlist, envelope de ducking em wav + `amultiply`, SFX `adelay`, loudnorm 2 passadas, AAC).
 - `concat.py` `concat` v1 e v2 (v2: `head_frames`/`tail_frames` + `transitions[]`; assinatura ffprobe diferente -> 2; demuxer `-c copy` com `inpoint`/`outpoint`/`duration`) e `mux` (copia vídeo e áudio; diferença > 1 frame -> 4).
 - `layout.py` placement/safe area · `ass.py` legenda (família nameID 1, calibração de tamanho PIL/libass, frases, classic/karaoke) · `quality.py` tabela de encode · `probe.py` ffprobe · `ffmpeg.py` execução.
+
+- Limites de texto + `layout` (contrato `2026-12-03-text-limits-layout-report.md`):
+  - `max_lines`/`min_font_size`/`max_height` (text_box, text_reveal) e `min_font_size` (counter); `textraster.Limits` -> `_layout` devolve `Layout` (com `fits`/`violations`); piso = `min_font_size` ou 6. Sem os campos: loop antigo e mesmo hash de cache. `highlight` fora.
+  - Texto que não cabe com algum limite informado -> `TextOverflow` (2, `text_overflow`) no `frame`/`render-scene`; `validate` não faz layout.
+  - `report.py` (`studio layout`): chama os `build` com `ElementCtx.strict=False`; texto expõe métricas em `ElementOut.extra` (`context.text_extra`); janela visível = `graph.visible_window`; legenda é estimada com PIL.
+  - Testes `test_layout.py`; fixture `layout_report`.
 
 ## Testes
 - `tests/fixtures/` é uma raiz de storage em miniatura (fonte Inter da marca `default`, PNG alpha, jpg, mp4 2 s, wav); regenerar binários: `python tests/make_fixtures.py` (só áudio: `--audio`), resolved: `python tests/gen_resolved.py`.

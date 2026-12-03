@@ -380,9 +380,37 @@ def main_v5():
             json.dump(data, f, indent=2, ensure_ascii=False)
 
 
+# ---- limites de texto + `studio layout` (contrato 2026-12-03-text-limits-layout-report)
+LONG = "Um título bem comprido que não cabe em uma linha só de jeito nenhum"
+
+
+def layout_cases():
+    c = _v5()
+    c["settings"]["subtitle"]["enabled"] = True
+    c["scene"]["visual_elements"] = [
+        _tb(text="Cabe", max_lines=2, min_font_size=20, max_height="30%", placement={"anchor": ["center", "top"]}),
+        _tb(text=LONG, max_lines=1, min_font_size=30, placement={"anchor": ["center", "20%"]}),
+        {"type": "counter", "values": [{"t": 0.5, "text": "R$ 89,90"}, {"t": 1.5, "text": "R$ 1.299,90"}],
+         "font": {"key": FONT}, "font_size": 48, "min_font_size": 24, "color": "#FFFFFF",
+         "background_color": "#000000B0", "padding": 12, "radius": 8, "placement": {"anchor": ["center", "center"]},
+         "start": 0.5, "end": 2.5, "motion": {"tracks": {}, "visible": {"from": 1.0, "to": 3.0}}},
+        {"type": "image", "source_type": "image", "key": "assets/images/logo.png", "width": 200, "height": 120,
+         "placement": {"anchor": [250, "70%"], "width": 150}},
+    ]
+    return {"layout_report": c}
+
+
+def main_layout():
+    os.makedirs(OUT, exist_ok=True)
+    for name, data in layout_cases().items():
+        with open(os.path.join(OUT, name + ".json"), "w") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
+
+
 if __name__ == "__main__":
     main()
     v2()
     main_v3()
     main_v4()
     main_v5()
+    main_layout()

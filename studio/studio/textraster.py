@@ -6,13 +6,58 @@ Medida e desenho idênticos no `frame` e no render (sem drawtext). Cache por has
 import hashlib
 import json
 import os
+from typing import NamedTuple
 
 from PIL import Image, ImageDraw, ImageFont
 
 from .ass import parse_color
-from .errors import InvalidInput
+from .errors import InvalidInput, TextOverflow
+from .layout import parse_size
 
 LINE_GAP = 1.2  # altura da linha = font_size * LINE_GAP
+MIN_SIZE = 6  # piso da redução sem `min_font_size`
+
+
+class Limits(NamedTuple):
+    """Limites opcionais de um elemento de texto (contrato 2026-12-03-text-limits-layout-report)."""
+
+    max_lines: int | None = None
+    max_height: int | None = None  # px, já resolvido
+    min_font_size: int | None = None
+
+
+NO_LIMITS = Limits()
+
+
+def limits_of(el, safe_h: int) -> Limits:
+    """Limites do elemento do resolved (campo que o tipo não tem = None)."""
+    mh = getattr(el, "max_height", None)
+    return Limits(getattr(el, "max_lines", None), None if mh is None else parse_size(mh, safe_h),
+                  getattr(el, "min_font_size", None))
+
+
+class Layout(NamedTuple):
+    font: ImageFont.FreeTypeFont
+    lines: list[str]
+    lh: int
+    w: int
+    h: int  # altura da caixa (cortada no máximo quando não cabe nem no piso)
+    size: int  # corpo efetivo
+    needed_h: int  # altura sem o corte
+    fits: bool  # sem limites informados: sempre True (comportamento antigo)
+    violations: list[str]
+
+
+def overflow(index: int, el_type: str, lay: Layout, lim: Limits) -> TextOverflow:
+    why = []
+    if "max_lines" in lay.violations:
+        why.append(f"max_lines={lim.max_lines}: {len(lay.lines)} linhas")
+    if "max_height" in lay.violations:
+        why.append(f"max_height={lim.max_height}px: {lay.needed_h}px")
+    if not why:
+        why.append("precisa de fonte menor")
+    floor = lim.min_font_size or MIN_SIZE
+    return TextOverflow(f"elemento {index} ({el_type}): não coube com min_font_size={floor} ({'; '.join(why)})")
 
 
 def _wrap(text: str, font: ImageFont.FreeTypeFont, max_w: float) -> list[str]:
@@ -42,8 +87,11 @@ def _wrap(text: str, font: ImageFont.FreeTypeFont, max_w: float) -> list[str]:
     return lines or [""]
 
 
-def _layout(text, font_path, size, max_w, max_h, padding, stroke_w, fixed_w):
-    """Reduz o corpo da fonte até a caixa caber em (max_w, max_h)."""
+def _layout(text, font_path, size, max_w, max_h, padding, stroke_w, fixed_w, limits: Limits = NO_LIMITS) -> Layout:
+    """Reduz o corpo da fonte até a caixa caber em (max_w, min(max_h, limits.max_height)) e em
+    `limits.max_lines`, sem passar do piso (`limits.min_font_size`, senão 6)."""
+    floor = limits.min_font_size or MIN_SIZE
+    top_h = max_h if limits.max_height is None else min(max_h, limits.max_height)
     while True:
         font = ImageFont.truetype(font_path, size)
         pad = padding + stroke_w
@@ -52,27 +100,42 @@ def _layout(text, font_path, size, max_w, max_h, padding, stroke_w, fixed_w):
         widths = [font.getlength(ln) for ln in lines]
         w = fixed_w if fixed_w else int(min(max_w, max(widths) + 2 * pad + 1))
         h = lh * len(lines) + 2 * pad
-        if (h <= max_h and max(widths) + 2 * pad <= w + 1) or size <= 6:
-            return font, lines, lh, w, min(h, max_h) if size <= 6 else h
+        ok = (h <= top_h and max(widths) + 2 * pad <= w + 1
+              and (limits.max_lines is None or len(lines) <= limits.max_lines))
+        if ok or size <= floor:
+            break
         size -= 1
+    violations: list[str] = []
+    if not ok and limits != NO_LIMITS:
+        if limits.max_lines is not None and len(lines) > limits.max_lines:
+            violations.append("max_lines")
+        if limits.max_height is not None and h > limits.max_height:
+            violations.append("max_height")
+        if limits.min_font_size is not None or not violations:  # precisava de fonte menor que o piso
+            violations.append("min_font_size")
+    box_h = min(h, top_h) if size <= floor else h
+    return Layout(font, lines, lh, w, box_h, size, h, not violations, violations)
 
 
 def raster(
     work_dir: str, text: str, font_path: str, font_size: int, color: str, background_color: str | None,
     padding: int, radius: int, align: str, stroke_color: str | None, stroke_width: int,
-    max_w: int, max_h: int, fixed_w: int | None = None,
-) -> tuple[str, int, int]:
-    """Grava o PNG em `work_dir` e devolve (caminho, largura, altura)."""
+    max_w: int, max_h: int, fixed_w: int | None = None, limits: Limits = NO_LIMITS,
+) -> tuple[str, Layout]:
+    """Grava o PNG em `work_dir` e devolve (caminho, layout); tamanho do PNG = (layout.w, layout.h)."""
     if not text.strip():
         raise InvalidInput("text_box com texto vazio")
     sw = stroke_width if stroke_color else 0
     spec = [text, font_path, os.path.getmtime(font_path), font_size, color, background_color, padding, radius,
             align, stroke_color, sw, max_w, max_h, fixed_w]
+    if limits != NO_LIMITS:
+        spec.append(list(limits))
     h = hashlib.sha1(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:16]
     path = os.path.join(work_dir, f"textbox_{h}.png")
-    font, lines, lh, W, H = _layout(text, font_path, font_size, max_w, max_h, padding, sw, fixed_w)
+    lay = _layout(text, font_path, font_size, max_w, max_h, padding, sw, fixed_w, limits)
+    font, lines, lh, W, H = lay[:5]
     if os.path.isfile(path):
-        return path, W, H
+        return path, lay
 
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     if background_color:
@@ -96,4 +159,4 @@ def raster(
             x = (W - lw) / 2
         d.text((x, y0 + i * lh), ln, font=font, fill=fill, stroke_width=sw, stroke_fill=stroke)
     img.save(path)
-    return path, W, H
+    return path, lay

@@ -2,11 +2,11 @@
 
 from types import SimpleNamespace
 
-from ..context import ElementCtx, ElementOut
+from ..context import ElementCtx, ElementOut, text_extra
 from ..errors import InvalidInput
 from ..layout import parse_size, place_element
 from ..paths import resolve_key
-from ..textraster import raster
+from ..textraster import limits_of, overflow, raster
 from ..timing import sec
 
 
@@ -23,12 +23,17 @@ def build(el, ec: ElementCtx) -> ElementOut:
     fixed_w = None
     if pl is not None and pl.width is not None:
         fixed_w = min(parse_size(pl.width, env.safe.w), env.safe.w)
-    path, w, h = raster(
+    lim = limits_of(el, env.safe.h)
+    path, lay = raster(
         env.ctx.work_dir, el.text, font_path, el.font_size, el.color, el.background_color, el.padding,
-        el.radius, el.align, el.stroke_color, el.stroke_width, env.safe.w, env.safe.h, fixed_w,
+        el.radius, el.align, el.stroke_color, el.stroke_width, env.safe.w, env.safe.h, fixed_w, lim,
     )
+    if ec.strict and not lay.fits:
+        raise overflow(ec.index, el.type, lay, lim)
+    w, h = lay.w, lay.h
     anchor = pl.anchor if pl is not None else None
     rect = place_element(SimpleNamespace(anchor=anchor, width=None), (w, h), env.safe)
     inputs = [["-loop", "1", "-framerate", str(env.fps), "-t", sec(env.dur_ms), "-i", path]]
     chain = f"[{ec.first_input}:v]format=rgba,scale={rect.w}:{rect.h}[{ec.label}]"
-    return ElementOut(inputs, [chain], rect)
+    return ElementOut(inputs, [chain], rect,
+                      text_extra(lay.size, len(lay.lines), lay.fits, lay.violations, lim.max_height))

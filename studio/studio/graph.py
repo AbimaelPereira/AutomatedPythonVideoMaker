@@ -29,13 +29,23 @@ def _q(s: str) -> str:
     return assmod.fq(s)
 
 
-def _enable(start: float, end: float | None, vis: tuple[float, float] | None) -> str:
+def visible_window(start: float, end: float | None, vis: tuple[float, float] | None
+                   ) -> tuple[float, float | None] | None:
+    """(início, fim; None = sem fim) de `start/end` cruzados com `motion.visible`; None = nunca visível."""
     lo, hi = start, end
     if vis is not None:
         lo = max(lo, vis[0])
         hi = vis[1] if hi is None else min(hi, vis[1])
         if hi < lo:
-            return ":enable='0'"
+            return None
+    return lo, hi
+
+
+def _enable(start: float, end: float | None, vis: tuple[float, float] | None) -> str:
+    win = visible_window(start, end, vis)
+    if win is None:
+        return ":enable='0'"
+    lo, hi = win
     if lo > 0 and hi is not None:
         return f":enable='between(t,{lo:.3f},{hi:.3f})'"
     if lo > 0:

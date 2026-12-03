@@ -16,12 +16,12 @@ from types import SimpleNamespace
 from PIL import Image, ImageDraw, ImageFilter
 
 from ..ass import parse_color
-from ..context import ElementCtx, ElementOut
+from ..context import ElementCtx, ElementOut, text_extra
 from ..errors import InvalidInput
 from ..fx import easing
 from ..layout import parse_size, place_element
 from ..paths import resolve_key
-from ..textraster import _layout
+from ..textraster import NO_LIMITS, Layout, Limits, _layout, limits_of, overflow
 from ..timing import sec
 
 MAX_UNITS = 400
@@ -85,7 +85,13 @@ def _with_alpha(img: Image.Image, e: float) -> Image.Image:
     return img
 
 
-def build_apng(el, font_path: str, work_dir: str, fps: int, max_w: int, max_h: int, fixed_w) -> tuple[str, int, int, int]:
+def layout_of(el, font_path: str, max_w: int, max_h: int, fixed_w, limits: Limits = NO_LIMITS) -> Layout:
+    sw = el.stroke_width if el.stroke_color else 0
+    return _layout(el.text, font_path, el.font_size, max_w, max_h, margin(el), sw, fixed_w, limits)
+
+
+def build_apng(el, font_path: str, work_dir: str, fps: int, max_w: int, max_h: int, fixed_w,
+               limits: Limits = NO_LIMITS) -> tuple[str, int, int, int]:
     """Grava o APNG e devolve (caminho, W, H, quadros)."""
     stagger, ud = params(el)
     pad = margin(el)
@@ -93,9 +99,11 @@ def build_apng(el, font_path: str, work_dir: str, fps: int, max_w: int, max_h: i
     spec = [el.text, font_path, os.path.getmtime(font_path), el.font_size, el.color, el.unit, el.align,
             el.stroke_color, sw, stagger, ud, el.blur_from, el.rise_px, el.ease,
             None if el.shadow is None else el.shadow.model_dump(), fps, max_w, max_h, fixed_w]
+    if limits != NO_LIMITS:
+        spec.append(list(limits))
     h = hashlib.sha1(json.dumps(spec, sort_keys=True).encode()).hexdigest()[:16]
     path = os.path.join(work_dir, f"text_reveal_{h}.apng")
-    font, lines, lh, W, H = _layout(el.text, font_path, el.font_size, max_w, max_h, pad, sw, fixed_w)
+    font, lines, lh, W, H = layout_of(el, font_path, max_w, max_h, fixed_w, limits)[:5]
     us = units(lines, font, el.unit, el.align, W, pad, lh)
     n = len(us)
     if n == 0:
@@ -174,7 +182,11 @@ def build(el, ec: ElementCtx) -> ElementOut:
     fixed_w = None
     if pl is not None and pl.width is not None:
         fixed_w = min(parse_size(pl.width, env.safe.w), env.safe.w)
-    path, w, h, nf = build_apng(el, font_path, env.ctx.work_dir, env.fps, env.safe.w, env.safe.h, fixed_w)
+    lim = limits_of(el, env.safe.h)
+    lay = layout_of(el, font_path, env.safe.w, env.safe.h, fixed_w, lim)
+    if ec.strict and not lay.fits:  # antes de gerar os quadros
+        raise overflow(ec.index, el.type, lay, lim)
+    path, w, h, nf = build_apng(el, font_path, env.ctx.work_dir, env.fps, env.safe.w, env.safe.h, fixed_w, lim)
     anchor = pl.anchor if pl is not None else None
     rect = place_element(SimpleNamespace(anchor=anchor, width=None), (w, h), env.safe)
     n0 = int(round(el.reveal_t * env.fps))
@@ -183,4 +195,5 @@ def build(el, ec: ElementCtx) -> ElementOut:
     pre = f"tpad=start={n0}:start_mode=add:color=0x00000000," if n0 > 0 else ""
     chain = (f"[{ec.first_input}:v]fps={env.fps},format=rgba{scale},{pre}"
              f"tpad=stop_mode=clone:stop=-1,trim=duration={sec(env.dur_ms)},setpts=PTS-STARTPTS[{ec.label}]")
-    return ElementOut(inputs, [chain], rect)
+    return ElementOut(inputs, [chain], rect,
+                      text_extra(lay.size, len(lay.lines), lay.fits, lay.violations, lim.max_height))
