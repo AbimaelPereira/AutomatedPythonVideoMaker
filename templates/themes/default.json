@@ -1,0 +1,46 @@
+{
+  "id": "default",
+  "colors": {
+    "bg": "#F5F4ED",
+    "surface": "#E9E6DA",
+    "fg": "#1F1E1D",
+    "muted": "#55524C",
+    "accent": "#D97757",
+    "on_accent": "#1F1E1D"
+  },
+  "fonts": {
+    "title": "assets/fonts/LibreBaskerville/LibreBaskerville-Bold.ttf",
+    "body": "assets/fonts/Inter/Inter-600.ttf",
+    "label": "assets/fonts/Inter/Inter-700.ttf"
+  },
+  "subtitle": {
+    "font": "assets/fonts/Inter/Inter-600.ttf",
+    "font_size": 58,
+    "color": "#FFFFFF",
+    "highlight_color": "#D97757",
+    "stroke_color": "#101010",
+    "stroke_width": 4,
+    "style": "classic",
+    "max_words": 3
+  },
+  "extras": [
+    {
+      "id": "brand_handle",
+      "type": "text_box",
+      "text": "@canal",
+      "font": "{{fonts.label}}",
+      "font_size": 34,
+      "min_font_size": 30,
+      "max_lines": 1,
+      "max_height": 100,
+      "color": "{{colors.muted}}",
+      "padding": 12,
+      "placement": {
+        "anchor": [
+          "center",
+          20
+        ]
+      }
+    }
+  ]
+}

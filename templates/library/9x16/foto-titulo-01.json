@@ -1,0 +1,113 @@
+{
+  "id": "foto-titulo-01",
+  "name": "Foto com título",
+  "description": "Imagem quadrada grande com título e linha de apoio.",
+  "use_when": "Quando há uma boa imagem do assunto.",
+  "tags": [
+    "foto",
+    "imagem",
+    "noticia"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "slots": {
+    "foto": {
+      "type": "image",
+      "required": true,
+      "aspect": "1:1"
+    },
+    "titulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 46,
+      "samples": {
+        "min": "Veja",
+        "typical": "A cidade que nunca dorme",
+        "max": "O lugar mais isolado do planeta tem moradores"
+      }
+    },
+    "apoio": {
+      "type": "text",
+      "required": false,
+      "max_chars": 50,
+      "samples": {
+        "min": "Hoje",
+        "typical": "Uma história pouco conhecida",
+        "max": "E o motivo é mais curioso do que você imagina"
+      }
+    }
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "foto",
+      "type": "image",
+      "source": "{{slot.foto}}",
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ],
+        "width": "100%"
+      },
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    },
+    {
+      "id": "titulo",
+      "type": "text_box",
+      "text": "{{slot.titulo}}",
+      "font": "{{fonts.title}}",
+      "font_size": 68,
+      "min_font_size": 44,
+      "max_lines": 2,
+      "max_height": 226,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          1114
+        ],
+        "width": 936
+      },
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    },
+    {
+      "id": "apoio",
+      "type": "text_box",
+      "text": "{{slot.apoio}}",
+      "font": "{{fonts.body}}",
+      "font_size": 36,
+      "min_font_size": 30,
+      "max_lines": 1,
+      "max_height": 90,
+      "color": "{{colors.muted}}",
+      "placement": {
+        "anchor": [
+          "center",
+          1348
+        ],
+        "width": 936
+      },
+      "padding": 12,
+      "when": "apoio",
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    }
+  ],
+  "subtitle": null
+}

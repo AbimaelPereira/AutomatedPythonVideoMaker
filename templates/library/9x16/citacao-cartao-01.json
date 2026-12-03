@@ -1,0 +1,107 @@
+{
+  "id": "citacao-cartao-01",
+  "name": "Citação em cartão",
+  "description": "Frase em cartão central com autoria.",
+  "use_when": "Frases, versículos, citações de pessoas ou livros.",
+  "tags": [
+    "citacao",
+    "frase",
+    "versiculo"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "slots": {
+    "frase": {
+      "type": "text",
+      "required": true,
+      "max_chars": 180,
+      "samples": {
+        "min": "Persista.",
+        "typical": "A disciplina é a ponte entre os seus objetivos e aquilo que você conquista.",
+        "max": "Não é o mais forte que sobrevive, nem o mais inteligente, mas quem melhor se adapta às mudanças e continua caminhando mesmo quando ninguém está olhando ou aplaudindo você."
+      }
+    },
+    "autor": {
+      "type": "text",
+      "required": false,
+      "max_chars": 36,
+      "samples": {
+        "min": "Jó",
+        "typical": "Marco Aurélio",
+        "max": "Antoine de Saint-Exupéry, escritor"
+      }
+    }
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "barra",
+      "type": "highlight",
+      "color": "{{colors.accent}}",
+      "softness": 0,
+      "placement": {
+        "anchor": [
+          "center",
+          250
+        ],
+        "width": 200
+      }
+    },
+    {
+      "id": "frase",
+      "type": "text_box",
+      "text": "{{slot.frase}}",
+      "font": "{{fonts.title}}",
+      "font_size": 72,
+      "min_font_size": 44,
+      "max_lines": 9,
+      "max_height": 780,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          340
+        ],
+        "width": 936
+      },
+      "background_color": "{{colors.surface}}",
+      "padding": 56,
+      "radius": 36,
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    },
+    {
+      "id": "autor",
+      "type": "text_box",
+      "text": "{{slot.autor}}",
+      "font": "{{fonts.label}}",
+      "font_size": 42,
+      "min_font_size": 32,
+      "max_lines": 2,
+      "max_height": 170,
+      "color": "{{colors.muted}}",
+      "placement": {
+        "anchor": [
+          "center",
+          1160
+        ],
+        "width": 840
+      },
+      "when": "autor",
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    }
+  ],
+  "subtitle": null
+}

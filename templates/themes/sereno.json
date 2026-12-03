@@ -1,0 +1,59 @@
+{
+  "id": "sereno",
+  "colors": {
+    "bg": "#0C1B2E",
+    "surface": "#15294A",
+    "fg": "#F3EBD8",
+    "muted": "#BFC6D6",
+    "accent": "#C9A24B",
+    "on_accent": "#0C1B2E"
+  },
+  "fonts": {
+    "title": "assets/fonts/CormorantGaramond/CormorantGaramond-Bold.ttf",
+    "body": "assets/fonts/Lato/Lato-Regular.ttf",
+    "label": "assets/fonts/Lato/Lato-Bold.ttf"
+  },
+  "subtitle": {
+    "font": "assets/fonts/Lato/Lato-Regular.ttf",
+    "font_size": 58,
+    "color": "#FFFFFF",
+    "highlight_color": "#C9A24B",
+    "stroke_color": "#101010",
+    "stroke_width": 4,
+    "style": "classic",
+    "max_words": 3
+  },
+  "extras": [
+    {
+      "id": "brand_handle",
+      "type": "text_box",
+      "text": "@canal",
+      "font": "{{fonts.label}}",
+      "font_size": 34,
+      "min_font_size": 30,
+      "max_lines": 1,
+      "max_height": 100,
+      "color": "{{colors.muted}}",
+      "padding": 6,
+      "placement": {
+        "anchor": [
+          "center",
+          0
+        ]
+      }
+    },
+    {
+      "id": "brand_line",
+      "type": "highlight",
+      "color": "{{colors.accent}}",
+      "softness": 0,
+      "placement": {
+        "anchor": [
+          "center",
+          72
+        ],
+        "width": 120
+      }
+    }
+  ]
+}

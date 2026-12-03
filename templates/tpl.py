@@ -1,0 +1,618 @@
+"""Ferramentas de template de cena. Uso: uv run --project studio python templates/tpl.py <cmd>
+
+check [id ...|--all]            valida (estrutura, geometria x textos x temas, contraste, schema da API)
+sheet <id> [--boxes]            folha de contato PNG em templates/out/<id>/sheet.png
+video <id> [--theme T]          mp4 de prova em templates/out/<id>/<tema>.mp4
+request <id> --theme T --content c.json [--kind K]   gera o corpo do POST /contents
+catalog                         regrava templates/catalog.json
+"""
+
+import argparse
+import copy
+import json
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import wave
+from pathlib import Path
+
+from PIL import Image, ImageDraw, ImageFont
+
+ROOT = Path(__file__).resolve().parent
+REPO = ROOT.parent
+LIB = ROOT / "library"
+THEMES = ROOT / "themes"
+OUT = ROOT / "out"
+STUDIO = str(Path(sys.executable).parent / "studio")
+
+CANVAS = {"9:16": (1080, 1920)}
+SAFE = {"9:16": {"top": 140, "bottom": 340, "side": 72}}
+BRAND_H = 120  # faixa do topo da safe area reservada às camadas do tema
+MIN_FONT = 30
+MIN_GAP = 16
+TEXT_TYPES = ("text_box", "text_reveal")
+TYPES = {"video": ("text_box", "text_reveal", "highlight", "image", "progress_bar"),
+         "image": ("text_box", "highlight", "image")}
+ASPECTS = {"1:1": (900, 900), "4:5": (800, 1000), "16:9": (1280, 720), "9:16": (1080, 1920), "3:4": (900, 1200)}
+LONG_WORD = "Inconstitucionalissimamente"
+NARRATION = "Esta é uma narração de exemplo para reservar o espaço da legenda"
+TOKEN = re.compile(r"\{\{\s*([a-z]+)\.([a-z0-9_]+)\s*\}\}")
+META = ("id", "allow_overlap", "bleed", "when")
+
+
+class TemplateError(Exception):
+    pass
+
+
+# ---------- carga e tokens ----------
+
+def load_json(path: Path) -> dict:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as e:
+        raise TemplateError(f"{path}: {e}") from e
+
+
+def template_paths() -> dict[str, Path]:
+    return {p.stem: p for p in sorted(LIB.glob("*/*.json"))}
+
+
+def load_template(tid: str) -> dict:
+    paths = template_paths()
+    if tid not in paths:
+        raise TemplateError(f"template desconhecido: {tid} (há: {', '.join(paths) or 'nenhum'})")
+    return load_json(paths[tid])
+
+
+def themes() -> list[dict]:
+    return [load_json(p) for p in sorted(THEMES.glob("*.json"))]
+
+
+def theme_of(tid: str) -> dict:
+    return load_json(THEMES / f"{tid}.json")
+
+
+def fill(value, scope: dict):
+    if isinstance(value, dict):
+        return {k: fill(v, scope) for k, v in value.items()}
+    if isinstance(value, list):
+        return [fill(v, scope) for v in value]
+    if not isinstance(value, str):
+        return value
+
+    def get(m):
+        group, name = m.group(1), m.group(2)
+        if name not in scope.get(group, {}):
+            raise TemplateError(f"token sem valor: {m.group(0)}")
+        return scope[group][name]
+
+    whole = TOKEN.fullmatch(value)
+    return get(whole) if whole else TOKEN.sub(lambda m: str(get(m)), value)
+
+
+def scene_parts(tpl: dict, theme: dict, content: dict, brand: bool = True):
+    """(fundo, elementos) já preenchidos, em formato de request + metadados."""
+    scope = {"slot": content, "colors": theme["colors"], "fonts": theme["fonts"], "theme": theme.get("values", {})}
+    elements = []
+    for el in tpl["elements"]:
+        if el.get("when") and el["when"] not in content:
+            continue
+        elements.append(fill(el, scope))
+    if brand:
+        for el in theme.get("extras", []):
+            elements.append(fill(el, scope) | {"_brand": True})
+    return fill(tpl["background"], scope), elements
+
+
+def clean(el: dict) -> dict:
+    return {k: v for k, v in el.items() if k not in META and not k.startswith("_")}
+
+
+# ---------- request (produção) ----------
+
+def build_request(tpl: dict, theme: dict, content: dict, kind: str, brand: bool = True) -> dict:
+    for name, slot in tpl["slots"].items():
+        if slot.get("required", True) and name not in content:
+            raise TemplateError(f"slot obrigatório ausente: {name}")
+        if slot["type"] == "text" and len(content.get(name, "")) > slot["max_chars"]:
+            raise TemplateError(f"slot {name}: {len(content[name])} caracteres (máx. {slot['max_chars']})")
+    unknown = set(content) - set(tpl["slots"])
+    if unknown:
+        raise TemplateError(f"slots desconhecidos: {', '.join(sorted(unknown))}")
+    background, elements = scene_parts(tpl, theme, content, brand)
+    els = [clean(e) for e in elements]
+    settings = {"placement": {"safe_area": SAFE[tpl["ratio"]]}}
+    scene = {"background": {"visual": background}, "visual_elements": els}
+    if kind == "image":
+        for e in els:
+            for k in ("animation", "start", "end"):
+                e.pop(k, None)
+    else:
+        sub = tpl.get("subtitle")
+        settings["subtitle"] = theme["subtitle"] | (sub or {}) | {"enabled": bool(sub)}
+        scene["duration"] = tpl.get("duration_ms", 6000) / 1000
+    return {"title": tpl["name"], "type": kind, "output": {"ratio": tpl["ratio"], "quality": "high"},
+            "settings": settings, "scenes": [scene]}
+
+
+# ---------- resolved local (teste) ----------
+
+class Sandbox:
+    """Storage temporário: fontes copiadas do storage/ do repo + imagens de exemplo geradas."""
+
+    def __init__(self):
+        self.root = Path(tempfile.mkdtemp(prefix="tpl-"))
+        audio = self.root / "assets/narrations/sample.wav"
+        audio.parent.mkdir(parents=True)
+        with wave.open(str(audio), "wb") as w:
+            w.setnchannels(1)
+            w.setsampwidth(2)
+            w.setframerate(48000)
+            w.writeframes(b"\0\0" * 48000)
+
+    def close(self):
+        shutil.rmtree(self.root, ignore_errors=True)
+
+    def font(self, key: str) -> dict:
+        dst = self.root / key
+        if not dst.exists():
+            src = REPO / "storage" / key
+            if not src.is_file():
+                raise TemplateError(f"fonte não encontrada: storage/{key}")
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(src, dst)
+        return {"key": key}
+
+    def image(self, aspect: str, tone: str) -> str:
+        if aspect not in ASPECTS:
+            raise TemplateError(f"aspect desconhecido: {aspect} (há: {', '.join(ASPECTS)})")
+        key = f"assets/images/sample_{aspect.replace(':', 'x')}_{tone}.png"
+        dst = self.root / key
+        if not dst.exists():
+            w, h = ASPECTS[aspect]
+            base, blob = {"light": ((232, 228, 218), (255, 255, 255)), "dark": ((28, 34, 48), (6, 8, 14)),
+                          "mid": ((92, 122, 138), (190, 150, 110))}[tone]
+            img = Image.new("RGB", (w, h), base)
+            d = ImageDraw.Draw(img)
+            for i in range(7):
+                x, y, r = (i * 397) % w, (i * 631) % h, min(w, h) // (3 + i % 3)
+                d.ellipse((x - r, y - r, x + r, y + r), fill=blob if i % 2 else base)
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            img.save(dst)
+        return key
+
+
+def resolved_of(sb: Sandbox, tpl: dict, theme: dict, content: dict, kind: str, brand: bool = True):
+    """(resolved, metadados por elemento)."""
+    req = build_request(tpl, theme, content, kind, brand)
+    background, elements = scene_parts(tpl, theme, content, brand)
+    out, meta = [], []
+    for src, el in zip(elements, req["scenes"][0]["visual_elements"]):
+        el = copy.deepcopy(el)
+        t = el["type"]
+        if t not in TYPES[kind]:
+            raise TemplateError(f"elemento {src.get('id')}: type={t} não vale em {kind}")
+        if "font" in el:
+            el["font"] = sb.font(el["font"])
+        if t == "image":
+            key = el.pop("source")
+            with Image.open(sb.root / key) as im:
+                el |= {"source_type": "image", "key": key, "width": im.width, "height": im.height}
+        if t == "text_reveal" and "reveal_start" in el:
+            el["reveal_t"] = el.pop("reveal_start")
+        if t == "progress_bar":
+            el.setdefault("radius", el.get("height", 18) / 2)
+            style = el.pop("percent_style", None)
+            if el.pop("percent", False):
+                el["percent"] = style | {"font": sb.font(style["font"])}
+        anim = el.get("animation")
+        if anim is not None:
+            a = {"in": anim} if isinstance(anim, str) else anim
+            norm = lambda n: re.sub(r"_(in|out)$", "", n) if n and not n.startswith("slide_") else n
+            el["animation"] = {"in": norm(a.get("in")), "out": norm(a.get("out")),
+                               "duration_ms": int(a.get("duration", 0.4) * 1000)}
+        out.append(el)
+        meta.append({"id": src.get("id", f"brand{len(out)}"), "allow": src.get("allow_overlap", []),
+                     "bleed": src.get("bleed", False), "brand": src.get("_brand", False)})
+
+    if background["type"] == "image":
+        background = {"type": "image", "key": background["source"]}
+    w, h = CANVAS[tpl["ratio"]]
+    settings = {"placement": {"safe_area": SAFE[tpl["ratio"]]}, "background": {"visual": background}}
+    scene = {"position": 1, "chapter_position": None, "visual_elements": out}
+    if kind == "video":
+        sub = dict(req["settings"]["subtitle"])
+        sub["font"] = sb.font(sub["font"])
+        sub.setdefault("placement", {"anchor": ["center", "bottom"]})
+        dur = tpl.get("duration_ms", 6000)
+        words = NARRATION.split()
+        step = (dur - 400) // len(words)
+        settings |= {"subtitle": sub, "transitions": {"type": "fade", "frames": 0, "out_frames": 0}}
+        scene |= {"duration_ms": dur, "motion": None, "filters": None, "sfx": [], "narration": {
+            "text": NARRATION, "audio_key": "assets/narrations/sample.wav", "timestamps_source": "native",
+            "words": [{"word": x, "start_ms": 200 + i * step, "end_ms": 200 + (i + 1) * step - 20}
+                      for i, x in enumerate(words)]}}
+    return {"version": 5, "output": {"ratio": tpl["ratio"], "quality": "high", "width": w, "height": h},
+            "settings": settings, "scene": scene}, meta
+
+
+def studio(sb: Sandbox, resolved: dict, cmd: str, *args: str) -> dict:
+    p = subprocess.run([STUDIO, cmd, "--input", "-", "--storage-root", str(sb.root), *args],
+                       input=json.dumps(resolved), capture_output=True, text=True)
+    try:
+        res = json.loads(p.stdout.strip().splitlines()[-1])
+    except (IndexError, json.JSONDecodeError):
+        raise TemplateError(f"studio {cmd} sem saída: {p.stderr[-500:]}") from None
+    if not res.get("ok"):
+        raise TemplateError(f"studio {cmd}: {res.get('error')}: {res.get('message')}")
+    return res
+
+
+# ---------- variantes de conteúdo ----------
+
+def variants(sb: Sandbox, tpl: dict) -> dict[str, dict]:
+    def make(sample: str, tone: str = "mid", only_required: bool = False) -> dict:
+        c = {}
+        for name, s in tpl["slots"].items():
+            if only_required and not s.get("required", True):
+                continue
+            if s["type"] == "image":
+                c[name] = sb.image(s["aspect"], tone)
+            elif sample == "long_word":
+                c[name] = (LONG_WORD[: s["max_chars"]] if s.get("long_word", True) else s["samples"]["typical"])
+            elif sample == "caps":
+                c[name] = s["samples"]["max"].upper()
+            else:
+                c[name] = s["samples"][sample]
+        return c
+
+    v = {n: make(n) for n in ("typical", "min", "max", "long_word", "caps")}
+    if any(not s.get("required", True) for s in tpl["slots"].values()):
+        v["only_required"] = make("max", only_required=True)
+    if any(s["type"] == "image" for s in tpl["slots"].values()):
+        v["img_light"] = make("typical", "light")
+        v["img_dark"] = make("typical", "dark")
+    return v
+
+
+# ---------- verificações ----------
+
+def lint(tpl: dict) -> list[str]:
+    errs = []
+    for key in ("id", "name", "description", "use_when", "tags", "ratio", "kinds", "slots", "background", "elements"):
+        if key not in tpl:
+            errs.append(f"campo obrigatório ausente: {key}")
+    if errs:
+        return errs
+    if tpl["ratio"] not in CANVAS:
+        errs.append(f"ratio {tpl['ratio']} ainda não suportado")
+    for name, s in tpl["slots"].items():
+        if s["type"] == "text":
+            sm, mx = s.get("samples", {}), s.get("max_chars")
+            if not mx or any(k not in sm for k in ("min", "typical", "max")):
+                errs.append(f"slot {name}: exige max_chars e samples min/typical/max")
+                continue
+            if any(len(x) > mx for x in sm.values()):
+                errs.append(f"slot {name}: sample maior que max_chars={mx}")
+            if len(sm["max"]) < 0.9 * mx:
+                errs.append(f"slot {name}: samples.max com {len(sm['max'])} caracteres não testa max_chars={mx}")
+        elif s["type"] == "image":
+            if "aspect" not in s:
+                errs.append(f"slot {name}: imagem exige aspect")
+        else:
+            errs.append(f"slot {name}: type inválido")
+    ids = [e.get("id") for e in tpl["elements"]]
+    if None in ids or len(ids) != len(set(ids)):
+        errs.append("todo elemento precisa de `id` único")
+    raw = json.dumps([tpl["elements"], tpl["background"]])
+    if re.search(r'"#[0-9a-fA-F]{6}', raw):
+        errs.append("cor fixa no template: use {{colors.x}}")
+    if "assets/fonts/" in raw:
+        errs.append("fonte fixa no template: use {{fonts.x}}")
+    for e in tpl["elements"]:
+        if e.get("when") and tpl["slots"].get(e["when"], {}).get("required", True):
+            errs.append(f"{e.get('id')}: `when` deve apontar para slot opcional")
+        if e["type"] in TEXT_TYPES:
+            for k in ("max_lines", "min_font_size", "max_height", "font", "font_size", "color", "placement"):
+                if k not in e:
+                    errs.append(f"{e.get('id')}: texto exige `{k}`")
+            if e.get("min_font_size", MIN_FONT) < MIN_FONT:
+                errs.append(f"{e.get('id')}: min_font_size < {MIN_FONT} fica ilegível no celular")
+    return errs
+
+
+def _cross(a: dict, b: dict) -> tuple[int, int]:
+    return (min(a["x"] + a["w"], b["x"] + b["w"]) - max(a["x"], b["x"]),
+            min(a["y"] + a["h"], b["y"] + b["h"]) - max(a["y"], b["y"]))
+
+
+def _same_time(a, b) -> bool:
+    if a is None or b is None:
+        return True
+    return min(a["end_ms"], b["end_ms"]) > max(a["start_ms"], b["start_ms"])
+
+
+def geometry(report: dict, meta: list[dict], variant: str) -> tuple[list[str], list[str]]:
+    errs, warns = [], []
+    items = [(m, e) for m, e in zip(meta, report["elements"])]
+    safe = report["safe"]
+    for m, e in items:
+        r, name = e["rect"], m["id"]
+        if e.get("fits") is False:
+            errs.append(f"{name}: texto não cabe ({', '.join(e['violations'])}; {e['lines']} linhas)")
+        if not e["inside_safe"] and not m["bleed"]:
+            errs.append(f"{name}: fora da área segura {r}")
+        if not m["brand"] and not m["bleed"] and r["y"] < safe["y"] + BRAND_H:
+            errs.append(f"{name}: invade a faixa da marca (y={r['y']} < {safe['y'] + BRAND_H})")
+        if m["brand"] and r["y"] + r["h"] > safe["y"] + BRAND_H:
+            errs.append(f"{name}: camada do tema passa da faixa da marca")
+        fs = e.get("font_size")
+        if variant == "typical" and fs and fs["effective"] < 0.75 * fs["requested"]:
+            warns.append(f"{name}: fonte caiu de {fs['requested']} para {fs['effective']} no texto típico")
+    sub = report.get("subtitle")
+    if sub:
+        for m, e in items:
+            dx, dy = _cross(e["rect"], sub["rect"])
+            if dx > 0 and dy > 0 and not m["bleed"]:
+                errs.append(f"{m['id']}: sobrepõe a legenda em {dy}px")
+    for i, (ma, a) in enumerate(items):
+        for mb, b in items[i + 1:]:
+            if mb["id"] in ma["allow"] or ma["id"] in mb["allow"] or not _same_time(a.get("visible"), b.get("visible")):
+                continue
+            dx, dy = _cross(a["rect"], b["rect"])
+            pair = f"{ma['id']} x {mb['id']}"
+            if dx > 0 and dy > 0:
+                errs.append(f"{pair}: sobreposição de {dx}x{dy}px")
+                continue
+            if dx > 0 and -MIN_GAP < dy <= 0:
+                warns.append(f"{pair}: respiro vertical de {-dy}px (mín. {MIN_GAP})")
+            ra, rb = a["rect"], b["rect"]
+            left = abs(ra["x"] - rb["x"])
+            center = abs((ra["x"] + ra["w"] / 2) - (rb["x"] + rb["w"] / 2))
+            if 3 <= left <= 14 and center >= 3:
+                warns.append(f"{pair}: quase alinhados à esquerda (diferença {left}px)")
+            elif 3 <= center <= 14 and left >= 3:
+                warns.append(f"{pair}: quase centralizados (diferença {center:.0f}px)")
+    return errs, warns
+
+
+def _rgba(c: str) -> tuple[int, int, int, float]:
+    c = c.lstrip("#")
+    if len(c) not in (6, 8):
+        raise TemplateError(f"cor deve ser #RRGGBB[AA]: {c}")
+    return int(c[0:2], 16), int(c[2:4], 16), int(c[4:6], 16), (int(c[6:8], 16) / 255 if len(c) == 8 else 1.0)
+
+
+def _lum(rgb) -> float:
+    def ch(v):
+        v /= 255
+        return v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2])
+
+
+def _ratio(a, b) -> float:
+    x, y = sorted((_lum(a), _lum(b)), reverse=True)
+    return (x + 0.05) / (y + 0.05)
+
+
+def contrast(sb: Sandbox, resolved: dict, report: dict, meta: list[dict]) -> list[str]:
+    """Cor do texto contra o que fica atrás: quadro renderizado sem os textos nem a legenda."""
+    bare = copy.deepcopy(resolved)
+    bare["scene"]["visual_elements"] = [e for e in bare["scene"]["visual_elements"] if e["type"] not in TEXT_TYPES]
+    args = []
+    if "duration_ms" in bare["scene"]:
+        bare["settings"]["subtitle"]["enabled"] = False
+        args = ["--t-ms", str(int(bare["scene"]["duration_ms"] * 0.85))]
+    png = sb.root / "bare.png"
+    studio(sb, bare, "frame", "--out", str(png), "--scale", "0.25", *args)
+    errs = []
+    with Image.open(png) as im:
+        im = im.convert("RGB")
+        for m, el, e in zip(meta, resolved["scene"]["visual_elements"], report["elements"]):
+            if el["type"] not in TEXT_TYPES:
+                continue
+            r = e["rect"]
+            box = (r["x"] // 4, r["y"] // 4, max(r["x"] // 4 + 1, (r["x"] + r["w"]) // 4),
+                   max(r["y"] // 4 + 1, (r["y"] + r["h"]) // 4))
+            crop = im.crop(box)
+            pixels = [crop.getpixel((x, y)) for y in range(crop.height) for x in range(crop.width)]
+            if el.get("background_color"):
+                br, bg, bb, a = _rgba(el["background_color"])
+                pixels = [tuple(a * f + (1 - a) * p for f, p in zip((br, bg, bb), px)) for px in pixels]
+            fg = _rgba(el["color"])[:3]
+            ratios = sorted(_ratio(fg, px) for px in pixels)
+            worst = ratios[len(ratios) // 10]
+            if el.get("stroke_color") and el.get("stroke_width", 0) >= 3:
+                worst = max(worst, _ratio(fg, _rgba(el["stroke_color"])[:3]))
+            need = 3.0 if e["font_size"]["effective"] >= 48 else 4.5
+            if worst < need:
+                errs.append(f"{m['id']}: contraste {worst:.1f} (mín. {need})")
+    return errs
+
+
+def api_schema(requests: list[dict]) -> list[str]:
+    code = ("import json,sys\nfrom app.contents.schemas import ContentRequest\n"
+            "out=[]\nfor r in json.load(sys.stdin):\n"
+            "    try: ContentRequest.model_validate(r)\n"
+            "    except Exception as e: out.append(str(e)[:600])\n"
+            "print(json.dumps(out))")
+    p = subprocess.run(["uv", "run", "--project", str(REPO / "api"), "python", "-c", code], cwd=REPO / "api",
+                       input=json.dumps(requests), capture_output=True, text=True)
+    if p.returncode != 0:
+        return [f"não foi possível validar contra a API: {p.stderr[-400:]}"]
+    return json.loads(p.stdout.strip().splitlines()[-1])
+
+
+def check(tid: str, with_contrast: bool = True) -> tuple[list[str], list[str]]:
+    tpl = load_template(tid)
+    errs = lint(tpl)
+    if tpl.get("id") != tid:
+        errs.append("`id` diferente do nome do arquivo")
+    if errs:
+        return errs, []
+    found: dict[str, list[str]] = {}
+    warned: dict[str, list[str]] = {}
+    requests = []
+    sb = Sandbox()
+    try:
+        vs = variants(sb, tpl)
+        for kind in tpl["kinds"]:
+            for theme in themes():
+                for vname, content in vs.items():
+                    where = f"{kind}/{theme['id']}/{vname}"
+                    try:
+                        resolved, meta = resolved_of(sb, tpl, theme, content, kind)
+                        report = studio(sb, resolved, "layout")
+                        e, w = geometry(report, meta, vname)
+                        if with_contrast and vname in ("typical", "max", "img_light", "img_dark"):
+                            e += contrast(sb, resolved, report, meta)
+                    except TemplateError as ex:
+                        e, w = [str(ex)], []
+                    if vname == "caps":  # tudo em maiúsculas: alerta, não reprova
+                        e, w = [], w + e
+                    for msg in e:
+                        found.setdefault(msg, []).append(where)
+                    for msg in w:
+                        warned.setdefault(msg, []).append(where)
+            requests.append(build_request(tpl, themes()[0], vs["typical"], kind))
+    finally:
+        sb.close()
+    for r in requests:  # imagens de exemplo não existem no storage real; o schema só olha a chave
+        errs += api_schema([r])
+
+    def group(d):
+        return [f"{m}  [{len(w)}x, ex.: {w[0]}]" for m, w in d.items()]
+
+    return errs + group(found), group(warned)
+
+
+# ---------- saídas visuais ----------
+
+def sheet(tid: str, boxes: bool) -> Path:
+    tpl = load_template(tid)
+    kind = tpl["kinds"][-1] if "video" not in tpl["kinds"] else "video"
+    sb = Sandbox()
+    tw, th = 270, 480
+    cols = ["typical", "max", "min"] + (["only_required"] if any(
+        not s.get("required", True) for s in tpl["slots"].values()) else [])
+    all_themes = themes()
+    canvas = Image.new("RGB", (len(cols) * (tw + 12) + 12, len(all_themes) * (th + 30) + 12), (60, 60, 60))
+    d = ImageDraw.Draw(canvas)
+    label = ImageFont.load_default()
+    try:
+        vs = variants(sb, tpl)
+        for row, theme in enumerate(all_themes):
+            for col, vname in enumerate(cols):
+                x, y = 12 + col * (tw + 12), 12 + row * (th + 30)
+                d.text((x, y), f"{theme['id']} / {vname}", fill=(255, 255, 255), font=label)
+                try:
+                    resolved, _ = resolved_of(sb, tpl, theme, vs[vname], kind)
+                    png = sb.root / "f.png"
+                    args = ["--t-ms", str(int(resolved["scene"]["duration_ms"] * 0.85))] if kind == "video" else []
+                    # frame é estrito: texto que não cabe aparece como quadro de erro
+                    studio(sb, resolved, "frame", "--out", str(png), "--scale", "0.25", *args)
+                    with Image.open(png) as im:
+                        canvas.paste(im.convert("RGB").resize((tw, th)), (x, y + 16))
+                    if boxes:
+                        report = studio(sb, resolved, "layout")
+                        for r in [report["safe"]] + [e["rect"] for e in report["elements"]]:
+                            d.rectangle((x + r["x"] // 4, y + 16 + r["y"] // 4, x + (r["x"] + r["w"]) // 4,
+                                         y + 16 + (r["y"] + r["h"]) // 4), outline=(0, 255, 120))
+                except TemplateError as ex:
+                    d.rectangle((x, y + 16, x + tw, y + 16 + th), fill=(120, 20, 20))
+                    d.multiline_text((x + 6, y + 24), "\n".join(re.findall(".{1,40}", str(ex))), font=label)
+    finally:
+        sb.close()
+    out = OUT / tid / ("sheet_boxes.png" if boxes else "sheet.png")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    canvas.save(out)
+    return out
+
+
+def video(tid: str, theme_id: str) -> Path:
+    tpl = load_template(tid)
+    if "video" not in tpl["kinds"]:
+        raise TemplateError(f"{tid} não é template de vídeo")
+    sb = Sandbox()
+    try:
+        resolved, _ = resolved_of(sb, tpl, theme_of(theme_id), variants(sb, tpl)["typical"], "video")
+        resolved["output"]["quality"] = "low"
+        out = (OUT / tid / f"{theme_id}.mp4").resolve()
+        out.parent.mkdir(parents=True, exist_ok=True)
+        studio(sb, resolved, "render-scene", "--out", str(out))
+    finally:
+        sb.close()
+    return out
+
+
+def catalog() -> Path:
+    entries = []
+    for tid in template_paths():
+        t = load_template(tid)
+        entries.append({k: t[k] for k in ("id", "name", "description", "use_when", "tags", "ratio", "kinds")} | {
+            "slots": {n: {k: v for k, v in s.items() if k not in ("samples", "long_word")}
+                      | ({"example": s["samples"]["typical"]} if s["type"] == "text" else {})
+                      for n, s in t["slots"].items()}})
+    out = ROOT / "catalog.json"
+    out.write_text(json.dumps({"themes": [t["id"] for t in themes()], "templates": entries},
+                              ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    return out
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(prog="tpl", description=__doc__, formatter_class=argparse.RawTextHelpFormatter)
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    c = sub.add_parser("check")
+    c.add_argument("ids", nargs="*")
+    c.add_argument("--all", action="store_true")
+    c.add_argument("--no-contrast", action="store_true")
+    s = sub.add_parser("sheet")
+    s.add_argument("id")
+    s.add_argument("--boxes", action="store_true")
+    v = sub.add_parser("video")
+    v.add_argument("id")
+    v.add_argument("--theme", default="default")
+    r = sub.add_parser("request")
+    r.add_argument("id")
+    r.add_argument("--theme", default="default")
+    r.add_argument("--content", required=True)
+    r.add_argument("--kind")
+    r.add_argument("--pure", action="store_true", help="sem as camadas de marca do tema")
+    sub.add_parser("catalog")
+    a = ap.parse_args(argv)
+    try:
+        if a.cmd == "check":
+            ids = list(template_paths()) if a.all else a.ids
+            if not ids:
+                raise TemplateError("informe ids ou --all")
+            failed = 0
+            for tid in ids:
+                errs, warns = check(tid, not a.no_contrast)
+                failed += bool(errs)
+                print(f"{'REPROVADO' if errs else 'APROVADO'} {tid} ({len(errs)} erros, {len(warns)} alertas)")
+                for m in errs:
+                    print(f"  erro   {m}")
+                for m in warns:
+                    print(f"  alerta {m}")
+            return 1 if failed else 0
+        if a.cmd == "sheet":
+            print(sheet(a.id, a.boxes))
+        elif a.cmd == "video":
+            print(video(a.id, a.theme))
+        elif a.cmd == "request":
+            tpl = load_template(a.id)
+            req = build_request(tpl, theme_of(a.theme), load_json(Path(a.content)), a.kind or tpl["kinds"][0],
+                                not a.pure)
+            print(json.dumps(req, ensure_ascii=False, indent=2))
+        else:
+            print(catalog())
+        return 0
+    except TemplateError as e:
+        print(f"erro: {e}", file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

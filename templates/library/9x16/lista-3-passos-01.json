@@ -1,0 +1,251 @@
+{
+  "id": "lista-3-passos-01",
+  "name": "Lista de 3 passos",
+  "description": "Título e três itens numerados que entram um a um.",
+  "use_when": "Passos, motivos, erros ou dicas em trio.",
+  "tags": [
+    "lista",
+    "passos",
+    "dicas"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "slots": {
+    "titulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 48,
+      "samples": {
+        "min": "Faça",
+        "typical": "3 passos para acordar cedo",
+        "max": "3 mudanças simples para recuperar o seu foco"
+      }
+    },
+    "item1": {
+      "type": "text",
+      "required": true,
+      "max_chars": 70,
+      "samples": {
+        "min": "Durma",
+        "typical": "Deixe o celular fora do quarto",
+        "max": "Defina um horário fixo para dormir, inclusive nos fins de semana"
+      }
+    },
+    "item2": {
+      "type": "text",
+      "required": true,
+      "max_chars": 70,
+      "samples": {
+        "min": "Beba",
+        "typical": "Beba água assim que levantar",
+        "max": "Prepare tudo na noite anterior para não precisar decidir nada cedo"
+      }
+    },
+    "item3": {
+      "type": "text",
+      "required": true,
+      "max_chars": 70,
+      "samples": {
+        "min": "Ande",
+        "typical": "Pegue sol por dez minutos",
+        "max": "Comece com quinze minutos a menos e avance aos poucos toda semana"
+      }
+    }
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "titulo",
+      "type": "text_box",
+      "text": "{{slot.titulo}}",
+      "font": "{{fonts.title}}",
+      "font_size": 76,
+      "min_font_size": 48,
+      "max_lines": 3,
+      "max_height": 300,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          160
+        ],
+        "width": 936
+      },
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    },
+    {
+      "id": "num1",
+      "type": "text_box",
+      "text": "1",
+      "font": "{{fonts.label}}",
+      "font_size": 64,
+      "min_font_size": 48,
+      "max_lines": 1,
+      "max_height": 150,
+      "color": "{{colors.on_accent}}",
+      "placement": {
+        "anchor": [
+          "left",
+          500
+        ],
+        "width": 136
+      },
+      "background_color": "{{colors.accent}}",
+      "radius": 28,
+      "start": 0.6,
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    },
+    {
+      "id": "item1",
+      "type": "text_box",
+      "text": "{{slot.item1}}",
+      "font": "{{fonts.body}}",
+      "font_size": 46,
+      "min_font_size": 32,
+      "max_lines": 4,
+      "max_height": 220,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          164,
+          500
+        ],
+        "width": 772
+      },
+      "align": "left",
+      "background_color": "{{colors.surface}}",
+      "padding": 28,
+      "radius": 24,
+      "start": 0.6,
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    },
+    {
+      "id": "num2",
+      "type": "text_box",
+      "text": "2",
+      "font": "{{fonts.label}}",
+      "font_size": 64,
+      "min_font_size": 48,
+      "max_lines": 1,
+      "max_height": 150,
+      "color": "{{colors.on_accent}}",
+      "placement": {
+        "anchor": [
+          "left",
+          740
+        ],
+        "width": 136
+      },
+      "background_color": "{{colors.accent}}",
+      "radius": 28,
+      "start": 1.2,
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    },
+    {
+      "id": "item2",
+      "type": "text_box",
+      "text": "{{slot.item2}}",
+      "font": "{{fonts.body}}",
+      "font_size": 46,
+      "min_font_size": 32,
+      "max_lines": 4,
+      "max_height": 220,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          164,
+          740
+        ],
+        "width": 772
+      },
+      "align": "left",
+      "background_color": "{{colors.surface}}",
+      "padding": 28,
+      "radius": 24,
+      "start": 1.2,
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    },
+    {
+      "id": "num3",
+      "type": "text_box",
+      "text": "3",
+      "font": "{{fonts.label}}",
+      "font_size": 64,
+      "min_font_size": 48,
+      "max_lines": 1,
+      "max_height": 150,
+      "color": "{{colors.on_accent}}",
+      "placement": {
+        "anchor": [
+          "left",
+          980
+        ],
+        "width": 136
+      },
+      "background_color": "{{colors.accent}}",
+      "radius": 28,
+      "start": 1.8,
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    },
+    {
+      "id": "item3",
+      "type": "text_box",
+      "text": "{{slot.item3}}",
+      "font": "{{fonts.body}}",
+      "font_size": 46,
+      "min_font_size": 32,
+      "max_lines": 4,
+      "max_height": 220,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          164,
+          980
+        ],
+        "width": 772
+      },
+      "align": "left",
+      "background_color": "{{colors.surface}}",
+      "padding": 28,
+      "radius": 24,
+      "start": 1.8,
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    }
+  ],
+  "subtitle": {
+    "placement": {
+      "anchor": [
+        "center",
+        "bottom"
+      ]
+    }
+  }
+}

@@ -1,0 +1,136 @@
+{
+  "id": "numero-destaque-01",
+  "name": "Número em destaque",
+  "description": "Contexto curto, número gigante e explicação.",
+  "use_when": "Estatística, valor, percentual ou data marcante.",
+  "tags": [
+    "dado",
+    "estatistica",
+    "numero"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "slots": {
+    "contexto": {
+      "type": "text",
+      "required": true,
+      "max_chars": 44,
+      "samples": {
+        "min": "Fato",
+        "typical": "Segundo os estudos",
+        "max": "De cada cem pessoas que começam um hábito"
+      }
+    },
+    "numero": {
+      "type": "text",
+      "required": true,
+      "max_chars": 8,
+      "samples": {
+        "min": "7",
+        "typical": "92%",
+        "max": "R$ 9,5mi"
+      },
+      "long_word": false
+    },
+    "explicacao": {
+      "type": "text",
+      "required": true,
+      "max_chars": 100,
+      "samples": {
+        "min": "Pense.",
+        "typical": "das pessoas desistem antes do fim do primeiro mês",
+        "max": "desistem antes de completar trinta dias porque tentam mudar tudo de uma só vez e sem nenhum plano"
+      }
+    }
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "contexto",
+      "type": "text_box",
+      "text": "{{slot.contexto}}",
+      "font": "{{fonts.label}}",
+      "font_size": 48,
+      "min_font_size": 34,
+      "max_lines": 2,
+      "max_height": 180,
+      "color": "{{colors.muted}}",
+      "placement": {
+        "anchor": [
+          "center",
+          220
+        ],
+        "width": 840
+      },
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    },
+    {
+      "id": "numero",
+      "type": "text_box",
+      "text": "{{slot.numero}}",
+      "font": "{{fonts.title}}",
+      "font_size": 260,
+      "min_font_size": 120,
+      "max_lines": 1,
+      "max_height": 380,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          440
+        ],
+        "width": 936
+      },
+      "animation": {
+        "in": "pop_in",
+        "duration": 0.5
+      }
+    },
+    {
+      "id": "barra",
+      "type": "highlight",
+      "color": "{{colors.accent}}",
+      "softness": 0,
+      "placement": {
+        "anchor": [
+          "center",
+          850
+        ],
+        "width": 200
+      }
+    },
+    {
+      "id": "explicacao",
+      "type": "text_box",
+      "text": "{{slot.explicacao}}",
+      "font": "{{fonts.body}}",
+      "font_size": 54,
+      "min_font_size": 38,
+      "max_lines": 5,
+      "max_height": 380,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          930
+        ],
+        "width": 840
+      },
+      "animation": {
+        "in": "fade_in",
+        "duration": 0.4
+      }
+    }
+  ],
+  "subtitle": null
+}

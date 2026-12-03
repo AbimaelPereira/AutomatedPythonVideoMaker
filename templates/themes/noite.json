@@ -1,0 +1,59 @@
+{
+  "id": "noite",
+  "colors": {
+    "bg": "#0F1117",
+    "surface": "#1C202B",
+    "fg": "#F4F5F7",
+    "muted": "#AEB4C2",
+    "accent": "#FFD400",
+    "on_accent": "#111111"
+  },
+  "fonts": {
+    "title": "assets/fonts/Montserrat/Montserrat-ExtraBold.ttf",
+    "body": "assets/fonts/Montserrat/Montserrat-Medium.ttf",
+    "label": "assets/fonts/Montserrat/Montserrat-Bold.ttf"
+  },
+  "subtitle": {
+    "font": "assets/fonts/Montserrat/Montserrat-Medium.ttf",
+    "font_size": 58,
+    "color": "#FFFFFF",
+    "highlight_color": "#FFD400",
+    "stroke_color": "#101010",
+    "stroke_width": 4,
+    "style": "classic",
+    "max_words": 3
+  },
+  "extras": [
+    {
+      "id": "brand_handle",
+      "type": "text_box",
+      "text": "@canal",
+      "font": "{{fonts.label}}",
+      "font_size": 34,
+      "min_font_size": 30,
+      "max_lines": 1,
+      "max_height": 100,
+      "color": "{{colors.muted}}",
+      "padding": 12,
+      "placement": {
+        "anchor": [
+          "left",
+          20
+        ]
+      }
+    },
+    {
+      "id": "brand_bar",
+      "type": "highlight",
+      "color": "{{colors.accent}}",
+      "softness": 0,
+      "placement": {
+        "anchor": [
+          "right",
+          36
+        ],
+        "width": 220
+      }
+    }
+  ]
+}
