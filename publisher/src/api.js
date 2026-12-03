@@ -116,10 +116,11 @@ async function apagarPost(env, id) {
   ).bind(id, agora, agora).run();
   await env.DB.prepare(
     `UPDATE posts SET status = 'canceled', next_attempt_at = NULL, updated_at = ?
-      WHERE id = ? AND (status = 'failed' OR (status IN ('pending','processing') AND published_flag = 0))`,
+      WHERE id = ? AND status IN ('pending','processing','failed') AND published_flag = 0`,
   ).bind(agora, id).run();
   const post = await env.DB.prepare("SELECT status, r2_keys FROM posts WHERE id = ?").bind(id).first();
-  if (post.status !== "canceled") return erro(409, "publicado ou em publicação");
+  // 409 inclui failed com published_flag: pode ter publicado; a linha fica até o ack de /results
+  if (post.status !== "canceled") return erro(409, "publicado, em publicação ou pode ter publicado");
   const chaves = JSON.parse(post.r2_keys);
   if (chaves.length) await env.R2.delete(chaves);
   return vazio();

@@ -62,7 +62,7 @@ Tudo exige `Authorization: Bearer PUBLISHER_API_KEY` (401), exceto `/m/*`. Erros
 |---|---|
 | `PUT /accounts/{ig_user_id}` `{token_enc, expires_at}` | 204; 400 se não decifra |
 | `POST /posts` `{id, ig_user_id, media_type, caption, share_to_feed, cover_offset_ms, r2_keys[], scheduled_at}` | 201 `{id, media_urls[]}`; id repetido: 200, nada muda; 400 |
-| `DELETE /posts/{id}` | 204 (inclusive inexistente); 409 se publicado ou com `media_publish` já tentado e não `failed` |
+| `DELETE /posts/{id}` | 204 (inclusive inexistente); 409 se publicado ou com `media_publish` já tentado (mesmo `failed`) |
 | `GET /results` | até 100: `[{id, status, external_id, external_url, error, published_at}]` |
 | `POST /results/ack` `{ids}` | 204; apaga só `published`/`failed` |
 | `GET`/`HEAD /m/ig/...` | stream do R2, com `Range` |
@@ -77,7 +77,7 @@ Validação do `POST /posts`:
 - Cron de 1 min, até 10 posts, uma etapa por execução (criar container; publicar quando `FINISHED`).
 - Falha: nova tentativa em 1, 5, 30, 30 min; a 5ª vira `failed`.
 - Depois de tentar `media_publish`, o container nunca é recriado. Status `PUBLISHED` ou container inexistente = publicado (`external_id`/`external_url` null).
-- `failed` com "conferir no Instagram antes de reenviar": pode ter publicado.
+- `failed` com "conferir no Instagram antes de reenviar": pode ter publicado. `DELETE` responde 409 (não reenviar automaticamente); a linha segue em `/results` até o `ack`.
 - Publicado: apaga os arquivos do R2. Story: `external_url` null.
 - `DELETE` vira lápide `canceled` por 30 dias, inclusive para id desconhecido: `POST` repetido, atrasado ou concorrente não reativa.
 - `POST` em id já cancelado: 200, nada é publicado; se a lápide nasceu no `DELETE`, `media_urls` vem `[]` e a mídia enviada fica para o lifecycle.

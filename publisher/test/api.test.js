@@ -128,7 +128,14 @@ describe("DELETE /posts/{id}", () => {
     }
   });
 
-  it.each([["published", 0], ["processing", 1]])("%s (flag %i) → 409 e mantém a mídia", async (status, flag) => {
+  it("failed sem media_publish tentado → 204", async () => {
+    await criar(env, "p1");
+    await env.DB.prepare("UPDATE posts SET status = 'failed'").run();
+    expect((await chamar(env, "DELETE", "/posts/p1")).status).toBe(204);
+    expect((await linha(env, "p1")).status).toBe("canceled");
+  });
+
+  it.each([["published", 0], ["processing", 1], ["failed", 1]])("%s (flag %i) → 409 e mantém a mídia", async (status, flag) => {
     await criar(env, "p1");
     await env.DB.prepare("UPDATE posts SET status = ?, published_flag = ?").bind(status, flag).run();
     expect((await chamar(env, "DELETE", "/posts/p1")).status).toBe(409);

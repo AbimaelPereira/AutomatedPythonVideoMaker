@@ -188,6 +188,13 @@ describe("cron: sem post duplicado", () => {
     expect(p.status).toBe("failed");
     expect(p.error).toMatch(/conferir no Instagram/);
     expect(g.criados()).toHaveLength(1);
+    // DELETE não apaga: o resultado segue entregue até o ack
+    expect((await chamar(env, "DELETE", "/posts/p1")).status).toBe(409);
+    const [r] = await (await chamar(env, "GET", "/results")).json();
+    expect(r).toMatchObject({ id: "p1", status: "failed" });
+    expect(r.error).toMatch(/conferir no Instagram/);
+    expect((await chamar(env, "POST", "/results/ack", { ids: ["p1"] })).status).toBe(204);
+    expect(await linha(env, "p1")).toBeNull();
   });
 });
 
