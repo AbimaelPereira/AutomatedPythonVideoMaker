@@ -84,6 +84,15 @@
 - `subtitle`: caixa estimada pelo `placement` + `font_size` × `max_words` em linhas (`ass.py`); `estimated: true`. Se ficar caro, devolver só `placement` resolvido em px e `estimated: true`; sem legenda -> `null`.
 - `errors` = nº de elementos com `fits=false` ou `inside_safe=false`. Exit 0 mesmo com `errors > 0` (o consumidor decide).
 
+- Detalhes fixados na implementação:
+  - A linha traz também `command` e `elapsed_ms` (como os outros subcomandos).
+  - Sem `--t-ms`: sem `t_ms` e sem `visible_at_t`. Imagem: `duration_ms: null`, `visible: null`, `visible_at_t: true`.
+  - Elementos com texto trazem sempre `font_size.min`, `max_lines`, `max_height_px` (`null` se não informados).
+  - Janela vazia (`motion.visible` fora de `start/end`): `end_ms = start_ms`, `visible_at_t: false`.
+  - `subtitle` = `null` se desligada, em imagem ou sem `narration.words`; `rect` = faixa do `placement` x a frase que quebra em mais linhas (medida PIL). Não conta em `errors`.
+  - `violations`: `"min_font_size"` entra quando o campo foi informado, ou sozinho quando nenhum outro limite explica a sobra (largura / altura da safe area).
+  - `index` na mensagem de `text_overflow` também é a posição em `visual_elements` (base 0).
+
 ### 3.5 Endpoints
 - Nenhum. `layout` não é exposto na API.
 

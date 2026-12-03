@@ -42,6 +42,7 @@ class ElementCtx:
     env: SceneEnv
     index: int
     first_input: int
+    strict: bool = True  # False (`studio layout`): texto que não cabe não aborta
 
     @property
     def prefix(self) -> str:
@@ -56,9 +57,16 @@ class ElementCtx:
 class ElementOut:
     """Saída de um builder. `inputs`: grupos de args (opções + -i), na ordem; nos `chains` o input j
     é `ec.first_input + j`. `chains`: trechos de filter_complex; o último produz `[ec.label]`
-    (RGBA, já no tamanho de `rect`). `rect`: posição/tamanho finais na cena."""
+    (RGBA, já no tamanho de `rect`). `rect`: posição/tamanho finais na cena. Elementos de texto põem em
+    `extra`: font_size (efetivo), lines, fits, violations, max_height_px (`text_extra`)."""
 
     inputs: list[list[str]]
     chains: list[str]
     rect: Rect
     extra: dict[str, Any] = field(default_factory=dict)
+
+
+def text_extra(font_size: int, lines: int, fits: bool = True, violations: list[str] | None = None,
+               max_height_px: int | None = None) -> dict[str, Any]:
+    return {"font_size": font_size, "lines": lines, "fits": fits, "violations": list(violations or []),
+            "max_height_px": max_height_px}

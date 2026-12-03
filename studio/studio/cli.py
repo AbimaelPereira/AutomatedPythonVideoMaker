@@ -20,6 +20,7 @@ from .graph import Ctx, build_scene_graph
 from .transition import cmd_render_transition
 from .paths import check_keys
 from .probe import probe
+from .report import build_report
 from .quality import encode_args, fps_for, scene_frames
 from .schema import ResolvedVideoScene, check_supported, parse_resolved
 
@@ -77,6 +78,13 @@ def cmd_frame(a, work_dir: str) -> dict:
     _run_atomic(a.ffmpeg, [*args, "-filter_complex", fc, *maps, "-frames:v", "1", "-c:v", "png", "-f", "image2",
                            "-update", "1"], out)
     return {"out": out, "probe": _probe_dict(out, a.ffprobe)}
+
+
+def cmd_layout(a, work_dir: str) -> dict:
+    r = parse_resolved(_read_json(a.input), a.kind)
+    check_supported(r)
+    check_keys(a.storage_root, r.model_dump(mode="json"))
+    return build_report(r, Ctx(a.storage_root, work_dir, a.ffmpeg, a.ffprobe), a.t_ms)
 
 
 def _run_atomic(ffmpeg: str, args: list[str], out: str, tmp_ext: str = ".tmp") -> None:
@@ -142,6 +150,11 @@ def build_parser() -> argparse.ArgumentParser:
     f.add_argument("--out", required=True)
     f.add_argument("--t-ms", type=int)
     f.add_argument("--scale", type=float, default=1.0)
+    ly = sp.add_parser("layout", parents=[common])
+    ly.add_argument("--input", required=True)
+    ly.add_argument("--storage-root", required=True)
+    ly.add_argument("--t-ms", type=int)
+    ly.add_argument("--kind", choices=["video", "image"])
     rs = sp.add_parser("render-scene", parents=[common])
     rs.add_argument("--input", required=True)
     rs.add_argument("--storage-root", required=True)
@@ -182,7 +195,7 @@ def main(argv: list[str] | None = None) -> int:
     work_dir = tempfile.mkdtemp(prefix="studio-") if own_tmp else os.path.abspath(a.work_dir)
     os.makedirs(work_dir, exist_ok=True)
     try:
-        res = {"validate": cmd_validate, "frame": cmd_frame,
+        res = {"validate": cmd_validate, "frame": cmd_frame, "layout": cmd_layout,
                "render-scene": cmd_render_scene,
                "render-transition": cmd_render_transition, "render-audio": cmd_render_audio, "concat": cmd_concat, "mux": cmd_mux}[a.command](a, work_dir)
         _emit({"ok": True, "command": a.command, **res, "elapsed_ms": round((time.monotonic() - t0) * 1000)})

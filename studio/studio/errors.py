@@ -14,6 +14,10 @@ class InvalidInput(StudioError):
     code, error = 2, "invalid_input"
 
 
+class TextOverflow(StudioError):
+    code, error = 2, "text_overflow"
+
+
 class MissingFile(StudioError):
     code, error = 3, "missing_file"
 

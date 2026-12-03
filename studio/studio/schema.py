@@ -292,6 +292,16 @@ class _MediaFields(_S):
     height: int = Field(gt=0)
 
 
+def _check_min_font(el):
+    if el.min_font_size is not None and el.font_size is not None and el.min_font_size > el.font_size:
+        raise ValueError("min_font_size > font_size")
+    return el
+
+
+MaxLines = Annotated[int, Field(ge=1, le=20)]
+MinFontSize = Annotated[int, Field(ge=6, le=500)]
+
+
 class _TextFields(_S):
     type: Literal["text_box"]
     text: str
@@ -304,6 +314,11 @@ class _TextFields(_S):
     align: Literal["left", "center", "right"] = "center"
     stroke_color: str | None = None
     stroke_width: int = Field(0, ge=0)
+    max_lines: MaxLines | None = None
+    min_font_size: MinFontSize | None = None
+    max_height: Size | None = None  # % da safe area ou px
+
+    _min_font = model_validator(mode="after")(_check_min_font)
 
 
 class RCounterValue(_S):
@@ -320,6 +335,9 @@ class _CounterFields(_S):
     background_color: str | None = None
     padding: int = Field(24, ge=0)
     radius: int = Field(16, ge=0)
+    min_font_size: MinFontSize | None = None
+
+    _min_font = model_validator(mode="after")(_check_min_font)
 
     @model_validator(mode="after")
     def _order(self):
@@ -354,6 +372,11 @@ class _TextRevealFields(_S):
     align: Literal["left", "center", "right"] = "center"
     stroke_color: str | None = None
     stroke_width: int = Field(0, ge=0)
+    max_lines: MaxLines | None = None
+    min_font_size: MinFontSize | None = None
+    max_height: Size | None = None  # % da safe area ou px
+
+    _min_font = model_validator(mode="after")(_check_min_font)
 
 
 class _HighlightFields(_S):

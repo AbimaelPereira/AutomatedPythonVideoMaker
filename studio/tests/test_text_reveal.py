@@ -144,3 +144,23 @@ def test_render_scene_timing(tmp_path):
     assert ink(a) == 0
     assert ink(first) > 0
     assert ink(c) > ink(b) > 0
+
+
+def test_limits(tmp_path, run_studio):
+    d = load("text_reveal_letter")
+    el = d["scene"]["visual_elements"][0]
+    p = tmp_path / "r.json"
+    el.update(max_lines=1, min_font_size=10)
+    p.write_text(json.dumps(d))
+    code, res = run_studio("layout", "--input", p, "--storage-root", FIXTURES)
+    assert code == 0, res
+    e = res["elements"][0]
+    assert e["fits"] and e["lines"] == 1 and 10 <= e["font_size"]["effective"] < 44, e
+    code, res = run_studio("frame", "--input", p, "--storage-root", FIXTURES, "--out", tmp_path / "a.png")
+    assert code == 0, res
+    el.update(min_font_size=44)
+    p.write_text(json.dumps(d))
+    code, res = run_studio("frame", "--input", p, "--storage-root", FIXTURES, "--out", tmp_path / "b.png")
+    assert code == 2 and res["error"] == "text_overflow" and "elemento 0 (text_reveal)" in res["message"], res
+    code, res = run_studio("layout", "--input", p, "--storage-root", FIXTURES)
+    assert code == 0 and res["elements"][0]["violations"] == ["max_lines", "min_font_size"], res
