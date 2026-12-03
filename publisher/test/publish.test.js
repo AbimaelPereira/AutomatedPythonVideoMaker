@@ -113,6 +113,46 @@ describe("cron: sem post duplicado", () => {
     expect(await existe(env, "ig/p1/0.mp4")).toBe(false);
   });
 
+  it("published só aparece em /results depois da tentativa de permalink", async () => {
+    await criar(env, "p1");
+    await cron(env);
+    const original = globalThis.fetch;
+    let durante;
+    vi.stubGlobal("fetch", async (u, init) => {
+      if (String(u).includes("fields=permalink")) {
+        durante = await (await chamar(env, "GET", "/results")).json();
+        await chamar(env, "POST", "/results/ack", { ids: ["p1"] });
+      }
+      return original(u, init);
+    });
+    await cron(env);
+    expect(durante).toEqual([]);
+    const [r] = await (await chamar(env, "GET", "/results")).json();
+    expect(r).toMatchObject({ id: "p1", external_id: "m-c1", external_url: "https://instagram.test/p/m-c1" });
+  });
+
+  it("execução morre antes de concluir → retoma o permalink sem republicar", async () => {
+    await criar(env, "p1");
+    await cron(env);
+    const DB = {
+      prepare: (sql) => {
+        if (sql.includes("published_at = ?")) throw new Error("queda");
+        return env.DB.prepare(sql);
+      },
+    };
+    await cron({ ...env, DB });
+    expect(await linha(env, "p1")).toMatchObject({ status: "processing", published_flag: 1, external_id: "m-c1" });
+    expect((await chamar(env, "DELETE", "/posts/p1")).status).toBe(409);
+    g.containers.get("c1").status_code = "FINISHED"; // mesmo com status atrasado, não republica
+    await vencer(env);
+    await cron(env);
+    expect(await linha(env, "p1")).toMatchObject({
+      status: "published", external_id: "m-c1", external_url: "https://instagram.test/p/m-c1",
+    });
+    expect(g.tentativas()).toHaveLength(1);
+    expect(g.criados()).toHaveLength(1);
+  });
+
   it("container sumiu após publicar → publicado", async () => {
     g.aoPublicar = () => erroGraph("timeout");
     await criar(env, "p1");

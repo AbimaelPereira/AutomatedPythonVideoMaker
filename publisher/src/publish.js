@@ -106,6 +106,8 @@ async function criarContainer(env, graph, post) {
 }
 
 async function publicar(env, graph, post) {
+  // external_id gravado = media_publish deu certo e a execução morreu antes de concluir
+  if (post.external_id) return concluir(env, graph, post, post.external_id);
   let st;
   try {
     st = await graph("GET", post.container_id, { fields: "status_code,status" });
@@ -133,22 +135,25 @@ async function publicar(env, graph, post) {
   return concluir(env, graph, post, midiaId);
 }
 
+/** `published` só é gravado depois da tentativa de permalink: /results + ack apagam a linha. */
 async function concluir(env, graph, post, midiaId) {
-  const salvo = await salvar(env, post.id, {
-    status: "published", external_id: midiaId, external_url: null, error: null,
-    published_at: iso(), next_attempt_at: null,
-  });
-  if (!salvo) return;
-  console.log(`${post.id}: publicado`);
+  // guarda o id antes do permalink (status segue processing): se a execução morrer, retoma sem republicar
+  if (midiaId && !(await salvar(env, post.id, { external_id: midiaId }))) return;
+  let url = null;
   // story: a Graph não dá permalink útil (some em 24h)
   if (midiaId && post.media_type !== "story") {
     try {
-      const { permalink } = await graph("GET", midiaId, { fields: "permalink" });
-      await env.DB.prepare("UPDATE posts SET external_url = ? WHERE id = ?").bind(permalink || null, post.id).run();
+      url = (await graph("GET", midiaId, { fields: "permalink" })).permalink || null;
     } catch (e) {
       console.log(`${post.id}: publicado, sem permalink: ${e.message}`);
     }
   }
+  const salvo = await salvar(env, post.id, {
+    status: "published", external_id: midiaId, external_url: url, error: null,
+    published_at: iso(), next_attempt_at: null,
+  });
+  if (!salvo) return;
+  console.log(`${post.id}: publicado`);
   try {
     await env.R2.delete(JSON.parse(post.r2_keys));
   } catch (e) {
