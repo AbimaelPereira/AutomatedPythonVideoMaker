@@ -72,6 +72,10 @@ TEXT_REVEAL = {
 # highlight: defaults dos campos omitidos.
 HIGHLIGHT = {"padding": 8, "rotation": 0, "softness": 1, "radius": 0, "opacity": 1}
 
+# progress_bar: `radius` null = height/2; porcentagem: fonte da legenda, `font_size` = round(1.6*height), `color` = `color`.
+PROGRESS_BAR = {"duration": 2.2, "ease": "in_out_cubic", "height": 18, "color": "#0E0D0F", "track_color": "#E6E6E8"}
+PROGRESS_PERCENT = {"position": "right", "gap": 12, "font_size_ratio": 1.6}
+
 # animation de elemento
 ANIMATION_DURATION_MS = 400
 MOTION_INTENSITY = 0.1

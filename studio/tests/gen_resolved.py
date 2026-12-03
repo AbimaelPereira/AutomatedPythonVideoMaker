@@ -329,6 +329,18 @@ def _reveal(**kw):
 WIPE = [0, .11, .30, .49, .65, .79, .89, .96, 1.01, 1.03, 1.04, 1.03, 1.02, 1.01, 1.00]
 
 
+def _bar(**kw):
+    el = {
+        "type": "progress_bar", "from": 0.0, "to": 1.0, "start_t": 0.5, "duration": 2.0, "ease": "in_out_cubic",
+        "height": 18, "radius": 9, "color": "#0E0D0F", "track_color": "#E6E6E8",
+        "percent": {"font": {"key": FONT}, "font_size": 28, "color": "#0E0D0F", "position": "right", "gap": 12},
+        "placement": {"anchor": ["center", "center"], "width": "90%"}, "start": 0.0, "end": None,
+        "animation": None, "motion": None,
+    }
+    el.update(kw)
+    return el
+
+
 def v5_cases():
     cases = {}
     cases["text_reveal_letter"] = _v5(visual_elements=[_reveal()])
@@ -357,6 +369,7 @@ def v5_cases():
     t["settings"]["transitions"] = {"type": "whip_left", "frames": 12, "out_frames": 12, "flash_frames": 1,
                                     "intro": None, "outro": None}
     cases["transition_whip_left"] = t
+    cases["progress_bar_percent"] = _v5({"type": "color", "color": "#FFFFFF"}, visual_elements=[_bar()])
     return cases
 
 

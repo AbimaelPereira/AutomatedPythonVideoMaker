@@ -285,6 +285,65 @@ def test_render_scene_duration(case, tmp_path, run_studio):
     assert (res["probe"]["width"], res["probe"]["height"]) == (360, 640)
 
 
+# ---------------------------------------------------------------- blur com margem
+
+
+@pytest.mark.parametrize("sigma", [6, 8])
+def test_blur_opaque_edge_decays_and_keeps_center(sigma, tmp_path, run_studio):
+    """Elemento opaco até a borda: o alfa decai para fora da caixa (sem degrau, < 10 a m = 3 sigma px),
+    sem halo escuro, e o centro não se move."""
+    root = tmp_path / "store"
+    shutil.copytree(FIXTURES, root)
+    Image.new("RGBA", (100, 100), (255, 255, 255, 255)).save(root / "assets/images/square.png")
+    d = load("motion_scale_back")
+    d["settings"]["background"]["visual"] = {"type": "color", "color": "#000000"}
+    d["scene"]["visual_elements"][0].update(
+        key="assets/images/square.png", width=100, height=100,
+        placement={"anchor": ["center", "center"], "width": 100})
+
+    def render(m, color, name):
+        d["settings"]["background"]["visual"]["color"] = color
+        d["scene"]["visual_elements"][0]["motion"] = m
+        p = tmp_path / f"{name}.json"
+        p.write_text(json.dumps(d))
+        code, res = run_studio("frame", "--input", p, "--storage-root", root, "--out", tmp_path / f"{name}.png",
+                               "--t-ms", 1000)
+        assert code == 0, res
+        return px(tmp_path / f"{name}.png")
+
+    blur = {"tracks": {"blur": k((0, sigma, "linear"))}}
+    sharp = render(None, "#000000", "sharp")[:, :, 1]
+    ys, xs = np.where(sharp > 128)
+    x0, x1, y0, y1 = xs.min(), xs.max() + 1, ys.min(), ys.max() + 1
+    assert (x1 - x0, y1 - y0) == (100, 100)
+    soft = render(blur, "#000000", "soft")[:, :, 1]  # sobre preto, elemento branco: valor = alfa
+    m = 3 * sigma
+    cy, cx = (y0 + y1) // 2, (x0 + x1) // 2
+    for line, a, b in ((soft[cy], x0, x1), (soft[:, cx], y0, y1)):
+        assert line[a - m] < 10 and line[b - 1 + m] < 10
+        assert 60 < line[a] < 200 and 60 < line[b - 1] < 200  # meio da transição na borda original
+        assert np.abs(np.diff(line[a - m - 4:b + m + 4])).max() < 40  # sem degrau
+    w = soft.astype(float)
+    yy, xx = np.indices(w.shape)
+    assert abs((w * xx).sum() / w.sum() - (x0 + x1 - 1) / 2) <= 1
+    assert abs((w * yy).sum() / w.sum() - (y0 + y1 - 1) / 2) <= 1
+    on_white = render(blur, "#FFFFFF", "white")  # branco sobre branco: sem contorno escuro
+    assert on_white.min() >= 245
+
+
+def test_blur_zero_adds_no_margin():
+    from studio.context import SceneEnv
+    from studio.layout import Rect
+    from studio.schema import RMotionTracks
+
+    env = SceneEnv(None, "video", 360, 640, 30, 3000, Rect(0, 0, 360, 640), True)
+    rect = Rect(10, 20, 100, 50)
+    zero = motion.element_motion(RMotionTracks(tracks={"blur": k((0, 0, "linear"))}), "e0", rect, env, "m")
+    assert zero.chains == [] and zero.rect == rect
+    some = motion.element_motion(RMotionTracks(tracks={"blur": k((0, 2.5, "linear"))}), "e0", rect, env, "m")
+    assert some.rect == Rect(2, 12, 116, 66)
+
+
 # ---------------------------------------------------------------- reveal_x / reveal_y (v5)
 
 

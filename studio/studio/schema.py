@@ -370,6 +370,36 @@ class _HighlightFields(_S):
     font_size: int | None = Field(None, gt=0)
 
 
+class RProgressPercent(_S):
+    font: KeyRef
+    font_size: int = Field(gt=0)
+    color: str
+    position: Literal["right", "left", "above", "inside"] = "right"
+    gap: int = Field(12, ge=0, le=200)
+
+
+class _ProgressBarFields(_S):
+    """`progress_bar` (contrato 2026-12-03): trilho + preenchimento `from` -> `to`; `start_t` = s absolutos da cena."""
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    type: Literal["progress_bar"]
+    from_: float = Field(0.0, ge=0, le=1, alias="from")
+    to: float = Field(1.0, ge=0, le=1)
+    start_t: float = Field(0.0, ge=0)
+    duration: float = Field(2.2, ge=0.05, le=30)
+    ease: str = "in_out_cubic"
+    height: int = Field(18, ge=2, le=200)
+    radius: float = Field(ge=0)  # já resolvido; acima de height/2 é limitado
+    color: str = "#0E0D0F"
+    track_color: str | None = "#E6E6E8"
+    percent: RProgressPercent | None = None
+
+    @model_validator(mode="after")
+    def _range(self):
+        if self.from_ > self.to:
+            raise ValueError("progress_bar: from > to")
+        return self
+
+
 class _DirFields(_S):
     type: Literal["directory"]
     source: str | None = None
@@ -397,6 +427,10 @@ class ResolvedTextReveal(_TextRevealFields, _Timing, _ElBase):
 
 
 class ResolvedHighlight(_HighlightFields, _Timing, _ElBase):
+    pass
+
+
+class ResolvedProgressBar(_ProgressBarFields, _Timing, _ElBase):
     pass
 
 
@@ -428,7 +462,7 @@ class ResolvedVideoSceneBody(_S):
     visual_elements: list[
         Annotated[
             ResolvedMediaElement | ResolvedTextBox | ResolvedDirectoryElement | ResolvedCounter
-            | ResolvedTextReveal | ResolvedHighlight,
+            | ResolvedTextReveal | ResolvedHighlight | ResolvedProgressBar,
             Field(discriminator="type"),
         ]
     ]
@@ -519,6 +553,8 @@ def check_supported(r: Resolved) -> None:
                 raise Unsupported(f"easing={el.ease}")
             if D is not None and el.reveal_t > D + 1e-6:
                 raise InvalidInput("text_reveal.reveal_t fora de [0, D]")
+        if el.type == "progress_bar" and D is not None and el.start_t > D + 1e-6:
+            raise InvalidInput("progress_bar.start_t fora de [0, D]")
         if el.type == "counter":
             for v in el.values:
                 if D is not None and v.t > D:

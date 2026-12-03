@@ -14,6 +14,7 @@ from app.contents.schemas import SubtitlePlacement, Tts, VisualPlacement
 # 3: transitions unificado (frames/out_frames/intro/outro; sem junction).
 # 4: motion por keyframes (`RMotion` = preset | tracks), elemento `counter`, `RSfx.anchor` motion/counter.
 # 5: transições de câmera (`transitions.flash_frames`), elementos `text_reveal`/`highlight`, tracks `reveal_x`/`reveal_y`.
+# `progress_bar` entrou na 5 (só um tipo novo na união).
 # Versões antigas não validam mais: re-prepare.
 RESOLVED_VERSION = 5
 
@@ -394,6 +395,49 @@ class _HighlightFields(_S):
         return self
 
 
+class RPercent(_S):
+    font: KeyRef
+    font_size: int = Field(gt=0)
+    color: str
+    position: Literal["right", "left", "above", "inside"]
+    gap: int = Field(ge=0, le=200)
+
+
+class _ProgressFields(_S):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    type: Literal["progress_bar"]
+    from_: float = Field(alias="from", ge=0, le=1)
+    to: float = Field(ge=0, le=1)
+    start_t: float = Field(ge=0)  # s absolutos da cena (0 <= start_t <= duração, conferido no corpo da cena)
+    duration: float = Field(ge=0.05, le=30)
+    ease: str
+    height: int = Field(ge=2, le=200)
+    radius: float = Field(ge=0, le=100)
+    color: str
+    track_color: str | None
+    percent: RPercent | None
+
+    @field_validator("ease")
+    @classmethod
+    def _ease(cls, v):
+        if v not in EASINGS:
+            raise ValueError(f"easing fora do catálogo: {v}")
+        return v
+
+    @model_validator(mode="after")
+    def _range(self):
+        if self.from_ > self.to:
+            raise ValueError("progress_bar: `from` maior que `to`")
+        if self.radius > self.height / 2:
+            raise ValueError("progress_bar: `radius` maior que height/2")
+        return self
+
+
+class ResolvedProgressBar(_ProgressFields, _Timing, _ElBase):
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+
 class ResolvedTextReveal(_RevealFields, _Timing, _ElBase):
     pass
 
@@ -443,7 +487,7 @@ class ResolvedVideoSceneBody(_S):
     duration_ms: int = Field(gt=0)
     narration: RNarration | None = None
     visual_elements: list[ResolvedMediaElement | ResolvedDirectoryElement | ResolvedTextBox | ResolvedCounter
-                          | ResolvedTextReveal | ResolvedHighlight]
+                          | ResolvedTextReveal | ResolvedHighlight | ResolvedProgressBar]
     sfx: list[RSfx] = Field(default_factory=list)
     motion: RMotion | None = None
     filters: list[str] | None = None
@@ -470,6 +514,8 @@ class ResolvedVideoScene(_S):
         for i, el in enumerate(self.scene.visual_elements):
             if el.type == "text_reveal" and el.reveal_t > dur / 1000:
                 raise ValueError(f"visual_elements[{i}].reveal_t ({el.reveal_t}) maior que a duração da cena")
+            if el.type == "progress_bar" and el.start_t > dur / 1000:
+                raise ValueError(f"visual_elements[{i}].start_t ({el.start_t}) maior que a duração da cena")
             if el.type == "directory":
                 want = element_target_ms(el.start, el.end, dur)
                 if segments_total(el.segments) != want:

@@ -497,6 +497,55 @@ class VisualHighlight(_VisualBase):
     font_size: int | None = Field(None, gt=0)
 
 
+class PercentStyle(Strict):
+    """Porcentagem do `progress_bar`; campos omitidos são completados no prepare."""
+
+    font: AssetKey | None = None
+    font_size: int | None = Field(None, gt=0)
+    color: str | None = None
+    position: Literal["right", "left", "above", "inside"] | None = None
+    gap: int | None = Field(None, ge=0, le=200)
+
+
+class VisualProgressBar(_VisualBase):
+    """Barra que enche de `from` a `to`. `start` = início do enchimento (segundos ou âncora de fala)."""
+
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+
+    type: Literal["progress_bar"]
+    from_: float = Field(0.0, alias="from", ge=0, le=1)
+    to: float = Field(1.0, ge=0, le=1)
+    start: MotionTime | None = None
+    duration: float | None = Field(None, ge=0.05, le=30)
+    ease: str | None = None
+    height: int | None = Field(None, ge=2, le=200)
+    radius: int | None = Field(None, ge=0)
+    color: str | None = None
+    track_color: str | None = None  # omitido = default; null = sem trilho
+    percent: bool = False
+    percent_style: PercentStyle | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def _ignore_placement_height(cls, data):
+        if isinstance(data, dict) and isinstance(data.get("placement"), dict) and "height" in data["placement"]:
+            data = {**data, "placement": {k: v for k, v in data["placement"].items() if k != "height"}}
+        return data
+
+    @field_validator("ease")
+    @classmethod
+    def _ease(cls, v):
+        if v is not None and v not in EASINGS:
+            raise ValueError(f"easing `{v}` fora do catálogo")
+        return v
+
+    @model_validator(mode="after")
+    def _range(self):
+        if self.from_ > self.to:
+            raise ValueError("`from` não pode ser maior que `to`")
+        return self
+
+
 class VisualHtml(_VisualBase):
     type: Literal["html"]
     html: str | None = None
@@ -608,7 +657,7 @@ class VisualCounter(_VisualBase):
 
 VisualElement = Annotated[
     VisualTextBox | VisualHtml | VisualIcon | VisualImage | VisualDirectory | VisualRemoteAsset | VisualAi
-    | VisualCounter | VisualTextReveal | VisualHighlight,
+    | VisualCounter | VisualTextReveal | VisualHighlight | VisualProgressBar,
     Field(discriminator="type"),
 ]
 
@@ -700,7 +749,7 @@ def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
                 errs.append(f"{where}.visual_elements[{i}]: `animated` não é permitido em type=image")
             if el.type == "ai" and el.content_type == "video":
                 errs.append(f"{where}.visual_elements[{i}]: `content_type=video` não é permitido em type=image")
-            if el.type in ("counter", "text_reveal"):
+            if el.type in ("counter", "text_reveal", "progress_bar"):
                 errs.append(f"{where}.visual_elements[{i}]: `{el.type}` não é permitido em type=image")
             if el.start is not None or el.end is not None or el.animation is not None or el.motion is not None:
                 errs.append(f"{where}.visual_elements[{i}]: tempo/animação/motion não são permitidos em type=image")

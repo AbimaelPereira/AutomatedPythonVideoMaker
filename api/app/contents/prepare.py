@@ -16,7 +16,7 @@ from app.contents import counter as counter_mod
 from app.contents import motion as motion_mod
 from app.contents.defaults import (
     ANIMATION_DURATION_MS, DEFAULT_SCENE_DURATION, FILL, TRANSITION_FPS, MOTION_INTENSITY, SUBTITLE, SUBTITLE_SHADOW, TEXT_BOX,
-    HIGHLIGHT, TEXT_REVEAL,
+    HIGHLIGHT, PROGRESS_BAR, PROGRESS_PERCENT, TEXT_REVEAL,
     output_size,
 )
 from app.contents.models import Chapter, Content, Scene
@@ -461,7 +461,9 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             except motion_mod.MotionError as e:
                 raise ValueError(f"{prefix}: {e}") from None
             motion_sfx += _motion_sfx(events, content.uid, scene.position, f"e{i}", duration_ms)
-            timing = {"start": el.get("start") or 0.0, "end": el.get("end"),
+            # no progress_bar o `start` do pedido é o início do enchimento (`start_t`), não o do elemento
+            el_start = None if el["type"] == "progress_bar" else el.get("start")
+            timing = {"start": el_start or 0.0, "end": el.get("end"),
                       "animation": normalize_animation(el.get("animation")), "motion": r_motion}
         base = {"placement": el.get("placement"), **timing}
         t = el["type"]
@@ -488,6 +490,39 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
                              "font_size": el.get("font_size") or sub["font_size"],
                              "color": el.get("color") or sub["color"], **tb, **base})
             motion_sfx += _counter_sfx(el, vals, content.uid, scene.position, i, duration_ms)
+            continue
+        if t == "progress_bar":
+            m = el.get("motion") or {}
+            on_missing = (m.get("on_missing") if "type" not in m else None) or "proportional"
+            rm = base.get("motion")
+            vis = rm.get("visible") if rm and "tracks" in rm else None
+            try:
+                t0 = motion_mod.anchor_time(el.get("start"), words, D, on_missing, f"visual_elements[{i}].start")
+            except motion_mod.MotionError as e:
+                raise ValueError(f"{prefix}: {e}") from None
+            if t0 is None:
+                t0 = vis["from"] if vis else 0.0
+            else:
+                t0 += offset
+            pb = {k: (el[k] if el.get(k) is not None else d) for k, d in PROGRESS_BAR.items()}
+            if "track_color" in el:  # null explícito = sem trilho
+                pb["track_color"] = el["track_color"]
+            half = pb["height"] / 2
+            radius = half if el.get("radius") is None else min(el["radius"], half)
+            percent = None
+            if el.get("percent"):
+                sub = {**SUBTITLE, **(settings.get("subtitle") or {})}
+                ps = el.get("percent_style") or {}
+                gap = ps.get("gap")
+                percent = {
+                    "font": {"key": ps.get("font") or sub["font"]},
+                    "font_size": ps.get("font_size") or round(PROGRESS_PERCENT["font_size_ratio"] * pb["height"]),
+                    "color": ps.get("color") or pb["color"],
+                    "position": ps.get("position") or PROGRESS_PERCENT["position"],
+                    "gap": PROGRESS_PERCENT["gap"] if gap is None else gap}
+            elements.append({"type": "progress_bar", "from": float(el.get("from", 0.0)), "to": float(el.get("to", 1.0)),
+                             "start_t": round(min(D, max(0.0, t0)), 4), **pb, "radius": radius,
+                             "percent": percent, **base})
             continue
         if t == "text_reveal":
             sub = {**SUBTITLE, **(settings.get("subtitle") or {})}

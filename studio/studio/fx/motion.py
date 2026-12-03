@@ -276,9 +276,16 @@ def element_motion(motion, label: str, rect, env: SceneEnv, out: str, reveal_box
     bl = ex["blur"]
     if not _is_const(bl, 0.0):
         sigma = float(bl.strip("()"))
-        o = nxt()
-        chains.append(f"[{cur}]format=rgba,gblur=sigma={sigma:.4f},format=rgba[{o}]")
-        cur = o
+        if sigma > 0:
+            # margem transparente de 3 sigma para a borda decair (o canvas cresce; `vrect` desloca o overlay em -m).
+            # Blur com alfa pré-multiplicado: sem isso o preto transparente da margem escurece a borda.
+            m = int(math.ceil(3 * sigma))
+            o = nxt()
+            chains.append(
+                f"[{cur}]format=rgba,pad=iw+{2 * m}:ih+{2 * m}:{m}:{m}:color=0x00000000,format=gbrap,"
+                f"premultiply=inplace=1,gblur=sigma={sigma:.4f},unpremultiply=inplace=1,format=rgba[{o}]"
+            )
+            cur, cw, ch = o, cw + 2 * m, ch + 2 * m
     tr = motion.tracks.opacity
     if tr is not None and not _is_const(ex["opacity"], 1.0):
         o = nxt()

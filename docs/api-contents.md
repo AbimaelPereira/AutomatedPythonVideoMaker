@@ -87,6 +87,16 @@ Contrato: `docs/contracts/2026-11-30-motion-keyframes.md`. Código: `app/content
 - `counter`: `from`, `to`, `count_start` (âncora; default `visible.from`, `start`, 0), `duration`, `ease|easing`, `steps` (default `min(60, round(duration*30))`), `format {prefix,suffix,decimals,decimal,thousands}` (pt-BR por default); `visible`/`actions` na raiz = movidos para `motion`. Resolved: `{type:"counter", values:[{t,text}], font, font_size, color, background_color, padding, radius, ...}`; textos repetidos em sequência são fundidos. Proibido em `type=image`.
 - Resolved `version: 5` (a API grava só v5; v3/v4 ainda renderizam no studio; refazer: `force: true` na cena). `RMotion` = `{type,intensity}` | `{tracks:{prop:{keys:[{t,v,ease}],loop?}}, visible?}`.
 
+## `progress_bar` (resolved v5)
+
+Contrato: `docs/contracts/2026-12-03-progress-bar.md`. Sem migration; versão do resolved continua 5.
+
+- Só vídeo (`type=image` -> 422). No pedido, `start` é o início do enchimento (segundos ou âncora), não a entrada do elemento: no resolved vai em `start_t` e o `start` do elemento fica 0 (visibilidade: `motion.visible`).
+- `start_t` = `start` (`+` stagger do grupo) senão `motion.visible.from`, 0; clamp em `[0, D]`. Âncora não achada segue o `motion.on_missing` do elemento (default `proportional`; `strict` falha o prepare, não o POST).
+- Defaults (prepare, `defaults.PROGRESS_BAR`/`PROGRESS_PERCENT`): `from 0, to 1, duration 2.2, ease in_out_cubic, height 18, color #0E0D0F, track_color #E6E6E8` (`null` = sem trilho). `radius` null = `height/2` (pode ser fracionário), limitado a `height/2`.
+- `percent: true` -> objeto `{font {key}, font_size round(1.6*height), color = color, position right, gap 12}`, sobrescrito por `percent_style`; senão `percent: null` (`percent_style` é ignorado). Fonte default = a da legenda.
+- `placement.height` é descartado no POST.
+
 ## Transições de câmera, `text_reveal`, `highlight` (resolved v5)
 
 Contrato: `docs/contracts/2026-12-02-whip-text-reveal.md`. Sem migration (tudo no JSON).

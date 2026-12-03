@@ -197,6 +197,10 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - `position` da cena é fixo por enquanto (sem reordenação).
 - Timestamps por palavra ficam dentro do `resolved` da cena (sem tabela de transcrições).
 
+## Futuras implementações
+
+Efeitos adiados (digitação com cursor, cursor do mouse): `docs/futuras-implementacoes.md`.
+
 ## Rejeitado ou criticado pelo usuário
 
 - **Não se basear no que existe hoje.** É estrutura nova e melhor, sem coisas não usadas.
