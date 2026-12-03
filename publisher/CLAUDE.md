@@ -79,7 +79,8 @@ Validação do `POST /posts`:
 - Depois de tentar `media_publish`, o container nunca é recriado. Status `PUBLISHED` ou container inexistente = publicado (`external_id`/`external_url` null).
 - `failed` com "conferir no Instagram antes de reenviar": pode ter publicado.
 - Publicado: apaga os arquivos do R2. Story: `external_url` null.
-- `DELETE` vira lápide `canceled` por 30 dias: repetir o `POST` com o mesmo id não reativa.
+- `DELETE` vira lápide `canceled` por 30 dias, inclusive para id desconhecido: `POST` repetido, atrasado ou concorrente não reativa.
+- `POST` em id já cancelado: 200, nada é publicado; se a lápide nasceu no `DELETE`, `media_urls` vem `[]` e a mídia enviada fica para o lifecycle.
 - `ack` apaga a linha; reenviar um `failed` depois do ack exige subir a mídia de novo se já expirou.
 
 ## Deploy manual (usuário)

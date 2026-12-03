@@ -102,16 +102,26 @@ async function criarPost(req, env, origem) {
   return json({ id: b.id, media_urls }, r.meta.changes ? 201 : 200);
 }
 
-/** Cancela (fica como lápide por 30 dias, p/ um POST repetido não ressuscitar) e apaga a mídia. */
+/**
+ * Cancela (fica como lápide por 30 dias, p/ um POST repetido ou atrasado não ressuscitar) e apaga a mídia.
+ * Id desconhecido também ganha lápide: o POST dele pode ainda estar a caminho. O INSERT vem antes do
+ * UPDATE, então um POST concorrente ou perde para a lápide ou é cancelado em seguida.
+ */
 async function apagarPost(env, id) {
+  if (!ID.test(id)) return vazio(); // nunca seria aceito no POST
+  const agora = iso();
+  await env.DB.prepare(
+    `INSERT INTO posts (id, ig_user_id, media_type, r2_keys, media_base, status, created_at, updated_at)
+     VALUES (?, '', '', '[]', '', 'canceled', ?, ?) ON CONFLICT (id) DO NOTHING`,
+  ).bind(id, agora, agora).run();
   await env.DB.prepare(
     `UPDATE posts SET status = 'canceled', next_attempt_at = NULL, updated_at = ?
       WHERE id = ? AND (status = 'failed' OR (status IN ('pending','processing') AND published_flag = 0))`,
-  ).bind(iso(), id).run();
+  ).bind(agora, id).run();
   const post = await env.DB.prepare("SELECT status, r2_keys FROM posts WHERE id = ?").bind(id).first();
-  if (!post) return vazio();
   if (post.status !== "canceled") return erro(409, "publicado ou em publicação");
-  await env.R2.delete(JSON.parse(post.r2_keys));
+  const chaves = JSON.parse(post.r2_keys);
+  if (chaves.length) await env.R2.delete(chaves);
   return vazio();
 }
 

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { decifrarToken } from "../src/crypto.js";
 import {
-  IG, ORIGEM, TOKEN, TOKEN_ENC, TOKEN_KEY, ambiente, chamar, conta, criar, existe, graphFalsa, limpar, linha,
+  IG, ORIGEM, TOKEN, TOKEN_ENC, TOKEN_KEY, ambiente, chamar, conta, criar, cron, existe, graphFalsa, limpar, linha,
 } from "./helpers.js";
 
 let mf, env;
@@ -94,8 +94,38 @@ describe("DELETE /posts/{id}", () => {
     expect((await linha(env, "p1")).status).toBe("canceled");
   });
 
-  it("inexistente → 204", async () => {
-    expect((await chamar(env, "DELETE", "/posts/nada")).status).toBe(204);
+  it("inexistente → 204 com lápide; POST atrasado não reativa nem publica", async () => {
+    const g = graphFalsa();
+    await conta(env);
+    expect((await chamar(env, "DELETE", "/posts/p1")).status).toBe(204);
+    expect((await chamar(env, "DELETE", "/posts/p1")).status).toBe(204);
+    expect((await linha(env, "p1")).status).toBe("canceled");
+    const r = await criar(env, "p1");
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ id: "p1", media_urls: [] });
+    await cron(env);
+    expect(g.chamadas).toEqual([]);
+    expect((await linha(env, "p1")).status).toBe("canceled");
+    expect(await (await chamar(env, "GET", "/results")).json()).toEqual([]);
+  });
+
+  it("lápide de id inexistente sai na limpeza de 30 dias", async () => {
+    await chamar(env, "DELETE", "/posts/p1");
+    await cron(env);
+    expect(await linha(env, "p1")).not.toBeNull();
+    await env.DB.prepare("UPDATE posts SET updated_at = '2020-01-01T00:00:00.000Z'").run();
+    await cron(env);
+    expect(await linha(env, "p1")).toBeNull();
+  });
+
+  it("POST e DELETE concorrentes terminam sempre cancelados", async () => {
+    for (let i = 0; i < 10; i++) {
+      const par = [() => criar(env, `c${i}`), () => chamar(env, "DELETE", `/posts/c${i}`)];
+      if (i % 2) par.reverse();
+      const respostas = await Promise.all(par.map((f) => f()));
+      expect(respostas.every((r) => r.ok)).toBe(true);
+      expect((await linha(env, `c${i}`)).status).toBe("canceled");
+    }
   });
 
   it.each([["published", 0], ["processing", 1]])("%s (flag %i) → 409 e mantém a mídia", async (status, flag) => {
