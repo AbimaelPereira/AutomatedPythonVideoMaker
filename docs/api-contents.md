@@ -88,6 +88,22 @@ Contrato: `docs/contracts/2026-11-30-motion-keyframes.md`. Código: `app/content
 - `counter`: `from`, `to`, `count_start` (âncora; default `visible.from`, `start`, 0), `duration`, `ease|easing`, `steps` (default `min(60, round(duration*30))`), `format {prefix,suffix,decimals,decimal,thousands}` (pt-BR por default); `visible`/`actions` na raiz = movidos para `motion`. Resolved: `{type:"counter", values:[{t,text}], font, font_size, color, background_color, padding, radius, ...}`; textos repetidos em sequência são fundidos. Proibido em `type=image`.
 - Resolved `version: 5` (a API grava só v5; v3/v4 ainda renderizam no studio; refazer: `force: true` na cena). `RMotion` = `{type,intensity}` | `{tracks:{prop:{keys:[{t,v,ease}],loop?}}, visible?}`.
 
+## Preview de 3 quadros
+
+Contrato: `docs/contracts/2026-12-03-preview-3-frames.md`. Só cenas de vídeo.
+
+- Job `preview`: 3 `frame --scale 0.5 --t-ms N` (15%, 50%, 85% da cena, fora de intro/outro/emenda; `executors.preview_times`, fps em `catalogs.STUDIO_FPS`). Cena curta demais: os 3 no meio.
+- Chaves: `contents/{uid}/scenes/{NN}/preview-start.png`, `preview.png` (meio = `preview_key`), `preview-end.png`. `preview_ms` = soma.
+- `ContentStatus.scenes[].preview_keys` (linha antiga só com `preview_key` -> `[preview_key]`). Refazer a cena zera ambos.
+
+## Limites de texto
+
+Contrato: `docs/contracts/2026-12-03-text-limits-layout-report.md`. Campos em `docs/contracts/content-request.md`.
+
+- `max_lines`, `min_font_size`, `max_height` vão ao `resolved` só quando informados (sem default).
+- `text_overflow` (studio, código 2): job falha sem retry; `scene.error` = `studio <cmd> exit 2: text_overflow: <msg>`.
+- `studio layout` não é exposto na API.
+
 ## `progress_bar` (resolved v5)
 
 Contrato: `docs/contracts/2026-12-03-progress-bar.md`. Sem migration; versão do resolved continua 5.

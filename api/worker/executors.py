@@ -2,12 +2,14 @@
 `FAKE_STUDIO=1` grava marcadores no lugar do render."""
 
 import json
+import math
 import os
 from collections.abc import Callable
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.contents.catalogs import STUDIO_FPS
 from app.contents.models import Content, Scene
 from app.contents.prepare import prepare_scene
 from app.core.config import settings
@@ -44,19 +46,45 @@ def _studio(storage: LocalStorage, content: Content, cmd: str, out_key: str, dat
     return run_studio(cmd, _studio_args(storage, out_key) + (extra or []), stdin=data)
 
 
-def _scene_frame(storage, content, scene, out_key: str, scale: float | None) -> int:
-    extra = ["--scale", str(scale)] if scale else None
+def _scene_frame(storage, content, scene, out_key: str, scale: float | None, t_ms: int | None = None) -> int:
+    extra = ["--scale", str(scale)] if scale else []
+    if t_ms is not None:
+        extra += ["--t-ms", str(t_ms)]
     return _studio(storage, content, "frame", out_key, scene.resolved, f"{scene.position:02d}", extra)["elapsed_ms"]
 
 
+# início, meio e fim: fração da duração e nome do PNG (o do meio é o `preview_key`)
+PREVIEW_FRAMES = ((0.15, "preview-start.png"), (0.50, "preview.png"), (0.85, "preview-end.png"))
+
+
+def preview_times(resolved: dict, in_frames: int) -> list[int]:
+    """Instantes (ms) dos 3 PNGs do preview, fora das faixas de intro/outro/emenda (+1 quadro de margem).
+    Cena curta demais para as reservas: os 3 no meio. `in_frames` = `out_frames` da cena anterior."""
+    duration = resolved["scene"]["duration_ms"]
+    frame_ms = 1000 / STUDIO_FPS[resolved["output"]["quality"]]
+    tr = (resolved.get("settings") or {}).get("transitions") or {}
+    head = max(int((tr.get("intro") or {}).get("frames") or 0), in_frames) + 1
+    tail = max(int((tr.get("outro") or {}).get("frames") or 0), int(tr.get("out_frames") or 0)) + 1
+    lo, hi = math.ceil(head * frame_ms), math.floor(duration - tail * frame_ms)
+    if lo > hi:
+        return [duration // 2] * len(PREVIEW_FRAMES)
+    return [min(max(round(p * duration), lo), hi) for p, _ in PREVIEW_FRAMES]
+
+
 def preview(session, job, content, scene, storage) -> None:
+    keys = [f"{_scene_dir(content, scene)}/{name}" for _, name in PREVIEW_FRAMES]
     if settings.FAKE_STUDIO:
-        scene.preview_key = _fake(storage, f"{_scene_dir(content, scene)}/preview.png", job)
-        scene.preview_ms = 1
-        return
-    key = f"{_scene_dir(content, scene)}/preview.png"
-    scene.preview_ms = _scene_frame(storage, content, scene, key, 0.5)  # t = meio da cena (default do studio)
-    scene.preview_key = key
+        for key in keys:
+            _fake(storage, key, job)
+        elapsed = 1
+    else:
+        prev = session.scalar(
+            select(Scene).where(Scene.content_id == content.id, Scene.position == scene.position - 1))
+        times = preview_times(scene.resolved, _out_frames(prev) if prev else 0)
+        elapsed = sum(_scene_frame(storage, content, scene, key, 0.5, t) for key, t in zip(keys, times))
+    scene.preview_keys = keys
+    scene.preview_key = keys[1]
+    scene.preview_ms = elapsed
 
 
 def _tr(scene: Scene) -> dict:

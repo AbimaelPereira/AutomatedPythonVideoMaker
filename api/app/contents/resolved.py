@@ -9,7 +9,9 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, field_validator, model_validator
 
 from app.contents.catalogs import EASINGS, MOTION_MAX_KEYS, MOTION_PROPS, SCENE_MOTION_TYPES
-from app.contents.schemas import SubtitlePlacement, Tts, VisualPlacement
+from app.contents.schemas import (
+    MaxLines, MinFontSize, Size, SubtitlePlacement, Tts, VisualPlacement, check_min_font_size,
+)
 
 # 3: transitions unificado (frames/out_frames/intro/outro; sem junction).
 # 4: motion por keyframes (`RMotion` = preset | tracks), elemento `counter`, `RSfx.anchor` motion/counter.
@@ -307,7 +309,21 @@ class _MediaFields(_S):
     height: int = Field(gt=0)
 
 
-class _TextFields(_S):
+class _MinFont(_S):
+    min_font_size: MinFontSize | None = None
+
+    @model_validator(mode="after")
+    def _min_font(self):
+        check_min_font_size(self)  # aqui `font_size` já é o efetivo (herdado da legenda, se omitido)
+        return self
+
+
+class _TextLimits(_MinFont):
+    max_lines: MaxLines | None = None
+    max_height: Size | None = None
+
+
+class _TextFields(_TextLimits):
     type: Literal["text_box"]
     text: str
     font: KeyRef | None = None
@@ -326,7 +342,7 @@ class RCounterValue(_S):
     text: str
 
 
-class ResolvedCounter(_Timing, _ElBase):
+class ResolvedCounter(_MinFont, _Timing, _ElBase):
     type: Literal["counter"]
     values: list[RCounterValue] = Field(min_length=1, max_length=61)
     font: KeyRef | None = None
@@ -350,7 +366,7 @@ class RRevealShadow(_S):
     dy: int
 
 
-class _RevealFields(_S):
+class _RevealFields(_TextLimits):
     type: Literal["text_reveal"]
     text: str = Field(min_length=1)
     unit: Literal["letter", "word"]

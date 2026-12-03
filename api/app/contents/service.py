@@ -285,6 +285,7 @@ def redo_scene(
     scene.request_hash = new_hash
     scene.resolved = None
     scene.preview_key = None
+    scene.preview_keys = None
     scene.output_key = None
     scene.preview_ms = None
     scene.render_ms = None

@@ -1,5 +1,8 @@
 """Catálogos espelhados do studio (sem importar o studio). Testes comparam por `ast`."""
 
+# fps por `output.quality`: espelha `QUALITY[...]["fps"]` de studio/studio/quality.py.
+STUDIO_FPS = {"low": 30, "medium": 30, "high": 30}
+
 # Nomes `xfade` do ffmpeg 4.4 (+ `hblur`); espelha `EDGE_CATALOG` de studio/studio/fx/transitions.py.
 # Intro/outro aceitam só estes.
 TRANSITION_EDGE_TYPES = (

@@ -103,6 +103,7 @@ def build_status(session: Session, content: Content) -> ContentStatus:
                 status=scene_status(sj, _awaiting(content, s)),
                 approved_at=s.approved_at.isoformat() if s.approved_at else None,
                 preview_key=s.preview_key,
+                preview_keys=s.preview_keys or ([s.preview_key] if s.preview_key else None),
                 output_key=s.output_key,
                 error=_first_error(sj),
                 **extra,

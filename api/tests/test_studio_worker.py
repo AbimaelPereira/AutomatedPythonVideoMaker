@@ -175,10 +175,12 @@ def test_e2e_duas_cenas_marca_default(client, session, token, cstorage, monkeypa
     assert c.status == "rendered" and c.output_key == f"contents/{uid}/output.mp4"
     base = cstorage / "contents" / uid
     for rel in ["audio.m4a", "video.mp4", "output.mp4",
-                "scenes/01/preview.png", "scenes/02/output.mp4"]:
+                "scenes/01/preview-start.png", "scenes/01/preview.png", "scenes/01/preview-end.png",
+                "scenes/02/output.mp4"]:
         assert (base / rel).is_file(), rel
     for s in session.scalars(select(Scene).where(Scene.content_id == c.id)):
         assert s.preview_ms and s.render_ms and s.preview_key.endswith("preview.png")
+        assert len(s.preview_keys) == 3 and s.preview_keys[1] == s.preview_key
     assert not list(base.rglob("*.json"))
     info = _probe(base / "output.mp4")
     kinds = {s["codec_type"]: s for s in info["streams"]}

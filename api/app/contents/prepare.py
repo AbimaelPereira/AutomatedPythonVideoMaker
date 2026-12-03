@@ -38,6 +38,11 @@ MAX_AI_ELEMENT_SIDE = 1024
 _NON_VISUAL = {"placement", "start", "end", "animation", "motion"}
 
 
+def _text_limits(el: dict) -> dict:
+    """Limites de texto informados, sem default (ausente = ausente no `resolved`)."""
+    return {k: el[k] for k in ("max_lines", "min_font_size", "max_height") if el.get(k) is not None}
+
+
 def normalize_animation(anim: str | dict | None) -> dict | None:
     """Pedido (string ou objeto) -> `{in, out, duration_ms}` ou None. Nomes não são validados (o motor recusa com erro 5).
 
@@ -490,7 +495,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             elements.append({"type": "counter", "values": vals,
                              "font": {"key": el.get("font") or sub["font"]},
                              "font_size": el.get("font_size") or sub["font_size"],
-                             "color": el.get("color") or sub["color"], **tb, **base})
+                             "color": el.get("color") or sub["color"], **tb, **_text_limits(el), **base})
             motion_sfx += _counter_sfx(el, vals, content.uid, scene.position, i, duration_ms)
             continue
         if t == "progress_bar":
@@ -557,7 +562,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
                 "blur_from": pick_("blur_from"), "rise_px": pick_("rise_px"), "ease": pick_("ease"),
                 "shadow": None if shadow is None else {**TEXT_REVEAL["shadow"], **shadow},
                 "align": el.get("align") or TEXT_BOX["align"],
-                "stroke_color": el.get("stroke_color"), "stroke_width": el.get("stroke_width") or 0, **base})
+                "stroke_color": el.get("stroke_color"), "stroke_width": el.get("stroke_width") or 0,
+                **_text_limits(el), **base})
             continue
         if t == "highlight":
             hl = {"type": "highlight", "color": el["color"],
@@ -574,7 +580,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             elements.append({"type": "text_box", "text": el["text"],
                              "font": {"key": el.get("font") or sub["font"]},
                              "font_size": el.get("font_size") or sub["font_size"],
-                             "color": el.get("color") or sub["color"], **tb, **base})
+                             "color": el.get("color") or sub["color"], **tb, **_text_limits(el), **base})
         elif t == "image":
             elements.append({"type": "image", "source_type": "image", "key": el["source"],
                              **{k: v for k, v in _probe_asset(storage, el["source"]).items() if k != "duration_ms"},
@@ -644,8 +650,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
 
 
 def _drop_null_v2_keys(data: dict[str, Any]) -> None:
-    """Omite `transitions.intro|outro`, `subtitle.shadow` e `element.motion` quando null: ausente == null
-    para o studio (extra=forbid) e para o schema da API (default None)."""
+    """Omite `transitions.intro|outro`, `subtitle.shadow`, `element.motion` e os limites de texto quando null:
+    ausente == null para o studio (extra=forbid) e para o schema da API (default None)."""
     tr = data["settings"].get("transitions")
     if tr is not None:
         if not tr.get("flash_frames"):
@@ -658,8 +664,9 @@ def _drop_null_v2_keys(data: dict[str, Any]) -> None:
         sub.pop("shadow", None)
     (data["scene"].get("narration") or {}).pop("timestamps_key", None)
     for el in data["scene"]["visual_elements"]:
-        if el.get("motion") is None:
-            el.pop("motion", None)
+        for k in ("motion", "max_lines", "min_font_size", "max_height"):
+            if el.get(k) is None:
+                el.pop(k, None)
 
 
 def resolved_json(data: dict[str, Any]) -> bytes:
