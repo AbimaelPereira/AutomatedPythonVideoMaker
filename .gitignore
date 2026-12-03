@@ -62,3 +62,4 @@ storage/*
 /_videomaker/tests/baseline
 /_videomaker/tests/fixtures/assets
 /database/backups
+templates/out/

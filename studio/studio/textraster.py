@@ -92,10 +92,12 @@ def _layout(text, font_path, size, max_w, max_h, padding, stroke_w, fixed_w, lim
     `limits.max_lines`, sem passar do piso (`limits.min_font_size`, senão 6)."""
     floor = limits.min_font_size or MIN_SIZE
     top_h = max_h if limits.max_height is None else min(max_h, limits.max_height)
+    # com limites, quebra dentro da caixa de largura fixa; sem eles mantém o comportamento antigo (quebra por max_w)
+    wrap_w = fixed_w if fixed_w and limits != NO_LIMITS else max_w
     while True:
         font = ImageFont.truetype(font_path, size)
         pad = padding + stroke_w
-        lines = _wrap(text, font, max(1, max_w - 2 * pad))
+        lines = _wrap(text, font, max(1, wrap_w - 2 * pad))
         lh = int(round(size * LINE_GAP))
         widths = [font.getlength(ln) for ln in lines]
         w = fixed_w if fixed_w else int(min(max_w, max(widths) + 2 * pad + 1))

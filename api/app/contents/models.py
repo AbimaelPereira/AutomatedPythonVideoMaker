@@ -53,7 +53,7 @@ class Scene(Base):
     resolved: Mapped[dict[str, Any] | None] = mapped_column(JSON)
     status: Mapped[str] = mapped_column(String(20), server_default=text("'pending'"))
     preview_key: Mapped[str | None] = mapped_column(String(512))
-    preview_keys: Mapped[list[str] | None] = mapped_column(JSON)
+    preview_keys: Mapped[list[str] | None] = mapped_column(JSON(none_as_null=True))
     approved_at: Mapped[datetime | None]
     output_key: Mapped[str | None] = mapped_column(String(512))
     preview_ms: Mapped[int | None]

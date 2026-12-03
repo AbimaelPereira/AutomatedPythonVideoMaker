@@ -1,5 +1,6 @@
 """`studio layout` + erro `text_overflow` (contrato 2026-12-03-text-limits-layout-report). Marca `default`."""
 
+from pathlib import Path
 import json
 
 import pytest
@@ -168,3 +169,12 @@ def test_validation_is_2(index, patch, tmp_path, run_studio):
     d["scene"]["visual_elements"][index].update(patch)
     code, res = run_studio("validate", "--input", write(tmp_path, d))
     assert code == 2 and res["error"] == "invalid_input", res
+
+
+def test_limites_quebram_dentro_da_largura_fixa():
+    from studio.textraster import Limits, _layout
+
+    font = str(Path(__file__).parent / "fixtures/assets/fonts/Inter/Inter-700.ttf")
+    text = "uma frase comprida o bastante para quebrar em mais de uma linha"
+    lay = _layout(text, font, 40, 900, 900, 10, 0, 300, Limits(max_lines=10, min_font_size=40))
+    assert lay.fits and lay.size == 40 and len(lay.lines) > 2

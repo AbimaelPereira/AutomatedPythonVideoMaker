@@ -48,6 +48,8 @@
   - Com algum limite informado: `fits=False`, `violations` com um ou mais de `"max_lines"`, `"max_height"`, `"min_font_size"` (este último = precisava de fonte menor que o piso).
 - Counter: mesma regra, 1 linha fixa; só `min_font_size`.
 
+- Com algum limite informado e `placement.width`, o texto quebra dentro dessa largura (sem limites: quebra pela largura da safe area, como antes).
+
 ### 3.3 Erro no render (`frame`, `render-scene`)
 - Exit 2, stdout:
 ```json
