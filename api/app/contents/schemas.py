@@ -443,7 +443,32 @@ class _VisualBase(Strict):
         return self
 
 
-class VisualTextBox(_VisualBase):
+MaxLines = Annotated[int, Field(ge=1, le=20)]
+MinFontSize = Annotated[int, Field(ge=6, le=500)]
+
+
+def check_min_font_size(el) -> None:
+    if el.min_font_size is not None and el.font_size is not None and el.min_font_size > el.font_size:
+        raise ValueError("`min_font_size` não pode ser maior que `font_size`")
+
+
+class _MinFont(_VisualBase):
+    """Piso da redução automática de fonte; sem o campo, o motor não acusa estouro."""
+
+    min_font_size: MinFontSize | None = None
+
+    @model_validator(mode="after")
+    def _min_font(self):
+        check_min_font_size(self)
+        return self
+
+
+class _TextLimits(_MinFont):
+    max_lines: MaxLines | None = None
+    max_height: Size | None = None  # caixa final (com padding): "30%" da safe area ou px
+
+
+class VisualTextBox(_TextLimits):
     type: Literal["text_box"]
     text: str
     font: AssetKey | None = None
@@ -467,7 +492,7 @@ class TextRevealShadow(Strict):
 TEXT_REVEAL_MAX_UNITS = 400
 
 
-class VisualTextReveal(_VisualBase):
+class VisualTextReveal(_TextLimits):
     """Texto revelado por letra/palavra (fade + blur + subida). Defaults por `unit` são aplicados no prepare."""
 
     type: Literal["text_reveal"]
@@ -652,7 +677,7 @@ class CounterSfx(Strict):
     volume: float = Field(1.0, ge=0, le=1)
 
 
-class VisualCounter(_VisualBase):
+class VisualCounter(_MinFont):
     """Número animado from -> to (valores calculados no prepare; o studio só desenha)."""
 
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
@@ -918,6 +943,7 @@ class SceneStatus(BaseModel):
     chapter: int | None
     status: str
     preview_key: str | None = None
+    preview_keys: list[str] | None = None
     output_key: str | None = None
     error: str | None = None
     approved_at: str | None = None

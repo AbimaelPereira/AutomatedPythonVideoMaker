@@ -14,7 +14,9 @@ NO_RETRY_CODES = {2, 3, 5}
 
 class StudioError(RuntimeError):
     def __init__(self, cmd: str, code: int, message: str, error: str | None = None):
-        super().__init__(f"studio {cmd} exit {code}: {message}")
+        # o estouro de texto precisa ser reconhecível no `scene.error`, e a `message` do studio não repete o nome
+        detail = f"{error}: {message}" if error == "text_overflow" and not message.startswith(error) else message
+        super().__init__(f"studio {cmd} exit {code}: {detail}")
         self.cmd, self.code, self.error, self.message = cmd, code, error, message
 
     @property
