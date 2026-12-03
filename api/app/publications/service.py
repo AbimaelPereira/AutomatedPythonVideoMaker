@@ -1,5 +1,6 @@
 """Publicações vistas pela API: criar, listar, editar, cancelar e liberar."""
 
+import logging
 from datetime import UTC, datetime
 
 from fastapi import HTTPException
@@ -18,6 +19,8 @@ from app.publications.schemas import (
     InstagramOut, InstagramPatch, InstagramSpec, PublicationList, PublicationSummary, YoutubeOut, YoutubePatch,
     YoutubeSpec,
 )
+
+log = logging.getLogger(__name__)
 
 PATCHABLE = ("waiting_content", "awaiting_approval", "queued")
 
@@ -210,7 +213,7 @@ def patch(session: Session, principal: Principal, uid: str, network: str, pub_ui
             raise HTTPException(502, str(e))
         if p.status == "scheduled":
             session.commit()
-            raise HTTPException(409, "O publisher já está publicando o envio anterior")
+            raise HTTPException(409, "O publisher já publicou ou tentou publicar o envio anterior: aguarde o resultado")
         p.error = None
         p.next_attempt_at = None
     for k, v in changes.items():
@@ -232,12 +235,20 @@ def cancel(session: Session, principal: Principal, uid: str, network: str, pub_u
         raise HTTPException(409, "Publicação já publicada ou em envio")
     if network == "youtube" and state.maybe_sent(p):
         raise HTTPException(409, "Vídeo já enviado ao YouTube")
-    if network == "instagram" and p.remote_id:
+    if network == "instagram" and p.remote_id and p.status == "failed" and p.sent_at:
+        # resultado já conhecido: cancela só aqui (o `error` fica); o ack apaga a linha se ela ainda existir
+        try:
+            clients.publisher().ack([p.remote_id])
+        except (ExternalError, RuntimeError) as e:
+            log.warning("publicação %s: ack no cancelamento falhou: %s", p.uid, e)
+    elif network == "instagram" and p.remote_id:
         try:
             clients.publisher().delete_post(p.remote_id)
         except ExternalError as e:
             session.rollback()
-            raise HTTPException(409 if e.status == 409 else 502, str(e))
+            if e.status == 409:
+                raise HTTPException(409, "O publisher já publicou ou tentou publicar: aguarde o resultado")
+            raise HTTPException(502, str(e))
         except RuntimeError as e:  # publisher sem configuração
             session.rollback()
             raise HTTPException(502, str(e))

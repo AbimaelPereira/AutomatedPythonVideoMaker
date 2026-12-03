@@ -215,14 +215,18 @@ def sync_results(session: Session) -> None:
         p = session.scalar(select(m).where(m.remote_id == r["id"])
                            .with_for_update().execution_options(populate_existing=True))
         ids.append(r["id"])
+        maybe = r["status"] == "failed" and state.MAYBE_PUBLISHED in (r.get("error") or "")
         if p is None:
             log.warning("publisher devolveu resultado de envio desconhecido: %s %s", r["id"], r.get("status"))
             old = session.scalar(select(m).where(m.uid == r["id"].split("-")[0]))
-            if old is not None and r["status"] == "published":
-                old.error = f"{state.WARNING}o publisher publicou um envio descartado: {r.get('external_url') or r['id']}"
+            if old is not None and (r["status"] == "published" or maybe):
+                what = r.get("external_url") or r.get("error") or r["id"]
+                old.error = f"{state.WARNING}resultado de um envio descartado: {what}"[:2000]
             continue
-        if p.status == "waiting_content" and r["status"] == "failed":  # envio antigo falhou: nada a cancelar
-            p.remote_id = None
+        # envio antigo falhou sem chance de ter publicado: nada a cancelar, segue para o novo. Se pode ter
+        # publicado, a publicação fica `failed` com o aviso (abaixo) e nada é reenviado.
+        if p.status == "waiting_content" and r["status"] == "failed" and not maybe:
+            p.remote_id = p.next_attempt_at = p.error = None
             continue
         p.last_synced_at = utcnow()
         p.external_id = r.get("external_id") or p.external_id

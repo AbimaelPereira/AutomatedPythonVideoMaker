@@ -499,13 +499,100 @@ def test_rerender_com_publisher_ja_publicando_nao_reenvia(client, session, token
     render(session, cstorage, uid)
     run(session, cstorage, uid)
     p = row(session, pid, "instagram")
-    assert p.status == "scheduled" and p.remote_id == old and p.sent_at and "publicando" in p.error
+    assert p.status == "scheduled" and p.remote_id == old and p.sent_at and "aguardando resultado" in p.error
     assert len(fakes.publisher.named("create_post")) == 1
     publish_instagram.reset_throttles()
     fakes.publisher.pending_results = [{"id": old, "status": "published", "external_id": "1", "external_url": None,
                                         "error": None, "published_at": None}]
     run(session, cstorage, uid)
     assert row(session, pid, "instagram").status == "published"
+
+
+FLAGGED = "conferir no Instagram antes de reenviar (pode ter publicado): instagram: erro"
+
+
+def fail_flagged(rid):
+    """O publisher tentou `media_publish` e terminou `failed`."""
+    fakes.publisher.maybe_published.add(rid)
+    fakes.publisher.pending_results = [{"id": rid, "status": "failed", "external_id": None, "external_url": None,
+                                        "error": FLAGGED, "published_at": None}]
+
+
+def hold_results():
+    publish_instagram.reset_throttles()
+    publish_instagram._due("results", publish_instagram.RESULTS_INTERVAL_S)
+
+
+def assert_stays_failed(session, cstorage, uid, pid, rid):
+    for _ in range(3):
+        publish_instagram.reset_throttles()
+        run(session, cstorage, uid)
+    p = row(session, pid, "instagram")
+    assert p.status == "failed" and p.error == FLAGGED and p.remote_id == rid and p.sent_at
+    assert len(fakes.publisher.named("create_post")) == 1 and not fakes.publisher.pending_results
+
+
+@pytest.mark.parametrize("approval", ["required", "auto"])
+def test_resposta_perdida_e_failed_apos_media_publish_nao_reenvia(client, session, token, cstorage, accs, approval):
+    uid, pid, rid = unconfirmed_ig(client, session, token, cstorage, True, approval)
+    fail_flagged(rid)
+    hold_results()  # o tick tenta reenviar antes de buscar o resultado
+    due(session, pid, "instagram")
+    run(session, cstorage, uid)
+    p = row(session, pid, "instagram")
+    assert p.status == "scheduled" and p.remote_id == rid and "aguardando resultado" in p.error
+    path = f"/contents/{uid}/publications/instagram/{pid}/cancel"
+    assert client.post(path, headers=auth(token)).status_code == 409  # ainda sem resultado
+    assert_stays_failed(session, cstorage, uid, pid, rid)
+    redo(client, token, uid)
+    render(session, cstorage, uid)
+    assert_stays_failed(session, cstorage, uid, pid, rid)
+
+
+def test_rerender_antes_do_resultado_failed_apos_media_publish(client, session, token, cstorage, accs):
+    uid, pid, rid = unconfirmed_ig(client, session, token, cstorage, True, "auto")
+    fail_flagged(rid)
+    hold_results()
+    redo(client, token, uid)  # DELETE responde 409
+    assert row(session, pid, "instagram").status == "scheduled"
+    render(session, cstorage, uid)
+    assert_stays_failed(session, cstorage, uid, pid, rid)
+
+
+@pytest.mark.parametrize("flagged", [True, False])
+def test_resultado_failed_em_waiting_content(client, session, token, cstorage, accs, flagged):
+    uid, pid, rid = unconfirmed_ig(client, session, token, cstorage, True, "auto")
+    fakes.publisher.errors["delete_post"] = [ExternalError("publisher: HTTP 500", 500)]
+    redo(client, token, uid)
+    assert row(session, pid, "instagram").status == "waiting_content"
+    fail_flagged(rid)
+    if not flagged:
+        fakes.publisher.maybe_published.clear()
+        fakes.publisher.pending_results[0]["error"] = "instagram: container ERROR"
+    publish_instagram.reset_throttles()
+    run(session, cstorage, uid)
+    render(session, cstorage, uid)
+    if flagged:
+        assert_stays_failed(session, cstorage, uid, pid, rid)
+    else:  # com certeza não publicou: envia de novo, com id novo
+        run(session, cstorage, uid)
+        p = row(session, pid, "instagram")
+        assert p.status == "scheduled" and p.remote_id != rid and len(fakes.publisher.named("create_post")) == 2
+
+
+@pytest.mark.parametrize("ack_ok", [True, False])
+def test_cancelar_failed_com_resultado_conhecido(client, session, token, cstorage, accs, ack_ok):
+    uid, pid, rid = unconfirmed_ig(client, session, token, cstorage, True)
+    fail_flagged(rid)
+    if not ack_ok:
+        fakes.publisher.errors["ack"] = [ExternalError("publisher: HTTP 500", 500)] * 2
+    publish_instagram.reset_throttles()
+    run(session, cstorage, uid)
+    assert row(session, pid, "instagram").status == "failed"
+    r = client.post(f"/contents/{uid}/publications/instagram/{pid}/cancel", headers=auth(token))
+    assert r.status_code == 200 and r.json()["status"] == "canceled" and r.json()["error"] == FLAGGED
+    assert (rid in fakes.publisher.maybe_published) == (not ack_ok)
+    assert not run(session, cstorage, uid) and len(fakes.publisher.named("create_post")) == 1
 
 
 def test_retry_cancela_o_anterior_e_usa_id_novo(client, session, token, cstorage, accs):

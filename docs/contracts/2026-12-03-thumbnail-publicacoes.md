@@ -177,7 +177,9 @@ ALTER TABLE app_brand_account_instagram
 - Instagram: envia ao publisher → `scheduled`; resultado do publisher → `published`/`failed`.
 - Erro: `attempts+1`, backoff (1, 5, 30 min); após 5 → `failed`. `canceled` é final.
 - YouTube com `external_id` (vídeo já enviado): falha de thumbnail/playlist (tentativas esgotadas ou conta desconectada) não vira `failed`; segue para `scheduled`/`published`, com a falha em `error` como aviso (`aviso: ...`).
-- Instagram com envio não confirmado (`remote_id` sem `sent_at`): re-render volta a `waiting_content` (inclusive durante o envio) e só sai dele depois do `DELETE /posts/{remote_id}`; PATCH e retry também cancelam antes. 409 no `DELETE` = já em publicação: `scheduled`, aguarda o resultado, sem reenviar (PATCH responde 409). Falha no `DELETE`: nada é reenviado (PATCH 502).
+- Instagram com envio não confirmado (`remote_id` sem `sent_at`): re-render volta a `waiting_content` (inclusive durante o envio) e só sai dele depois do `DELETE /posts/{remote_id}`; PATCH e retry também cancelam antes. 409 no `DELETE` = publicado, em publicação ou `failed` depois de tentar `media_publish`: `scheduled`, aguarda o resultado, sem reenviar (PATCH responde 409). Falha no `DELETE`: nada é reenviado (PATCH 502).
+- Resultado `failed` com "conferir no Instagram" no erro (pode ter publicado): a publicação fica `failed` com esse aviso, também se estava em `waiting_content`; nunca é reenviada automaticamente (reenviar = criar outra publicação). Sem esse trecho, em `waiting_content`, segue para o novo envio.
+- Cancelar no Instagram: antes de conhecer o resultado, vale a resposta do `DELETE` (409 -> 409, aguardar). `failed` com resultado já recebido: cancela só na API (mantém `error`) e tenta o `ack` (falha ignorada).
 
 ### 3.7 Worker local (api/worker)
 - Mesmo processo do laço atual; a cada volta, após jobs: `publications.tick()`.
@@ -210,7 +212,7 @@ CREATE TABLE posts (
 - Rotas (todas exceto `/m/*` exigem `Authorization: Bearer PUBLISHER_API_KEY`):
   - `PUT /accounts/{ig_user_id}` `{token_enc, expires_at}` → 204. `token_enc` = AES-GCM com `TOKEN_KEY` (cifrado na API).
   - `POST /posts` `{id, ig_user_id, media_type, caption, share_to_feed, cover_offset_ms, r2_keys[], scheduled_at}` → 201 `{id, media_urls[]}`; repetir mesmo `id` → 200 sem duplicar.
-  - `DELETE /posts/{id}` → 204 (só se não publicado; apaga R2).
+  - `DELETE /posts/{id}` → 204 (só se não publicado; apaga R2). 409 se publicado, em publicação ou `failed` depois de tentar `media_publish`.
   - `GET /results` → `[{id, status, external_id, external_url, error, published_at}]` (só `published`/`failed`).
   - `POST /results/ack` `{ids:[]}` → apaga linhas.
   - `GET /m/{r2_key}` → stream do R2 (chave com uid não adivinhável) para a Graph API.

@@ -21,6 +21,7 @@ BACKOFF_MIN = (1, 5, 30, 30)
 FINAL_PREFIX = "final:"
 RECONNECT = "reconectar conta"
 WARNING = "aviso: "  # `error` de publicação que seguiu apesar de uma falha
+MAYBE_PUBLISHED = "conferir no Instagram"  # trecho do `error` do publisher quando o `media_publish` foi tentado
 
 Publication = YoutubePublication | InstagramPublication
 

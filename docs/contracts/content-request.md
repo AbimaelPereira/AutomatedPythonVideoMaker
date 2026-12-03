@@ -66,7 +66,8 @@ Contrato: `docs/contracts/2026-12-03-thumbnail-publicacoes.md`.
 | POST | `/contents/{uid}/release` | `{publications?: [uid]}` (vazio = todas em `awaiting_approval`). 409 se o conteúdo não está `rendered` ou uid pedido fora de `awaiting_approval`; 404 uid desconhecido. Responde a listagem completa |
 
 - Estados: `waiting_content` -> `awaiting_approval` | `queued` -> `uploading` -> `scheduled` -> `published` | `failed` | `canceled`. Exigem o conteúdo (e a thumb da publicação) `rendered`; se voltar a renderizar antes do envio, volta a `waiting_content`.
-- Instagram com envio ao publisher não confirmado: re-render/PATCH cancelam lá antes (PATCH: 502 se o cancelamento falhar, 409 se já em publicação).
+- Instagram com envio ao publisher não confirmado: re-render/PATCH cancelam lá antes (PATCH: 502 se o cancelamento falhar, 409 se o publisher já publicou ou tentou publicar).
+- Instagram `failed` com "conferir no Instagram": pode ter publicado; nunca reenvia sozinho. Pode ser cancelada.
 - YouTube: falha de thumbnail/playlist depois do upload não vira `failed`; fica `scheduled`/`published` com `error` = `aviso: ...`.
 - Datas das publicações são UTC (`...Z`). `GET /contents/{uid}` traz `parent_uid`, `children`, `publications [{network, uid, status}]`.
 

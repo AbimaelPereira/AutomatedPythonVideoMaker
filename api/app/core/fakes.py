@@ -113,6 +113,7 @@ class FakePublisher(_Fake):
         self.posts: dict[str, dict] = {}
         self.pending_results: list[dict] = []
         self.canceled: set[str] = set()
+        self.maybe_published: set[str] = set()  # `failed` após `media_publish`: DELETE dá 409 até o ack
 
     def put_account(self, ig_user_id, token_enc, expires_at):
         self._call("put_account", ig_user_id)
@@ -126,6 +127,8 @@ class FakePublisher(_Fake):
 
     def delete_post(self, post_id):
         self._call("delete_post", post_id)
+        if post_id in self.maybe_published:
+            raise ExternalError("publisher: HTTP 409", 409)
         if self.posts.pop(post_id, None) is not None:
             self.canceled.add(post_id)
 
@@ -136,6 +139,7 @@ class FakePublisher(_Fake):
     def ack(self, ids):
         self._call("ack", ids)
         self.pending_results = [r for r in self.pending_results if r["id"] not in ids]
+        self.maybe_published -= set(ids)
 
 
 class FakeBucket(_Fake):

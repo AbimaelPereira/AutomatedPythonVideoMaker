@@ -14,11 +14,12 @@ from app.publications.models import InstagramPublication
 log = logging.getLogger(__name__)
 
 RETRY = timedelta(minutes=1)
-ALREADY_PUBLISHING = f"{state.WARNING}o publisher já estava publicando o envio anterior"
+ALREADY_PUBLISHING = f"{state.WARNING}o publisher já publicou ou tentou publicar o envio anterior; aguardando resultado"
 
 
 def cancel_unconfirmed(p: InstagramPublication) -> None:
-    """`DELETE /posts/{remote_id}`. 409 = já em publicação: passa a `scheduled` e espera o resultado.
+    """`DELETE /posts/{remote_id}`. 409 = publicado, em publicação ou `failed` que pode ter publicado: passa a
+    `scheduled` e espera o resultado (`GET /results`), sem reenviar.
     Outras falhas sobem. O id cancelado nunca é reutilizado (o publisher mantém a lápide)."""
     try:
         clients.publisher().delete_post(p.remote_id)
