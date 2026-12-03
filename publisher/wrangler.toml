@@ -1,0 +1,25 @@
+# Publicador do Instagram. Passos manuais de deploy: ver CLAUDE.md.
+# Segredos (wrangler secret put): PUBLISHER_API_KEY, TOKEN_KEY
+name = "publisher"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+workers_dev = true  # rotas HTTP: a Graph baixa a mídia (/m/*) e a API chama o worker
+
+[vars]
+GRAPH_BASE = "https://graph.instagram.com/v24.0"
+
+[triggers]
+crons = ["* * * * *"]
+
+[[r2_buckets]]
+binding = "R2"
+bucket_name = "general"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "publisher"
+database_id = "00000000-0000-0000-0000-000000000000"  # trocar pelo id do `wrangler d1 create publisher`
+migrations_dir = "migrations"
+
+[observability]
+enabled = true
