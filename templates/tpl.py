@@ -1,8 +1,9 @@
 """Ferramentas de template de cena. Uso: uv run --project studio python templates/tpl.py <cmd>
 
-check [id ...|--all]            valida (estrutura, geometria x textos x temas, contraste, schema da API)
+check [id ...|--all] [--quick]  valida (estrutura, geometria x textos x temas, movimento, contraste, schema da API)
 sheet <id> [--boxes]            folha de contato PNG em templates/out/<id>/sheet.png
-video <id> [--theme T]          mp4 de prova em templates/out/<id>/<tema>.mp4
+video <id> [--theme T] [--variant V] [--duration S]
+                                mp4 de prova em templates/out/<id>/<tema>[_<variante>[_<S>s]].mp4
 request <id> --theme T --content c.json [--kind K]   gera o corpo do POST /contents
 catalog                         regrava templates/catalog.json
 """
@@ -10,15 +11,21 @@ catalog                         regrava templates/catalog.json
 import argparse
 import copy
 import json
+import os
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import wave
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from PIL import Image, ImageDraw, ImageFont
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import movement  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
@@ -39,6 +46,12 @@ GRAPHICS = ("icon", "html")
 ASPECTS = {"1:1": (900, 900), "4:5": (800, 1000), "16:9": (1280, 720), "9:16": (1080, 1920), "3:4": (900, 1200)}
 LONG_WORD = "Inconstitucionalissimamente"
 NARRATION = "Esta é uma narração de exemplo para reservar o espaço da legenda"
+WORD_MS = 509  # ritmo da narração de exemplo (11 palavras numa cena de 6 s)
+VARIANTS = ("typical", "min", "max", "long_word", "caps")
+QUICK_VARIANTS = ("typical", "max")  # `check --quick`
+WORKERS = min(4, os.cpu_count() or 1)
+# `direction.feeling`: chaves da tabela "Sentimento -> movimento" de template-motion/references/direcao.md
+FEELINGS = ("impacto", "urgencia", "confianca", "curiosidade", "calma", "tristeza", "conquista")
 TOKEN = re.compile(r"\{\{\s*([a-z]+)\.([a-z0-9_]+)\s*\}\}")
 META = ("id", "allow_overlap", "bleed", "when", "html_file", "only")
 
@@ -111,9 +124,13 @@ def fill(value, scope: dict):
     return get(whole) if whole else TOKEN.sub(lambda m: str(get(m)), value)
 
 
+def scope_of(theme: dict, content: dict) -> dict:
+    return {"slot": content, "colors": theme["colors"], "fonts": theme["fonts"], "theme": theme.get("values", {})}
+
+
 def scene_parts(tpl: dict, theme: dict, content: dict, brand: bool = True):
     """(fundo, elementos) já preenchidos, em formato de request + metadados."""
-    scope = {"slot": content, "colors": theme["colors"], "fonts": theme["fonts"], "theme": theme.get("values", {})}
+    scope = scope_of(theme, content)
     elements = []
     for el in tpl["elements"]:
         if el.get("when") and el["when"] not in content:
@@ -162,7 +179,7 @@ def build_request(tpl: dict, theme: dict, content: dict, kind: str, brand: bool 
         settings["subtitle"] = theme["subtitle"] | (sub or {}) | {"enabled": bool(sub)}
         scene["duration"] = tpl.get("duration_ms", 6000) / 1000
         if tpl.get("motion"):
-            scene["motion"] = tpl["motion"]
+            scene["motion"] = fill(tpl["motion"], scope_of(theme, content))
     if kind == "image":
         for node in [background, *els]:
             for k in ("animated", "sync", "fps"):
@@ -272,18 +289,33 @@ def graphic_spec(node: dict) -> dict:
     return {k: v for k, v in node.items() if k not in drop and v is not None} | {"width": 1080}
 
 
+def sample_words(dur_ms: int) -> list[dict]:
+    """Narração de exemplo no mesmo ritmo em qualquer duração: repete/corta a frase."""
+    base = NARRATION.split()
+    n = max(3, round((dur_ms - 400) / WORD_MS))
+    step = (dur_ms - 400) // n
+    return [{"word": base[i % len(base)] + ("." if i % len(base) == len(base) - 1 or i == n - 1 else ""),
+             "start_ms": 200 + i * step, "end_ms": 200 + (i + 1) * step - 20} for i in range(n)]
+
+
 def resolved_of(sb: Sandbox, tpl: dict, theme: dict, content: dict, kind: str, brand: bool = True,
-                animate: bool = False):
-    """(resolved, metadados por elemento). `animate`: renderiza html animado de verdade (lento)."""
+                animate: bool = False, duration_ms: int | None = None):
+    """(resolved, metadados por elemento). `animate`: renderiza html animado de verdade (lento).
+    `duration_ms`: força a duração da cena (a narração de exemplo acompanha)."""
+    if duration_ms:
+        tpl = tpl | {"duration_ms": duration_ms}
     req = build_request(tpl, theme, content, kind, brand)
     background, elements = scene_parts(tpl, theme, content, brand)
     elements = [e for e in elements if e.get("only", kind) == kind]
     out, meta = [], []
     dur = tpl.get("duration_ms", 6000)
-    words = NARRATION.split()
-    step = (dur - 400) // len(words)
-    timed = [{"word": x, "start_ms": 200 + i * step, "end_ms": 200 + (i + 1) * step - 20}
-             for i, x in enumerate(words)]
+    timed = sample_words(dur)
+
+    def anchor(spec) -> float:
+        if not isinstance(spec, dict):
+            return min(float(spec), dur / 1000)
+        t = sb.api({"job": "anchor", "spec": spec, "words": timed, "duration_ms": dur})["t"]
+        return min(max(t or 0.0, 0.0), dur / 1000)
 
     def graphic(node: dict) -> tuple[dict, list[str]]:
         spec = graphic_spec(node)
@@ -320,8 +352,10 @@ def resolved_of(sb: Sandbox, tpl: dict, theme: dict, content: dict, kind: str, b
             el["motion"] = sb.api({"job": "motion", "motion": el["motion"], "words": timed,
                                    "duration_ms": dur})["motion"]
         if t == "text_reveal" and "reveal_start" in el:
-            el["reveal_t"] = el.pop("reveal_start")
+            el["reveal_t"] = anchor(el.pop("reveal_start"))
         if t == "progress_bar":
+            if "start" in el:  # no progress_bar o `start` do pedido é o início do enchimento
+                el["start_t"] = anchor(el.pop("start"))
             el.setdefault("radius", el.get("height", 18) / 2)
             style = el.pop("percent_style", None)
             if el.pop("percent", False):
@@ -353,10 +387,10 @@ def resolved_of(sb: Sandbox, tpl: dict, theme: dict, content: dict, kind: str, b
         settings |= {"subtitle": sub, "transitions": {"type": "fade", "frames": 0, "out_frames": 0}}
         scene_motion = None
         if tpl.get("motion"):
-            scene_motion = sb.api({"job": "motion", "motion": tpl["motion"], "words": timed, "duration_ms": dur,
-                                   "background": True})["motion"]
+            scene_motion = sb.api({"job": "motion", "motion": req["scenes"][0]["motion"], "words": timed,
+                                   "duration_ms": dur, "background": True})["motion"]
         scene |= {"duration_ms": dur, "motion": scene_motion, "filters": None, "sfx": [], "narration": {
-            "text": NARRATION, "audio_key": "assets/narrations/sample.wav", "timestamps_source": "native",
+            "text": " ".join(w["word"] for w in timed), "audio_key": "assets/narrations/sample.wav", "timestamps_source": "native",
             "words": timed}}
     return {"version": 5, "output": {"ratio": tpl["ratio"], "quality": "high", "width": w, "height": h},
             "settings": settings, "scene": scene}, meta + [{"background_errors": bg_errors}]
@@ -392,7 +426,7 @@ def variants(sb: Sandbox, tpl: dict) -> dict[str, dict]:
                 c[name] = s["samples"][sample]
         return c
 
-    v = {n: make(n) for n in ("typical", "min", "max", "long_word", "caps")}
+    v = {n: make(n) for n in VARIANTS}
     if any(not s.get("required", True) for s in tpl["slots"].values()):
         v["only_required"] = make("max", only_required=True)
     if any(s["type"] == "image" for s in tpl["slots"].values()):
@@ -478,6 +512,27 @@ def lint(tpl: dict) -> list[str]:
                     errs.append(f"{e.get('id')}: texto exige `{k}`")
             if e.get("min_font_size", MIN_FONT) < MIN_FONT:
                 errs.append(f"{e.get('id')}: min_font_size < {MIN_FONT} fica ilegível no celular")
+    if "direction" in tpl:
+        errs += lint_direction(tpl["direction"], ids)
+    return errs
+
+
+def lint_direction(d, ids: list) -> list[str]:
+    """Bloco opcional designer -> animador. Não vai para o pedido da API."""
+    if not isinstance(d, dict):
+        return ["direction: deve ser um objeto"]
+    errs = [f"direction: campo desconhecido `{k}`" for k in sorted(set(d) - {"reading_order", "feeling", "highlight"})]
+    order = d.get("reading_order")
+    if not isinstance(order, list) or not order or not all(isinstance(x, str) for x in order):
+        errs.append("direction.reading_order: lista de ids de elementos")
+    else:
+        errs += [f"direction.reading_order: id inexistente `{x}`" for x in order if x not in ids]
+        if len(order) != len(set(order)):
+            errs.append("direction.reading_order: id repetido")
+    if d.get("feeling") not in FEELINGS:
+        errs.append(f"direction.feeling: use um de {', '.join(FEELINGS)}")
+    if "highlight" in d and not (isinstance(d["highlight"], str) and d["highlight"].strip()):
+        errs.append("direction.highlight: id de elemento ou frase")
     return errs
 
 
@@ -592,11 +647,11 @@ def contrast(sb: Sandbox, resolved: dict, report: dict, meta: list[dict]) -> lis
     return errs
 
 
-def api_schema(requests: list[dict]) -> list[str]:
+def api_schema(requests: list[tuple[str, dict]]) -> list[str]:
     code = ("import json,sys\nfrom app.contents.schemas import ContentRequest\n"
-            "out=[]\nfor r in json.load(sys.stdin):\n"
+            "out=[]\nfor w,r in json.load(sys.stdin):\n"
             "    try: ContentRequest.model_validate(r)\n"
-            "    except Exception as e: out.append(str(e)[:600])\n"
+            "    except Exception as e: out.append(f'api {w}: {str(e)[:600]}')\n"
             "print(json.dumps(out))")
     p = subprocess.run(["uv", "run", "--project", str(REPO / "api"), "python", "-c", code], cwd=REPO / "api",
                        input=json.dumps(requests), capture_output=True, text=True)
@@ -605,7 +660,24 @@ def api_schema(requests: list[dict]) -> list[str]:
     return json.loads(p.stdout.strip().splitlines()[-1])
 
 
-def check(tid: str, with_contrast: bool = True) -> tuple[list[str], list[str]]:
+def check_one(tpl: dict, sb: Sandbox, kind: str, theme: dict, vname: str, with_contrast: bool) -> tuple:
+    """(erros, alertas, erros de trajeto, alertas de trajeto) de uma combinação."""
+    me, mw = {}, {}
+    try:
+        resolved, meta = resolved_of(sb, tpl, theme, variants(sb, tpl)[vname], kind)
+        report = studio(sb, resolved, "layout")
+        e, w = geometry(report, meta, vname)
+        me, mw = movement.collisions(resolved, report, meta)
+        if with_contrast and vname in ("typical", "max", "img_light", "img_dark"):
+            e += contrast(sb, resolved, report, meta)
+    except TemplateError as ex:
+        e, w = [str(ex)], []
+    if vname == "caps":  # tudo em maiúsculas: alerta, não reprova
+        e, w, me, mw = [], w + e, {}, mw | me
+    return e, w, me, mw
+
+
+def check(tid: str, with_contrast: bool = True, quick: bool = False) -> tuple[list[str], list[str]]:
     tpl = load_template(tid)
     errs = lint(tpl)
     if tpl.get("id") != tid:
@@ -614,38 +686,48 @@ def check(tid: str, with_contrast: bool = True) -> tuple[list[str], list[str]]:
         return errs, []
     found: dict[str, list[str]] = {}
     warned: dict[str, list[str]] = {}
+    moved: dict[str, dict[str, list[str]]] = {"erro": {}, "alerta": {}}
     requests = []
-    sb = Sandbox()
+    local = threading.local()
+    sandboxes: list[Sandbox] = []
+
+    def sandbox() -> Sandbox:  # um por thread: o renderizador html atende um pedido por vez
+        if not hasattr(local, "sb"):
+            local.sb = Sandbox()
+            sandboxes.append(local.sb)
+        return local.sb
+
     try:
-        vs = variants(sb, tpl)
+        vs = variants(sandbox(), tpl)
+        names = [n for n in vs if not quick or n in QUICK_VARIANTS]
+        jobs = [(kind, theme, n) for kind in tpl["kinds"] for theme in themes() for n in names]
+        with ThreadPoolExecutor(WORKERS) as pool:
+            results = pool.map(lambda j: check_one(tpl, sandbox(), *j, with_contrast), jobs)
+            for (kind, theme, vname), (e, w, me, mw) in zip(jobs, results):
+                where = f"{kind}/{theme['id']}/{vname}"
+                for level, msgs in (("erro", me), ("alerta", mw)):
+                    for msg, detail in msgs.items():
+                        moved[level].setdefault(msg, []).append(f"{where}, {detail}")
+                for msg in e:
+                    found.setdefault(msg, []).append(where)
+                for msg in w:
+                    warned.setdefault(msg, []).append(where)
         for kind in tpl["kinds"]:
-            for theme in themes():
-                for vname, content in vs.items():
-                    where = f"{kind}/{theme['id']}/{vname}"
-                    try:
-                        resolved, meta = resolved_of(sb, tpl, theme, content, kind)
-                        report = studio(sb, resolved, "layout")
-                        e, w = geometry(report, meta, vname)
-                        if with_contrast and vname in ("typical", "max", "img_light", "img_dark"):
-                            e += contrast(sb, resolved, report, meta)
-                    except TemplateError as ex:
-                        e, w = [str(ex)], []
-                    if vname == "caps":  # tudo em maiúsculas: alerta, não reprova
-                        e, w = [], w + e
-                    for msg in e:
-                        found.setdefault(msg, []).append(where)
-                    for msg in w:
-                        warned.setdefault(msg, []).append(where)
-            requests.append(build_request(tpl, themes()[0], vs["typical"], kind))
+            for theme in themes():  # os valores de movimento mudam por tema
+                try:
+                    requests.append((f"{kind}/{theme['id']}", build_request(tpl, theme, vs["typical"], kind)))
+                except TemplateError as ex:
+                    found.setdefault(str(ex), []).append(f"{kind}/{theme['id']}")
     finally:
-        sb.close()
-    for r in requests:  # imagens de exemplo não existem no storage real; o schema só olha a chave
-        errs += api_schema([r])
+        for sb in sandboxes:
+            sb.close()
+    # imagens de exemplo não existem no storage real; o schema só olha a chave
+    errs += api_schema(requests)
 
     def group(d):
         return [f"{m}  [{len(w)}x, ex.: {w[0]}]" for m, w in d.items()]
 
-    return errs + group(found), group(warned)
+    return errs + group(found) + group(moved["erro"]), group(warned) + group(moved["alerta"])
 
 
 # ---------- saídas visuais ----------
@@ -691,15 +773,34 @@ def sheet(tid: str, boxes: bool) -> Path:
     return out
 
 
-def video(tid: str, theme_id: str) -> Path:
+def output_stem(theme_id: str, variant: str = "typical", duration: float | None = None) -> str:
+    """Nome de saída que não se sobrescreve entre variantes e durações."""
+    if variant == "typical" and duration is None:
+        return theme_id
+    return f"{theme_id}_{variant}" + ("" if duration is None else f"_{duration:g}s")
+
+
+def video_scene(sb: Sandbox, tid: str, theme_id: str, variant: str = "typical", duration: float | None = None):
+    """(template, resolved de vídeo pronto para render, meta)."""
     tpl = load_template(tid)
     if "video" not in tpl["kinds"]:
         raise TemplateError(f"{tid} não é template de vídeo")
+    if duration is not None and not 1 <= duration <= 60:
+        raise TemplateError("--duration vai de 1 a 60 segundos")
+    vs = variants(sb, tpl)
+    if variant not in vs:
+        raise TemplateError(f"variante desconhecida: {variant} (há: {', '.join(vs)})")
+    resolved, meta = resolved_of(sb, tpl, theme_of(theme_id), vs[variant], "video", animate=True,
+                                 duration_ms=None if duration is None else round(duration * 1000))
+    resolved["output"]["quality"] = "low"
+    return tpl, resolved, meta
+
+
+def video(tid: str, theme_id: str, variant: str = "typical", duration: float | None = None) -> Path:
     sb = Sandbox()
     try:
-        resolved, _ = resolved_of(sb, tpl, theme_of(theme_id), variants(sb, tpl)["typical"], "video", animate=True)
-        resolved["output"]["quality"] = "low"
-        out = (OUT / tid / f"{theme_id}.mp4").resolve()
+        _, resolved, _ = video_scene(sb, tid, theme_id, variant, duration)
+        out = (OUT / tid / f"{output_stem(theme_id, variant, duration)}.mp4").resolve()
         out.parent.mkdir(parents=True, exist_ok=True)
         studio(sb, resolved, "render-scene", "--out", str(out))
     finally:
@@ -728,12 +829,15 @@ def main(argv=None) -> int:
     c.add_argument("ids", nargs="*")
     c.add_argument("--all", action="store_true")
     c.add_argument("--no-contrast", action="store_true")
+    c.add_argument("--quick", action="store_true", help="só typical e max; não vale como aprovação")
     s = sub.add_parser("sheet")
     s.add_argument("id")
     s.add_argument("--boxes", action="store_true")
     v = sub.add_parser("video")
     v.add_argument("id")
     v.add_argument("--theme", default="default")
+    v.add_argument("--variant", default="typical")
+    v.add_argument("--duration", type=float, help="segundos")
     r = sub.add_parser("request")
     r.add_argument("id")
     r.add_argument("--theme", default="default")
@@ -749,9 +853,9 @@ def main(argv=None) -> int:
                 raise TemplateError("informe ids ou --all")
             failed = 0
             for tid in ids:
-                errs, warns = check(tid, not a.no_contrast)
+                errs, warns = check(tid, not a.no_contrast, a.quick)
                 failed += bool(errs)
-                print(f"{'REPROVADO' if errs else 'APROVADO'} {tid} ({len(errs)} erros, {len(warns)} alertas)")
+                print(f"{'REPROVADO' if errs else 'OK (rápido)' if a.quick else 'APROVADO'} {tid} ({len(errs)} erros, {len(warns)} alertas)")
                 for m in errs:
                     print(f"  erro   {m}")
                 for m in warns:
@@ -760,7 +864,7 @@ def main(argv=None) -> int:
         if a.cmd == "sheet":
             print(sheet(a.id, a.boxes))
         elif a.cmd == "video":
-            print(video(a.id, a.theme))
+            print(video(a.id, a.theme, a.variant, a.duration))
         elif a.cmd == "request":
             tpl = load_template(a.id)
             req = build_request(tpl, theme_of(a.theme), load_json(Path(a.content)), a.kind or tpl["kinds"][0],

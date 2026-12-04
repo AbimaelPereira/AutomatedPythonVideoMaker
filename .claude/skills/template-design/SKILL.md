@@ -15,16 +15,18 @@ Conteúdo para celular: lido em 1-2 s, em tela pequena, com a interface da rede 
    - Vídeo: acrescentar `narration` na cena e remover `duration` (a duração vem da fala).
 
 ## Criar um template
+Legenda é opcional: decidir por template. Sem legenda (`"subtitle": null`), não reservar a faixa: usar a área segura inteira para o visual e os trechos mais fortes da fala.
+
 Duas fases: composição estática (`template-designer`, esta skill) e depois movimento (`template-animator`, skill `template-motion`). Na fase 1, valide cada preview e deixe em elementos separados o que será animado.
 1. Ler `references/formato.md` (arquivo, slots, temas), `references/design.md` (regras visuais) e `references/anti-ia.md` (direção e clichês a evitar).
 2. Conferir `catalog.json`: não duplicar um layout; variação de cor/fonte é tema, não template.
 3. Escrever o esqueleto no papel antes do JSON: o que é lido primeiro, segundo, terceiro; faixa vertical de cada bloco.
-4. Escrever o JSON.
+4. Escrever o JSON, com `direction` (ordem de leitura do passo 3, sentimento, destaque) para o animador (`references/formato.md`).
 5. Ciclo (do barato ao caro):
-   - `check <id> --no-contrast` até zerar erros.
+   - `check <id> --quick` (só textos típico e máximo) até zerar erros.
    - `check <id>` (contraste + schema da API).
    - `sheet <id>` e **olhar o PNG** com Read; `sheet <id> --boxes` se algo parecer torto.
-   - Vídeo com animação: `video <id>` só na versão final.
+   - Vídeo com animação: `video <id> [--variant max --duration 12]` só na versão final. O `check` também acusa colisão no trajeto.
 6. `catalog` para atualizar o índice.
 
 Comando base: `uv run --project studio python templates/tpl.py <cmd>`.

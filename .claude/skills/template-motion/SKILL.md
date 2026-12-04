@@ -8,14 +8,24 @@ description: Regras e ferramentas de animação dos templates de cena (templates
 Segunda fase: o estático já está aprovado; aqui só entra movimento. Formato geral: skill `template-design`.
 Contratos: `docs/contracts/2026-11-30-motion-keyframes.md`, `2026-11-30-motion-merge.md`, `2026-12-02-whip-text-reveal.md`.
 
+**Antes de animar, leia `references/direcao.md`** (o que fica bom e o que não fica).
+
 ## Ciclo por template
+0. Ler `direction` no JSON (ordem de leitura, sentimento, destaque do designer). Discordou: relate, não ignore calado.
 1. `sheet <id>` e olhar: qual é a ordem de leitura? Se o estático estiver ruim, relate; não disfarce com movimento.
 2. Roteiro em 3 linhas: o que entra primeiro, qual é o momento autoral, o que fica vivo depois.
 3. Editar JSON/HTML.
 4. `uv run --project studio python templates/motion.py <id> --theme <tema>` -> **olhar a tira** com Read. `--times 1.2,1.25,1.3` para dissecar um trecho.
-5. Corrigir; no máximo 4 rodadas.
+5. Corrigir; no máximo 4 rodadas. Depois, `motion.py <id> --matrix` (texto `max` em 3 s e 12 s) sem erros.
 6. `check <id>` APROVADO e `sheet <id>` igual à composição aprovada (a animação não muda o quadro final).
-7. Conferir um segundo tema (um claro e um escuro).
+7. Conferir os dois temas: `default` (claro) e `prova` (escuro).
+
+## Comandos (`uv run --project studio python templates/motion.py`)
+- `<id> --variant typical|min|max|long_word|caps --duration 12`: uma combinação; a saída leva o sufixo (`strip_<tema>_max_12s.png`).
+- `<id> --matrix`: texto `max`, 3 s e 12 s, tema `default` (2 renders); apaga os vídeos se não houver erro. Outra variante ou tema só se houver suspeita (`--variant`, `--theme prova`).
+- `<id1> <id2> [...] --transition whip_left --transition-duration 0.4 [--flash 1] [--duration 3]`: prévia em sequência, sem áudio, em `templates/out/reel/`.
+- Colisão no trajeto (`check` e `motion.py`): erro = sobreposição visível >= 0,2 s ou fora da área segura >= 0,5 s; alerta = a partir de 0,1 s. Sobreposição proposital: `allow_overlap`.
+- Não vê: interior de HTML animado, transparência de html/caixa de largura fixa (pode alertar à toa), zoom interno, blur, fundo e emendas. A tira continua obrigatória.
 
 ## Ferramentas
 | recurso | onde | notas |
@@ -23,6 +33,7 @@ Contratos: `docs/contracts/2026-11-30-motion-keyframes.md`, `2026-11-30-motion-m
 | `animation` | elemento | `fade`, `zoom`, `pop`, `slide_up/down/left/right`; `{"in", "out", "duration"}` |
 | `motion` (ações/keyframes) | elemento | presets `fade_in/out`, `slide_in/out_*`, `pop_in/out`, `punch`, `rise`, `shake`, `ken_burns_in/out`, `float`, `highlight_wipe`, `scan_down`; tracks `x y scale zoom rotation opacity blur`; `visible`, `loop`, `hold`, âncora na fala `{"word": ""}`, `{"after": "nome"}` |
 | `motion` de cena | raiz do template | fundo: `zoom x y rotation` |
+| `{{theme.*}}` | curva e duração | usar no lugar de valores fixos (tabela em `references/direcao.md`) |
 | `text_reveal` | elemento, vídeo | por palavra ou letra |
 | `counter` | elemento, vídeo | `from`/`to` (número ou `{{slot.x}}` numérico), `format`, `font`, `font_size`, `color`, `placement` |
 | `progress_bar`, `highlight` + `highlight_wipe` | elemento | |

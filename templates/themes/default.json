@@ -13,6 +13,14 @@
     "body": "assets/fonts/Inter/Inter-600.ttf",
     "label": "assets/fonts/Inter/Inter-700.ttf"
   },
+  "values": {
+    "ease": "out_cubic",
+    "ease_exit": "in_cubic",
+    "ease_move": "in_out_cubic",
+    "dur_fast": 0.35,
+    "dur_normal": 0.5,
+    "dur_slow": 0.8
+  },
   "subtitle": {
     "font": "assets/fonts/Inter/Inter-600.ttf",
     "font_size": 58,

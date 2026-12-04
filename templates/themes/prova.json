@@ -1,23 +1,31 @@
 {
-  "id": "noite",
+  "id": "prova",
   "colors": {
-    "bg": "#0F1117",
-    "surface": "#1C202B",
-    "fg": "#F4F5F7",
-    "muted": "#AEB4C2",
-    "accent": "#FFD400",
-    "on_accent": "#111111"
+    "bg": "#101070",
+    "surface": "#000000",
+    "fg": "#FFFFFF",
+    "muted": "#00FFFF",
+    "accent": "#FF40FF",
+    "on_accent": "#000000"
   },
   "fonts": {
     "title": "assets/fonts/Montserrat/Montserrat-ExtraBold.ttf",
-    "body": "assets/fonts/Montserrat/Montserrat-Medium.ttf",
-    "label": "assets/fonts/Montserrat/Montserrat-Bold.ttf"
+    "body": "assets/fonts/Poppins/Poppins-Medium.ttf",
+    "label": "assets/fonts/Poppins/Poppins-Bold.ttf"
+  },
+  "values": {
+    "ease": "out_quart",
+    "ease_exit": "in_quart",
+    "ease_move": "in_out_quart",
+    "dur_fast": 0.25,
+    "dur_normal": 0.4,
+    "dur_slow": 0.6
   },
   "subtitle": {
-    "font": "assets/fonts/Montserrat/Montserrat-Medium.ttf",
+    "font": "assets/fonts/Poppins/Poppins-Medium.ttf",
     "font_size": 58,
     "color": "#FFFFFF",
-    "highlight_color": "#FFD400",
+    "highlight_color": "#00FF00",
     "stroke_color": "#101010",
     "stroke_width": 4,
     "style": "classic",
@@ -37,22 +45,9 @@
       "padding": 12,
       "placement": {
         "anchor": [
-          "left",
+          "center",
           20
         ]
-      }
-    },
-    {
-      "id": "brand_bar",
-      "type": "highlight",
-      "color": "{{colors.accent}}",
-      "softness": 0,
-      "placement": {
-        "anchor": [
-          "right",
-          36
-        ],
-        "width": 220
       }
     }
   ]

@@ -18,10 +18,12 @@
                "samples": {"min": "", "typical": "", "max": ""}},   // max >= 90% de max_chars
     "foto":   {"type": "image", "required": true, "aspect": "1:1"}   // 1:1 4:5 3:4 16:9 9:16
   },
+  "direction": {"reading_order": ["titulo", "foto"], "feeling": "confianca", "highlight": "titulo"},  // opcional
   "background": {"type": "color", "color": "{{colors.bg}}"},
   "elements": [ { "id": "titulo", ... } ]
 }
 ```
+- `direction` = recado do designer ao animador; não vai para o pedido da API. `reading_order`: ids de elementos, na ordem de leitura; `feeling`: `impacto`, `urgencia`, `confianca`, `curiosidade`, `calma`, `tristeza`, `conquista` (tabela em `template-motion/references/direcao.md`); `highlight` (opcional): id ou frase que merece o momento autoral.
 - `slots.<x>.long_word: false` pula o teste de palavra gigante (números, siglas).
 
 ## Elementos
@@ -35,7 +37,7 @@ Mesmos campos do pedido da API (`docs/contracts/content-request.md`), mais:
 
 - Tipos: `text_box`, `highlight`, `image`, `icon`, `html`; só vídeo: `text_reveal`, `progress_bar`.
 - Texto exige `font`, `font_size`, `min_font_size` (>= 30), `color`, `max_lines`, `max_height`, `placement`.
-- Cores e fontes só por token: `{{colors.*}}`, `{{fonts.title|body|label}}`. Conteúdo: `{{slot.*}}`.
+- Cores e fontes só por token: `{{colors.*}}`, `{{fonts.title|body|label}}`. Conteúdo: `{{slot.*}}`. Movimento: `{{theme.*}}` (`values` do tema).
 - `animation`, `start`, `end` são descartados quando o template é aplicado como imagem.
 
 ## Ícones
@@ -87,8 +89,10 @@ p{font:90px T;color:{{ colors.fg }};overflow-wrap:anywhere}
 ```jsonc
 {"id": "", "colors": {"bg","surface","fg","muted","accent","on_accent"},
  "fonts": {"title","body","label"},            // chaves em storage/assets/fonts
+ "values": {"ease","ease_exit","ease_move","dur_fast","dur_normal","dur_slow"},  // movimento; todo tema define todos
  "subtitle": {"font","font_size","color","highlight_color","stroke_color","stroke_width","style","max_words"},
  "extras": []}                                  // camadas de marca, só na faixa y 0..120
 ```
 - Template puro = aplicar com `--pure`.
+- Só 2 temas: `default` (marca, claro) e `prova` (validação: cores berrantes, uma por papel, fonte larga; nunca publicar). Não criar outros sem pedido.
 - Canal novo = tema novo; depois rodar `check --all`, porque fonte diferente muda a largura do texto.

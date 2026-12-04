@@ -147,8 +147,10 @@ def static(job: dict, storage: LocalStorage) -> dict:
 
 
 def resolve_job(job: dict) -> dict:
-    """`motion` e `counter` do pedido -> formato do resolved, como no prepare."""
+    """`motion`, `counter` e âncoras do pedido -> formato do resolved, como no prepare."""
     D, words = job["duration_ms"] / 1000, job["words"]
+    if job["job"] == "anchor":
+        return {"t": motion.anchor_time(job["spec"], words, D, "proportional", "start")}
     if job["job"] == "motion":
         m = job["motion"]
         if isinstance(m, list):

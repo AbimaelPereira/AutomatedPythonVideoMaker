@@ -64,7 +64,7 @@ Não usar quando a escolha é livre:
 - Toda animação tem motivo: ordem de leitura, relação, mudança de estado.
 - Entrada desacelerando (ease-out); nunca começando lenta (ease-in).
 - Nada nasce de escala 0: partir de 0,9-0,95 com opacidade.
-- Intervalo entre itens curto (30-80 ms) e irregular; item de lista que acompanha a fala segue a fala.
+- Intervalo entre itens curto (40-120 ms) e irregular; item de lista que acompanha a fala segue a fala.
 - Sem quique ou elástico por reflexo.
 - Só usar o que o `studio` suporta; falta de recurso: relatar.
 

@@ -1,6 +1,6 @@
 # templates/
 
-Templates de cena (9:16) para vídeo e imagem, com temas por canal.
+Templates de cena (9:16) para vídeo e imagem, com dois temas: `default` (marca) e `prova` (validação).
 
 - Escolher: `catalog.json`.
 - Aplicar, criar e validar: `.claude/skills/template-design/SKILL.md`.

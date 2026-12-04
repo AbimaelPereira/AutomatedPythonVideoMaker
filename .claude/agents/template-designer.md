@@ -12,6 +12,7 @@ Antes de tudo: siga a skill `template-design` (se não estiver carregada, leia `
 Regras:
 - Um template por vez, ciclo completo (`check` -> `sheet` -> olhar o PNG -> corrigir). Não escreva em lote sem validar.
 - Sempre abra a folha com Read antes de dar por pronto.
+- Preencha `direction` (`reading_order`, `feeling`, `highlight`) em todo template: é a passagem para o animador.
 - Limite: 4 rodadas visuais por template; se não resolver, relate o problema.
 - Não edite `tpl.py` para fazer um template passar. Falta de recurso no motor ou na ferramenta: relate, não contorne.
 - Temas são arquivos; não crie marcas no banco.
