@@ -306,3 +306,20 @@ def test_touch_persiste_mesmo_com_falha_posterior(client, session, token, cstora
     assert session.scalar(select(Job).where(Job.content_id == c.id, Job.type == "prepare")).status == "failed"
     own.rollback()  # novo snapshot
     assert own.get(RemoteAssetMedia, m.id).last_used is not None
+
+
+@pytest.mark.parametrize("animated,kind,ext", [(False, "image", ".png"), (True, "video", ".mp4")])
+def test_background_html(client, session, token, cstorage, animated, kind, ext):
+    b = fixture("short_scenes")
+    visual = {"type": "html", "html": "<b>{{ t }}</b>", "data": {"t": "x"}, "animated": animated}
+    b["scenes"] = [{"narration": "uma frase de teste", "background": {"visual": visual}}]
+    _, scenes = _run(client, session, token, b)
+    bg = scenes[0].resolved["settings"]["background"]["visual"]
+    assert bg["type"] == kind and bg["key"].endswith(ext)
+
+
+@pytest.mark.parametrize("visual", [{"type": "html"}, {"type": "color", "color": "red", "html": "<b/>"}])
+def test_background_html_invalido_422(client, token, visual):
+    b = fixture("short_scenes")
+    b["scenes"] = [{"narration": "frase", "background": {"visual": visual}}]
+    assert client.post("/contents", json=b, headers=auth(token)).status_code == 422

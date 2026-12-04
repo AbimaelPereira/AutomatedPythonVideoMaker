@@ -33,13 +33,14 @@ BRAND_H = 120  # faixa do topo da safe area reservada às camadas do tema
 MIN_FONT = 30
 MIN_GAP = 16
 TEXT_TYPES = ("text_box", "text_reveal")
-TYPES = {"video": ("text_box", "text_reveal", "highlight", "image", "progress_bar"),
-         "image": ("text_box", "highlight", "image")}
+TYPES = {"video": ("text_box", "text_reveal", "highlight", "image", "progress_bar", "icon", "html", "counter"),
+         "image": ("text_box", "highlight", "image", "icon", "html")}
+GRAPHICS = ("icon", "html")
 ASPECTS = {"1:1": (900, 900), "4:5": (800, 1000), "16:9": (1280, 720), "9:16": (1080, 1920), "3:4": (900, 1200)}
 LONG_WORD = "Inconstitucionalissimamente"
 NARRATION = "Esta é uma narração de exemplo para reservar o espaço da legenda"
 TOKEN = re.compile(r"\{\{\s*([a-z]+)\.([a-z0-9_]+)\s*\}\}")
-META = ("id", "allow_overlap", "bleed", "when")
+META = ("id", "allow_overlap", "bleed", "when", "html_file", "only")
 
 
 class TemplateError(Exception):
@@ -64,6 +65,24 @@ def load_template(tid: str) -> dict:
     if tid not in paths:
         raise TemplateError(f"template desconhecido: {tid} (há: {', '.join(paths) or 'nenhum'})")
     return load_json(paths[tid])
+
+
+def html_source(name: str) -> str:
+    path = next(iter(LIB.glob(f"*/{name}")), None)
+    if path is None or Path(name).name != name:
+        raise TemplateError(f"html_file não encontrado: {name}")
+    return path.read_text(encoding="utf-8")
+
+
+def fill_html(node: dict, tpl: dict, content: dict, scope: dict) -> dict:
+    """Preenche um nó `html` (elemento ou fundo): o arquivo entra cru; valores só via `data`."""
+    data = {k: v for k, v in node.get("data", {}).items()
+            if not (isinstance(v, str) and (m := TOKEN.fullmatch(v)) and m.group(1) == "slot"
+                    and m.group(2) in tpl["slots"] and m.group(2) not in content)}
+    out = fill({k: v for k, v in node.items() if k not in ("data", "html_file")}, scope)
+    out["data"] = {"colors": scope["colors"], "fonts": scope["fonts"]} | fill(data, scope)
+    out["html"] = html_source(node["html_file"])
+    return out
 
 
 def themes() -> list[dict]:
@@ -99,11 +118,13 @@ def scene_parts(tpl: dict, theme: dict, content: dict, brand: bool = True):
     for el in tpl["elements"]:
         if el.get("when") and el["when"] not in content:
             continue
-        elements.append(fill(el, scope))
+        elements.append(fill_html(el, tpl, content, scope) | {"html_file": el["html_file"]}
+                        if el["type"] == "html" else fill(el, scope))
     if brand:
         for el in theme.get("extras", []):
             elements.append(fill(el, scope) | {"_brand": True})
-    return fill(tpl["background"], scope), elements
+    bg = tpl["background"]
+    return fill_html(bg, tpl, content, scope) if bg["type"] == "html" else fill(bg, scope), elements
 
 
 def clean(el: dict) -> dict:
@@ -122,17 +143,30 @@ def build_request(tpl: dict, theme: dict, content: dict, kind: str, brand: bool 
     if unknown:
         raise TemplateError(f"slots desconhecidos: {', '.join(sorted(unknown))}")
     background, elements = scene_parts(tpl, theme, content, brand)
-    els = [clean(e) for e in elements]
+    els = [clean(e) for e in elements if e.get("only", kind) == kind]
+    for e in els:
+        if e["type"] == "counter":
+            for k in ("from", "to"):
+                try:
+                    e[k] = float(str(e[k]).replace(",", "."))
+                except ValueError:
+                    raise TemplateError(f"counter: `{k}` precisa ser número: {e[k]!r}") from None
     settings = {"placement": {"safe_area": SAFE[tpl["ratio"]]}}
     scene = {"background": {"visual": background}, "visual_elements": els}
     if kind == "image":
         for e in els:
-            for k in ("animation", "start", "end"):
+            for k in ("animation", "start", "end", "motion"):
                 e.pop(k, None)
     else:
         sub = tpl.get("subtitle")
         settings["subtitle"] = theme["subtitle"] | (sub or {}) | {"enabled": bool(sub)}
         scene["duration"] = tpl.get("duration_ms", 6000) / 1000
+        if tpl.get("motion"):
+            scene["motion"] = tpl["motion"]
+    if kind == "image":
+        for node in [background, *els]:
+            for k in ("animated", "sync", "fps"):
+                node.pop(k, None)
     return {"title": tpl["name"], "type": kind, "output": {"ratio": tpl["ratio"], "quality": "high"},
             "settings": settings, "scenes": [scene]}
 
@@ -142,7 +176,50 @@ def build_request(tpl: dict, theme: dict, content: dict, kind: str, brand: bool 
 class Sandbox:
     """Storage temporário: fontes copiadas do storage/ do repo + imagens de exemplo geradas."""
 
+    _renderer = None
+    _count = 0
+
+    def _send(self, job: dict) -> dict:
+        if self._renderer is None:
+            self._renderer = subprocess.Popen(
+                ["uv", "run", "--quiet", "--project", str(REPO / "api"), "--with", "pillow", "python", str(ROOT / "htmlrender.py")],
+                cwd=REPO / "api", stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
+        try:
+            self._renderer.stdin.write(json.dumps(job) + "\n")
+            self._renderer.stdin.flush()
+            line = self._renderer.stdout.readline()
+        except BrokenPipeError:
+            line = ""
+        if not line:
+            raise TemplateError("renderizador html encerrou sem resposta")
+        return json.loads(line)
+
+    def api(self, job: dict) -> dict:
+        """Resolve motion/counter com o código da API."""
+        res = self._send(job | {"storage": str(self.root)})
+        if not res["ok"]:
+            raise TemplateError(f"{job['job']}: {res['error']}")
+        return res
+
+    def graphic(self, spec: dict, bg: str, **extra) -> dict:
+        """PNG (ou mp4/mov se `animated`) de um html/ícone, pelo gerador da API."""
+        for key in spec.get("data", {}).get("fonts", {}).values():
+            self.font(key)
+        memo = json.dumps([spec, bg, extra], sort_keys=True)
+        if memo in self._memo:
+            return self._memo[memo]
+        self._count += 1
+        key = f"assets/images/graphic_{self._count}.png"
+        (self.root / key).parent.mkdir(parents=True, exist_ok=True)
+        job = {"spec": spec, "storage": str(self.root), "out": str(self.root / key), "bg": bg} | extra
+        res = self._send(job)
+        if not res["ok"]:
+            raise TemplateError(f"{spec['type']} {spec.get('name', '')}: {res['error']}")
+        self._memo[memo] = {"key": key} | res
+        return self._memo[memo]
+
     def __init__(self):
+        self._memo: dict[str, dict] = {}
         self.root = Path(tempfile.mkdtemp(prefix="tpl-"))
         audio = self.root / "assets/narrations/sample.wav"
         audio.parent.mkdir(parents=True)
@@ -153,6 +230,12 @@ class Sandbox:
             w.writeframes(b"\0\0" * 48000)
 
     def close(self):
+        if self._renderer:
+            try:
+                self._renderer.stdin.close()
+            except BrokenPipeError:
+                pass
+            self._renderer.wait(timeout=60)
         shutil.rmtree(self.root, ignore_errors=True)
 
     def font(self, key: str) -> dict:
@@ -184,22 +267,58 @@ class Sandbox:
         return key
 
 
-def resolved_of(sb: Sandbox, tpl: dict, theme: dict, content: dict, kind: str, brand: bool = True):
-    """(resolved, metadados por elemento)."""
+def graphic_spec(node: dict) -> dict:
+    drop = ("placement", "start", "end", "animation", "motion", "animated", "sync", "fps")
+    return {k: v for k, v in node.items() if k not in drop and v is not None} | {"width": 1080}
+
+
+def resolved_of(sb: Sandbox, tpl: dict, theme: dict, content: dict, kind: str, brand: bool = True,
+                animate: bool = False):
+    """(resolved, metadados por elemento). `animate`: renderiza html animado de verdade (lento)."""
     req = build_request(tpl, theme, content, kind, brand)
     background, elements = scene_parts(tpl, theme, content, brand)
+    elements = [e for e in elements if e.get("only", kind) == kind]
     out, meta = [], []
+    dur = tpl.get("duration_ms", 6000)
+    words = NARRATION.split()
+    step = (dur - 400) // len(words)
+    timed = [{"word": x, "start_ms": 200 + i * step, "end_ms": 200 + (i + 1) * step - 20}
+             for i, x in enumerate(words)]
+
+    def graphic(node: dict) -> tuple[dict, list[str]]:
+        spec = graphic_spec(node)
+        if animate and kind == "video" and node.get("animated"):
+            extra = {k: node[k] for k in ("sync", "fps", "transparent") if node.get(k) is not None}
+            r = sb.graphic(spec | extra | {"height": node.get("height", 1920)}, theme["colors"]["bg"],
+                           animated=True, words=timed, duration_ms=dur)
+            return {"type": "video", "key": r["key"], "width": r["width"], "height": r["height"],
+                    "duration_ms": r["duration_ms"]}, r["errors"]
+        r = sb.graphic(spec, theme["colors"]["bg"])
+        return {"type": "image", "key": r["key"], "width": r["width"], "height": r["height"]}, r["errors"]
+
     for src, el in zip(elements, req["scenes"][0]["visual_elements"]):
         el = copy.deepcopy(el)
         t = el["type"]
+        problems = []
         if t not in TYPES[kind]:
             raise TemplateError(f"elemento {src.get('id')}: type={t} não vale em {kind}")
+        if t in GRAPHICS:
+            media, problems = graphic(el)
+            media.pop("duration_ms", None)
+            el = {k: v for k, v in el.items() if k in ("placement", "start", "end", "animation", "motion")}
+            el |= media | {"source_type": t}
         if "font" in el:
             el["font"] = sb.font(el["font"])
         if t == "image":
             key = el.pop("source")
             with Image.open(sb.root / key) as im:
                 el |= {"source_type": "image", "key": key, "width": im.width, "height": im.height}
+        if t == "counter":
+            el = sb.api({"job": "counter", "el": el | {"font": el["font"]["key"]}, "words": timed,
+                         "duration_ms": dur})["element"]
+        if el.get("motion") is not None and kind == "video":
+            el["motion"] = sb.api({"job": "motion", "motion": el["motion"], "words": timed,
+                                   "duration_ms": dur})["motion"]
         if t == "text_reveal" and "reveal_start" in el:
             el["reveal_t"] = el.pop("reveal_start")
         if t == "progress_bar":
@@ -214,11 +333,16 @@ def resolved_of(sb: Sandbox, tpl: dict, theme: dict, content: dict, kind: str, b
             el["animation"] = {"in": norm(a.get("in")), "out": norm(a.get("out")),
                                "duration_ms": int(a.get("duration", 0.4) * 1000)}
         out.append(el)
-        meta.append({"id": src.get("id", f"brand{len(out)}"), "allow": src.get("allow_overlap", []),
+        meta.append({"errors": problems, "id": src.get("id", f"brand{len(out)}"), "allow": src.get("allow_overlap", []),
                      "bleed": src.get("bleed", False), "brand": src.get("_brand", False)})
 
+    bg_errors = []
     if background["type"] == "image":
         background = {"type": "image", "key": background["source"]}
+    elif background["type"] == "html":
+        background, bg_errors = graphic(background)
+        if (background["width"], background["height"]) != CANVAS[tpl["ratio"]]:
+            bg_errors = bg_errors + [f"html do fundo mede {background['width']}x{background['height']}; use o quadro inteiro"]
     w, h = CANVAS[tpl["ratio"]]
     settings = {"placement": {"safe_area": SAFE[tpl["ratio"]]}, "background": {"visual": background}}
     scene = {"position": 1, "chapter_position": None, "visual_elements": out}
@@ -226,16 +350,16 @@ def resolved_of(sb: Sandbox, tpl: dict, theme: dict, content: dict, kind: str, b
         sub = dict(req["settings"]["subtitle"])
         sub["font"] = sb.font(sub["font"])
         sub.setdefault("placement", {"anchor": ["center", "bottom"]})
-        dur = tpl.get("duration_ms", 6000)
-        words = NARRATION.split()
-        step = (dur - 400) // len(words)
         settings |= {"subtitle": sub, "transitions": {"type": "fade", "frames": 0, "out_frames": 0}}
-        scene |= {"duration_ms": dur, "motion": None, "filters": None, "sfx": [], "narration": {
+        scene_motion = None
+        if tpl.get("motion"):
+            scene_motion = sb.api({"job": "motion", "motion": tpl["motion"], "words": timed, "duration_ms": dur,
+                                   "background": True})["motion"]
+        scene |= {"duration_ms": dur, "motion": scene_motion, "filters": None, "sfx": [], "narration": {
             "text": NARRATION, "audio_key": "assets/narrations/sample.wav", "timestamps_source": "native",
-            "words": [{"word": x, "start_ms": 200 + i * step, "end_ms": 200 + (i + 1) * step - 20}
-                      for i, x in enumerate(words)]}}
+            "words": timed}}
     return {"version": 5, "output": {"ratio": tpl["ratio"], "quality": "high", "width": w, "height": h},
-            "settings": settings, "scene": scene}, meta
+            "settings": settings, "scene": scene}, meta + [{"background_errors": bg_errors}]
 
 
 def studio(sb: Sandbox, resolved: dict, cmd: str, *args: str) -> dict:
@@ -306,6 +430,34 @@ def lint(tpl: dict) -> list[str]:
     ids = [e.get("id") for e in tpl["elements"]]
     if None in ids or len(ids) != len(set(ids)):
         errs.append("todo elemento precisa de `id` único")
+    for node in [e for e in tpl["elements"] if e.get("type") == "html"] + (
+            [tpl["background"]] if tpl["background"].get("type") == "html" else []):
+        where = node.get("id", "background")
+        if "html" in node or "template" in node or "html_file" not in node:
+            errs.append(f"{where}: html no template usa `html_file` (arquivo ao lado do JSON)")
+            continue
+        try:
+            src = html_source(node["html_file"])
+        except TemplateError as ex:
+            errs.append(f"{where}: {ex}")
+            continue
+        if not node["html_file"].startswith(tpl["id"] + "."):
+            errs.append(f"{where}: html_file deve começar com `{tpl['id']}.`")
+        if 'id="__root"' not in src and "<body" not in src:
+            errs.append(f"{node['html_file']}: falta <body>")
+        if re.search(r"(?<![&\w])#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6})\b", src):
+            errs.append(f"{node['html_file']}: cor fixa; use {{{{ colors.x }}}}")
+        if "assets/fonts/" in src:
+            errs.append(f"{node['html_file']}: fonte fixa; use {{{{ asset(fonts.x) }}}}")
+        if re.search(r"""(src|href)\s*=\s*["']?https?:|url\(\s*["']?https?:|@import""", src):
+            errs.append(f"{node['html_file']}: recurso externo não é permitido")
+        if re.search(r"\|\s*safe\b", src):
+            errs.append(f"{node['html_file']}: `|safe` não é permitido")
+    for e in tpl["elements"]:
+        if e.get("type") == "icon" and not ("name" in e and "size" in e and "color" in e):
+            errs.append(f"{e.get('id')}: icon exige name, color e size")
+        if e.get("type") in GRAPHICS and "placement" not in e:
+            errs.append(f"{e.get('id')}: {e['type']} exige placement")
     raw = json.dumps([tpl["elements"], tpl["background"]])
     if re.search(r'"#[0-9a-fA-F]{6}', raw):
         errs.append("cor fixa no template: use {{colors.x}}")
@@ -314,6 +466,12 @@ def lint(tpl: dict) -> list[str]:
     for e in tpl["elements"]:
         if e.get("when") and tpl["slots"].get(e["when"], {}).get("required", True):
             errs.append(f"{e.get('id')}: `when` deve apontar para slot opcional")
+        if e["type"] == "counter":
+            for k in ("from", "to", "font", "font_size", "color", "placement"):
+                if k not in e:
+                    errs.append(f"{e.get('id')}: counter exige `{k}`")
+            if e.get("only") != "video" and "image" in tpl["kinds"]:
+                errs.append(f"{e.get('id')}: counter em template com image exige `only: video`")
         if e["type"] in TEXT_TYPES:
             for k in ("max_lines", "min_font_size", "max_height", "font", "font_size", "color", "placement"):
                 if k not in e:
@@ -337,6 +495,8 @@ def _same_time(a, b) -> bool:
 def geometry(report: dict, meta: list[dict], variant: str) -> tuple[list[str], list[str]]:
     errs, warns = [], []
     items = [(m, e) for m, e in zip(meta, report["elements"])]
+    errs += [x for m in meta for x in m.get("background_errors", [])]
+    errs += [f"{m['id']}: {x}" for m, _ in items for x in m["errors"]]
     safe = report["safe"]
     for m, e in items:
         r, name = e["rect"], m["id"]
@@ -359,7 +519,7 @@ def geometry(report: dict, meta: list[dict], variant: str) -> tuple[list[str], l
                 errs.append(f"{m['id']}: sobrepõe a legenda em {dy}px")
     for i, (ma, a) in enumerate(items):
         for mb, b in items[i + 1:]:
-            if mb["id"] in ma["allow"] or ma["id"] in mb["allow"] or not _same_time(a.get("visible"), b.get("visible")):
+            if {mb["id"], "*"} & set(ma["allow"]) or {ma["id"], "*"} & set(mb["allow"]) or not _same_time(a.get("visible"), b.get("visible")):
                 continue
             dx, dy = _cross(a["rect"], b["rect"])
             pair = f"{ma['id']} x {mb['id']}"
@@ -537,7 +697,7 @@ def video(tid: str, theme_id: str) -> Path:
         raise TemplateError(f"{tid} não é template de vídeo")
     sb = Sandbox()
     try:
-        resolved, _ = resolved_of(sb, tpl, theme_of(theme_id), variants(sb, tpl)["typical"], "video")
+        resolved, _ = resolved_of(sb, tpl, theme_of(theme_id), variants(sb, tpl)["typical"], "video", animate=True)
         resolved["output"]["quality"] = "low"
         out = (OUT / tid / f"{theme_id}.mp4").resolve()
         out.parent.mkdir(parents=True, exist_ok=True)

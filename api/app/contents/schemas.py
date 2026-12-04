@@ -192,8 +192,14 @@ def _check_parent_ref(asset: str | None, index: int | None) -> None:
 
 
 class BackgroundVisual(Strict):
-    type: Literal["color", "image", "video", "directory", "remote_asset", "ai", "parent"]
+    type: Literal["color", "image", "video", "directory", "remote_asset", "ai", "parent", "html"]
     color: str | None = None
+    html: str | None = None  # html: quadro inteiro
+    template: str | None = None  # html
+    data: dict[str, Any] | None = None  # html
+    animated: bool | None = None  # html: vira mp4 sincronizado com a narração
+    sync: dict[str, Any] | None = None  # html animado
+    fps: int | None = Field(None, ge=1, le=60)  # html animado
     source: AssetKey | None = None
     slug: str | None = None  # remote_asset
     prompt: str | None = None  # ai
@@ -211,9 +217,18 @@ class BackgroundVisual(Strict):
         if self.fill is not None and self.type != "directory":
             raise ValueError("`fill` só vale para type=directory")
         need = {"color": "color", "image": "source", "video": "source", "directory": "source",
-                "remote_asset": "slug", "ai": "prompt", "parent": "scene"}[self.type]
-        if getattr(self, need) is None:
+                "remote_asset": "slug", "ai": "prompt", "parent": "scene", "html": None}[self.type]
+        if need and getattr(self, need) is None:
             raise ValueError(f"`{need}` é obrigatório para type={self.type}")
+        if self.type == "html":
+            if (self.html is None) == (self.template is None):
+                raise ValueError("informe `html` ou `template`")
+            if not self.animated and (self.sync is not None or self.fps is not None):
+                raise ValueError("`sync`/`fps` só valem com animated=true")
+        else:
+            for f in ("html", "template", "data", "animated", "sync", "fps"):
+                if getattr(self, f) is not None:
+                    raise ValueError(f"`{f}` só vale para type=html")
         if self.type == "parent":
             if self.asset is None:
                 raise ValueError("`asset` é obrigatório para type=parent")
@@ -805,6 +820,8 @@ def image_errors(obj: Settings, where: str, scene: bool) -> list[str]:
     bg = obj.background.visual if obj.background is not None else None
     if bg is not None and bg.type == "ai" and bg.content_type == "video":
         errs.append(f"{where}: `background.visual.content_type=video` não é permitido em type=image")
+    if bg is not None and bg.type == "html" and bg.animated:
+        errs.append(f"{where}: `background.visual.animated` não é permitido em type=image")
     if scene:
         for i, el in enumerate(getattr(obj, "visual_elements", None) or []):
             if el.type == "html" and el.animated:

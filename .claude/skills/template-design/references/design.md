@@ -2,6 +2,13 @@
 
 Conceitos adaptados de skills públicas (`pbakaus/impeccable` layout e typeset, Apache-2.0; `wshobson/agents` visual-design-foundations, MIT; `charlie947/social-media-skills` graphic-designer, MIT), reescritos para vídeo vertical e para o `studio`.
 
+## Impacto (pedido do usuário)
+Template precisa parar o dedo: texto em balão sobre fundo liso não basta.
+- Todo template tem uma peça visual protagonista: fundo composto em HTML/SVG/CSS, ícone grande, objeto construído (ticket, tela, placar, mapa, carta), gráfico, recorte de foto com máscara.
+- Escala corajosa: formas e tipografia que sangram, cor em área grande, profundidade (camadas, sombra, textura do assunto).
+- Vídeo: algo se move com intenção (fundo animado, traço que se desenha, contador, revelação).
+- As regras de `anti-ia.md` continuam valendo.
+
 ## Antes de desenhar
 - Diga em uma frase o que é lido primeiro. Só um elemento lidera.
 - Escolha a estrutura pelo conteúdo: capa, citação, lista, dado, foto, comparação, passo a passo, pergunta.

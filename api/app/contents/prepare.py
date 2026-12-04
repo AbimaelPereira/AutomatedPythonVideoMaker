@@ -180,6 +180,9 @@ def _background_material(bg_visual: dict | None, out_w: int, out_h: int) -> Mate
         return Material("bg", "ai", _ai_spec(bg_visual, out_w, out_h))
     if bg_visual["type"] == "remote_asset":
         return Material("bg", "remote_asset", {"slug": bg_visual["slug"]})
+    if bg_visual["type"] == "html" and not bg_visual.get("animated"):
+        spec = {k: v for k, v in bg_visual.items() if v is not None and k != "animated"}
+        return Material("bg", "graphic", spec | {"width": out_w})
     return None
 
 
@@ -407,6 +410,17 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         v = bg["visual"]
         if v["type"] == "color":
             r_bg_visual = {"type": "color", "color": v["color"]}
+        elif v["type"] == "html" and v.get("animated"):
+            spec = {k: x for k, x in v.items() if x is not None} | {"width": out_w, "height": out_h,
+                                                                  "transparent": False}
+            meta = animated.render(spec, narration["words"] if narration else [], duration_ms, storage,
+                                   f"{scene_dir}/assets/bg")
+            _t, f = _media_fields(meta, meta["key"])
+            r_bg_visual = {"type": "video", "key": meta["key"], **f}
+        elif v["type"] == "html":
+            meta, key = material("bg")
+            mtype, f = _media_fields(meta, key)
+            r_bg_visual = {"type": mtype, "key": key, **f}
         elif v["type"] in ("ai", "remote_asset"):
             meta, key = material("bg")
             _t, f = _media_fields(meta, key)

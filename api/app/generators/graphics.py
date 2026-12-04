@@ -7,6 +7,8 @@ spec icon : {type: "icon", name: "prefixo:nome" (Iconify), color, size}
 """
 
 import atexit
+import base64
+import mimetypes
 import tempfile
 import threading
 from pathlib import Path
@@ -84,10 +86,19 @@ def page(body: str, css: str = "", transparent: bool = True, background: str = "
     )
 
 
+def asset_uri(key: str, storage: LocalStorage) -> str:
+    """`{{ asset('assets/...') }}` no HTML: arquivo do storage (fonte, foto) como data URI."""
+    if not key.startswith("assets/") or ".." in key.split("/"):
+        raise ValueError(f"asset inválido no html: {key}")
+    mime = mimetypes.guess_type(key)[0] or "application/octet-stream"
+    return f"data:{mime};base64,{base64.b64encode(storage.get(key)).decode()}"
+
+
 def html_document(spec: dict, storage: LocalStorage) -> str:
     from jinja2 import Environment
 
     env = Environment(autoescape=True)
+    env.globals["asset"] = lambda key: asset_uri(key, storage)
     params = spec.get("data") or {}
     if spec.get("template"):
         doc = env.from_string(template_text(spec["template"], storage)).render(**params)

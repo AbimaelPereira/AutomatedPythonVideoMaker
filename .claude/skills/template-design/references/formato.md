@@ -4,6 +4,7 @@
 - `templates/library/<9x16>/<id>.json`: um template. `id` = nome do arquivo, `<tipo>-<variacao>-NN`.
 - `templates/themes/<tema>.json`: identidade visual. Arquivos de teste; não criam marca no banco.
 - `templates/catalog.json`: gerado por `tpl.py catalog`; não editar.
+- HTML: `templates/library/<9x16>/<id>.<parte>.html`.
 - Proporções: 9:16 agora; 16:9 depois (pasta, `CANVAS` e `SAFE` em `tpl.py`).
 
 ## Template
@@ -32,10 +33,44 @@ Mesmos campos do pedido da API (`docs/contracts/content-request.md`), mais:
 | `allow_overlap` | ids que este elemento pode cobrir (ex.: marca-texto atrás do título) |
 | `bleed` | decorativo que pode sair da área segura |
 
-- Tipos: `text_box`, `highlight`, `image`; só vídeo: `text_reveal`, `progress_bar`.
+- Tipos: `text_box`, `highlight`, `image`, `icon`, `html`; só vídeo: `text_reveal`, `progress_bar`.
 - Texto exige `font`, `font_size`, `min_font_size` (>= 30), `color`, `max_lines`, `max_height`, `placement`.
 - Cores e fontes só por token: `{{colors.*}}`, `{{fonts.title|body|label}}`. Conteúdo: `{{slot.*}}`.
 - `animation`, `start`, `end` são descartados quando o template é aplicado como imagem.
+
+## Ícones
+```jsonc
+{"id": "ico", "type": "icon", "name": "ph:fire-fill", "color": "{{colors.accent}}", "size": 260,
+ "placement": {"anchor": ["center", 260]}, "animation": "pop"}
+```
+- `name` = Iconify `prefixo:nome`. Buscar: `curl -s "https://api.iconify.design/search?query=fire&limit=30"`.
+- Uma família por template (`ph`, `tabler`, `solar`, `mdi`, `game-icons`, `noto`...). Coloridos (`noto`, `fluent-emoji-flat`) ignoram `color`.
+
+## HTML (elemento e fundo)
+```jsonc
+"background": {"type": "html", "html_file": "x-01.bg.html", "animated": true, "data": {"titulo": "{{slot.titulo}}"}}
+{"id": "card", "type": "html", "html_file": "x-01.card.html", "data": {"titulo": "{{slot.titulo}}"},
+ "placement": {"anchor": ["center", 640]}, "animation": "slide_up"}
+```
+```html
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:420px;background:{{ colors.surface }}}
+p{font:90px T;color:{{ colors.fg }};overflow-wrap:anywhere}
+</style></head><body><div id="__root"><p>{{ titulo }}</p></div></body></html>
+```
+- Arquivo `<id>.<parte>.html` ao lado do JSON. Entra cru; é Jinja (autoescape): `{% if %}`, `{% for x in itens.split(';') %}`.
+- Disponível: `colors`, `fonts`, o que estiver em `data`, e `asset(chave)` (fonte ou foto como data URI: `<img src="{{ asset(foto) }}">`).
+- Proibido: cor `#RRGGBB` (derivar com `color-mix(in srgb, {{ colors.accent }} 30%, transparent)`), fonte fixa, recurso externo, `|safe`.
+- Fundo: `#__root` = 1080x1920 (quadro inteiro, único jeito de sangrar até a borda). Elemento: no máximo 936x1440, tamanho fixo em `#__root`.
+- Texto pode viver no HTML (>= 30px). `max_chars` é garantido pelo `check` (corte, colisão, contraste); trate palavra gigante (`overflow-wrap:anywhere` ou script que reduz a fonte).
+- `data-deco` = texto decorativo (fora das verificações); `data-overlap` = sobreposição proposital.
+- JS permitido (síncrono no load): ajuste de fonte, geração de SVG. Sem aleatoriedade sem semente.
+- Ajuste de fonte: repetir em `document.fonts.ready.then(fit)`; no 1º passe a fonte do tema ainda pode não ter carregado.
+- O `check` não vê texto cruzando desenho do HTML nem estouro de caixa com `overflow: visible`: conferir na folha.
+- `animated: true` (só vira vídeo em `kind=video`): animações CSS/WAAPI ou `window.onFrame = t => {}` ao longo da cena. O `check`/`sheet` mostram o **estado final**; ele precisa ser a composição completa. Sem `setTimeout`/`requestAnimationFrame` próprio. Elemento animado: `"transparent": true` é o padrão; fundo é opaco.
+- Elementos que cobrem outros de propósito: `allow_overlap: ["id"]` (ou `["*"]`).
 
 ## Geometria (9:16, 1080x1920)
 - Os px valem só em `output.quality: high`; `low`/`medium` mudam a resolução sem escalar os px e o texto não cabe.
