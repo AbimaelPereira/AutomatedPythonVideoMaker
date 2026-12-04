@@ -13,6 +13,7 @@ from pydantic import AfterValidator, Field, TypeAdapter, ValidationError, Valida
 from app.contents.catalogs import EASINGS
 from app.contents.schemas import AssetKey, Strict, SubtitleStyle, VisualElement
 from app.core.storage import LocalStorage
+from app.core.validation import printable
 
 BRAND_H = 120  # faixa do topo da safe area reservada aos extras do tema
 MIN_CONTRAST = 4.5
@@ -255,8 +256,21 @@ def _extra_errors(raw: dict, scope: dict, loc: tuple) -> list[dict]:
     return _band_errors(el, loc)
 
 
+def _text_errors(value: Any, loc: tuple) -> list[dict]:
+    """Surrogate solto passa no JSON, mas não grava nem volta na resposta."""
+    if isinstance(value, dict):
+        return [e for k, v in value.items() for e in _text_errors(k, (*loc, k)) + _text_errors(v, (*loc, k))]
+    if isinstance(value, list):
+        return [e for i, v in enumerate(value) for e in _text_errors(v, (*loc, i))]
+    if isinstance(value, str) and printable(value) != value:
+        return [_error(loc, "texto com caractere Unicode inválido")]
+    return []
+
+
 def check_theme(theme: BrandTheme, brand_slug: str) -> list[dict]:
     """Erros no formato do 422 do FastAPI (lista vazia = ok)."""
+    if errors := _text_errors(theme.model_dump(), ()):
+        return errors
     storage = LocalStorage()
     fonts = {("fonts", name): key for name, key in theme.fonts.model_dump().items()}
     fonts[("subtitle", "font")] = theme.subtitle.font

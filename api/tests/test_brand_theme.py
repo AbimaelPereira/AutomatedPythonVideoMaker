@@ -1,6 +1,7 @@
 """GET/PUT /brand/theme (contrato 2026-12-04-brand-theme). Só a marca `default`."""
 
 import copy
+import json
 import struct
 import zlib
 
@@ -195,6 +196,24 @@ def test_put_invalid(client, session, token, storage, changes, field):
     assert r.status_code == 422, r.text
     locs = [".".join(map(str, e["loc"])) for e in r.json()["detail"]]
     assert any(loc == f"body.{field}" for loc in locs), r.json()
+    assert get(client, token) == before
+
+
+@pytest.mark.parametrize("old,new", [
+    ('"dur_fast": 0.35', '"dur_fast": NaN'),
+    ('"font_size": 58', '"font_size": Infinity'),
+    ('"bg": "#FAF9F5"', '"bg": NaN'),
+    ('"id": "brand_handle"', '"id": "\\ud800"'),
+    ('"handle": "@canal"', '"handle": "\\ud800"'),
+    ('"id": "brand_handle"', '"\\ud800": 1, "id": "brand_handle"'),
+])
+def test_put_malformed_values_are_422(client, session, token, storage, old, new):
+    before = copy.deepcopy(default_brand(session).theme)
+    body = json.dumps(THEME)
+    assert old in body
+    r = client.put("/brand/theme", content=body.replace(old, new, 1),
+                   headers=auth(token) | {"Content-Type": "application/json"})
+    assert r.status_code == 422, r.text
     assert get(client, token) == before
 
 
