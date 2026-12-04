@@ -117,6 +117,9 @@ class SubtitleShadow(Strict):
     offset: tuple[int, int] | None = None
 
 
+SubtitleStyle = Literal["classic", "karaoke"]
+
+
 class Subtitle(Strict):
     enabled: bool | None = None
     font: AssetKey | None = None
@@ -125,7 +128,7 @@ class Subtitle(Strict):
     highlight_color: str | None = None
     stroke_color: str | None = None
     stroke_width: int | None = Field(None, ge=0)
-    style: Literal["classic", "karaoke"] | None = None
+    style: SubtitleStyle | None = None
     max_words: int | None = Field(None, ge=1, le=12)
     placement: SubtitlePlacement | None = None
     shadow: SubtitleShadow | None = None

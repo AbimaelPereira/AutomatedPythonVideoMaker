@@ -123,3 +123,11 @@ Contrato: `docs/contracts/2026-12-02-whip-text-reveal.md`. Sem migration (tudo n
 - Motion: props `reveal_x`/`reveal_y` (fração da caixa do elemento, número 0..1.2 sem unidade; `>= 1` mostra tudo; base 1). Proibidas no fundo. Presets `highlight_wipe` (15 keys, 14/30 s, `linear`, pico 1.04) e `scan_down` (`reveal_y` 0->1, `out_cubic`, 0.3 s).
 - `text_reveal`: defaults por `unit` completados no prepare; `reveal_t` = `reveal_start` (âncora/segundos; `+` stagger do grupo) senão `motion.visible.from`, `start`, 0; clamp em `[0, D]`. `on_missing` vem do `motion` do elemento (como o `count_start`; `strict` falha o prepare). `shadow` parcial é completada; `null`/ausente = sem sombra.
 - `highlight`: defaults `padding 8, rotation 0, softness 1, radius 0, opacity 1`. Em `type=image` é estático (sem tempo/motion). Opcionais `text`, `font` (chave no storage), `font_size`: com `text`, o studio mede a caixa pelo texto (largura + 2·padding; `placement.width` ignorado). Se `text` vier sem `font`/`font_size`, o prepare preenche com a fonte/tamanho da legenda da marca (mesmo default do `text_reveal`); sem `text`, nada muda e as chaves não vão ao resolved. No resolved, `text` exige `font` e `font_size`.
+
+## Tema da marca (`/brand/theme`)
+
+Contrato: `docs/contracts/2026-12-04-brand-theme.md`. Código em `app/brands/`.
+
+- `GET /brand/theme` -> `{"theme": ... | null}`; `PUT /brand/theme` (corpo `BrandTheme`) grava sem `id`, com os tokens sem resolver.
+- `theme.py`: `BrandTheme` (forma e contraste) + `check_theme` (fontes e logos no storage; extras com tokens resolvidos e validados como elemento do pedido). Contraste e tokens ficam ali até existir `templates/apply.py`.
+- Extras: `placement.anchor[1]` obrigatório, em px (0..120); `max_height`, se houver, em px. `subtitle.max_words` 1..12.
