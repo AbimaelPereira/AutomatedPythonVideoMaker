@@ -1,0 +1,66 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+@font-face{font-family:L;src:url({{ asset(fonts.label) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:1280px;position:relative;perspective:2400px}
+#tudo{position:absolute;inset:0;transform-style:preserve-3d}
+.aba{position:absolute;left:40px;top:0;width:380px;height:110px;border-radius:30px 30px 0 0;background:{{ colors.accent }}}
+.fundo{position:absolute;left:0;top:70px;width:936px;height:1200px;border-radius:30px;background:{{ colors.accent }}}
+#papel{position:absolute;left:34px;top:106px;width:868px;height:1130px;box-sizing:border-box;padding:52px 56px;background:{{ colors.surface }};color:{{ colors.fg }};display:flex;flex-direction:column}
+#tit{font:70px/1.14 T;height:250px;display:flex;align-items:flex-end;overflow-wrap:anywhere;border-bottom:6px solid {{ colors.fg }};padding-bottom:30px}
+#fatos{height:520px;display:flex;flex-direction:column;justify-content:space-evenly;font:48px/1.48 B;overflow-wrap:anywhere}
+.p{position:relative;display:inline-block;max-width:100%;font-family:L;background:{{ colors.accent }};color:{{ colors.on_accent }};padding:0 10px;line-height:1.35}
+.t{position:absolute;inset:-2px -3px;background:{{ colors.fg }};transform-origin:100% 50%;transform:scaleX(0)}
+#carimbo{position:absolute;left:150px;width:640px;top:956px;height:240px;display:flex;align-items:center;justify-content:center}
+#selo{box-sizing:border-box;border:12px solid {{ colors.fg }};outline:4px solid {{ colors.fg }};outline-offset:8px;border-radius:22px;padding:40px 44px;font:78px/1.1 T;color:{{ colors.fg }};white-space:nowrap;text-transform:uppercase}
+#capa{position:absolute;left:0;top:70px;width:936px;height:1200px;border-radius:30px;background:{{ colors.accent }};transform-origin:0 50%;backface-visibility:hidden;box-shadow:0 0 0 5px color-mix(in srgb,{{ colors.on_accent }} 35%,transparent) inset}
+#rotulo{position:absolute;left:90px;top:330px;width:756px;height:420px;box-sizing:border-box;padding:44px;background:{{ colors.surface }};color:{{ colors.fg }};display:flex;align-items:center;justify-content:center;text-align:center;font:78px/1.16 T;overflow-wrap:anywhere}
+.elastico{position:absolute;right:70px;top:0;width:34px;height:1200px;background:{{ colors.on_accent }}}
+</style></head><body><div id="__root"><div id="tudo">
+<div class="aba"></div><div class="fundo"></div>
+<div id="papel">
+  <div id="tit"><span>{{ titulo }}</span></div>
+  <div id="fatos">
+  {% for f, o in [(fato1, oculto1), (fato2, oculto2), (fato3, oculto3)] %}
+    <div class="fato">{{ f }} {% for w in o.split() %}<span class="p">{{ w }}<span class="t"></span></span> {% endfor %}</div>
+  {% endfor %}
+  </div>
+</div>
+<div id="carimbo"><div id="selo">{{ carimbo }}</div></div>
+<div id="capa" data-deco data-overlap><div class="elastico"></div><div id="rotulo">{{ titulo }}</div></div>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+function fit() {
+  const ajusta = (e, base, ok) => { let s = base; e.style.fontSize = s + 'px'; while (s > 32 && !ok()) e.style.fontSize = --s + 'px'; };
+  const t = $('tit'); ajusta(t, 70, () => t.firstElementChild.offsetHeight <= 200 && t.scrollWidth <= t.clientWidth);
+  const f = $('fatos'); ajusta(f, 48, () => [...f.children].reduce((a, c) => a + c.offsetHeight, 0) <= 480);
+  const r = $('rotulo'); r.innerHTML = '<span>' + r.textContent.replace(/</g, '&lt;') + '</span>';
+  ajusta(r, 78, () => r.firstChild.offsetHeight <= 330 && r.scrollWidth <= r.clientWidth);
+  const s = $('selo'); ajusta(s, 78, () => s.offsetWidth <= 580);
+}
+const clamp = x => Math.min(1, Math.max(0, x));
+const io = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const out = x => 1 - Math.pow(1 - x, 3);
+const grupos = [...document.querySelectorAll('.fato')].map(f => [...f.querySelectorAll('.t')]);
+window.onFrame = t => {
+  const still = window.DURATION === undefined;
+  const a = still ? 1 : io(clamp((t - .2) / .55));
+  $('capa').style.transform = `rotateY(${-112 * a}deg)`;
+  $('capa').style.opacity = a > .96 ? 0 : 1;
+  const c = still ? 1 : clamp((t - .78) / .17), d = still ? -1 : t - .95;
+  $('selo').style.opacity = c > 0 ? clamp(c * 3) : 0;
+  $('selo').style.transform = `rotate(-5deg) scale(${1 + 1.3 * Math.pow(1 - c, 2)})`;
+  const sh = d >= 0 ? Math.sin(d * 60) * 14 * Math.exp(-d * 11) : 0;
+  const resp = still || t < 1.8 ? 0 : Math.sin((t - 1.8) * 1.6) * 4 * clamp(t - 1.8);
+  $('tudo').style.transform = `translate(${sh}px,${Math.abs(sh) * .6 + resp}px)`;
+  grupos.forEach((g, i) => g.forEach((e, j) => {
+    const k = still ? 1 : io(clamp((t - (.98 + i * .22 + j * .045)) / .22));
+    e.style.transform = `scaleX(${1 - k})`;
+    e.style.opacity = k >= 1 ? 0 : 1;
+  }));
+};
+fit(); onFrame(window.DURATION || 600);
+document.fonts.ready.then(() => { fit(); onFrame(window.DURATION || 600); });
+</script></body></html>

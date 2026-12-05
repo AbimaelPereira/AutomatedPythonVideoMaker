@@ -1,0 +1,72 @@
+{
+  "id": "lanterna-escuro-01",
+  "name": "Lanterna no escuro",
+  "description": "Porta aberta para um cômodo escuro; o facho da lanterna varre a parede, acha marcas riscadas e para em cima da frase escondida.",
+  "use_when": "Revelar o detalhe perturbador de uma história de terror ou mistério: o que foi achado, escrito ou visto no escuro.",
+  "tags": [
+    "terror",
+    "misterio",
+    "revelacao",
+    "escuro",
+    "achado"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "frase": {
+      "type": "text",
+      "required": true,
+      "max_chars": 52,
+      "samples": {
+        "min": "Eu vi.",
+        "typical": "Os riscos na parede eram uma contagem",
+        "max": "Alguém tinha escrito o nome dela por dentro da porta"
+      }
+    },
+    "pista": {
+      "type": "text",
+      "required": true,
+      "max_chars": 31,
+      "samples": {
+        "min": "porão",
+        "typical": "porão da casa, 1987",
+        "max": "achado pela polícia dias depois"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "texto"
+    ],
+    "feeling": "curiosidade",
+    "highlight": "facho parando em cima da frase"
+  },
+  "background": {
+    "type": "html",
+    "html_file": "lanterna-escuro-01.bg.html",
+    "animated": true,
+    "data": {}
+  },
+  "elements": [
+    {
+      "id": "texto",
+      "type": "html",
+      "html_file": "lanterna-escuro-01.texto.html",
+      "data": {
+        "frase": "{{slot.frase}}",
+        "pista": "{{slot.pista}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          530
+        ]
+      }
+    }
+  ]
+}

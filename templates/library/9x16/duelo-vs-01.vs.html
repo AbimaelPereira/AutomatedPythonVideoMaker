@@ -1,0 +1,27 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:300px;height:300px;position:relative}
+svg,#vs{position:absolute;inset:0}
+#vs{display:flex;align-items:center;justify-content:center;font:96px/1 T;color:{{ colors.bg }}}
+</style></head><body><div id="__root">
+<svg width="300" height="300" viewBox="-150 -150 300 300"><path id="raios" fill="{{ colors.fg }}"/><circle id="disco" r="104" fill="{{ colors.fg }}" stroke="{{ colors.bg }}" stroke-width="10"/></svg>
+<div id="vs">VS</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+let d = '';
+for (let i = 0; i < 32; i++) { const a = i / 32 * 2 * Math.PI, r = i % 2 ? 108 : 146 - (i % 4) * 5;
+  d += (i ? 'L' : 'M') + (r * Math.cos(a)).toFixed(1) + ' ' + (r * Math.sin(a)).toFixed(1); }
+$('raios').setAttribute('d', d + 'Z');
+const HIT = .38;
+window.onFrame = t => {
+  const still = window.DURATION === undefined, k = still ? -1 : t - HIT;
+  let s = 1;
+  if (!still) s = k < 0 ? .72 : 1 + .28 * Math.exp(-k * 9) * Math.cos(k * 18);
+  $('vs').style.transform = `scale(${s}) rotate(-6deg)`;
+  $('disco').setAttribute('transform', `scale(${s})`);
+  $('raios').setAttribute('transform', `rotate(${still ? 0 : t * 14}) scale(${still ? 1 : k < 0 ? .5 : Math.min(1, .5 + k * 4)})`);
+};
+onFrame(window.DURATION || 600);
+</script></body></html>

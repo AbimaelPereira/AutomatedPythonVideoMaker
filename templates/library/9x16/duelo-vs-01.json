@@ -1,0 +1,30 @@
+{
+  "id": "duelo-vs-01",
+  "name": "Duelo VS",
+  "description": "Duas metades colidem com flash; o VS crava no meio e as barras de comparação crescem.",
+  "use_when": "Comparar duas opções, marcas, épocas ou hábitos por um número.",
+  "tags": ["comparacao", "versus", "duelo", "dado", "barras"],
+  "ratio": "9:16",
+  "kinds": ["image", "video"],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "criterio": {"type": "text", "required": true, "max_chars": 36,
+      "samples": {"min": "Preço", "typical": "Quanto custa por mês", "max": "Horas de trabalho para pagar um ano"}},
+    "nome_a": {"type": "text", "required": true, "max_chars": 24,
+      "samples": {"min": "Pix", "typical": "Carro próprio", "max": "Apartamento financiado"}},
+    "valor_a": {"type": "text", "required": true, "max_chars": 9, "long_word": false,
+      "samples": {"min": "2", "typical": "R$ 2.400", "max": "R$ 12.900"}},
+    "nome_b": {"type": "text", "required": true, "max_chars": 24,
+      "samples": {"min": "TED", "typical": "Só aplicativo", "max": "Aluguel com condomínio"}},
+    "valor_b": {"type": "text", "required": true, "max_chars": 9, "long_word": false,
+      "samples": {"min": "9", "typical": "R$ 900", "max": "R$ 10.750"}}
+  },
+  "direction": {"reading_order": ["vs"], "feeling": "impacto", "highlight": "vs"},
+  "background": {"type": "html", "html_file": "duelo-vs-01.bg.html", "animated": true,
+    "data": {"criterio": "{{slot.criterio}}", "nome_a": "{{slot.nome_a}}", "valor_a": "{{slot.valor_a}}", "nome_b": "{{slot.nome_b}}", "valor_b": "{{slot.valor_b}}"}},
+  "elements": [
+    {"id": "vs", "type": "html", "html_file": "duelo-vs-01.vs.html", "animated": true,
+      "placement": {"anchor": ["center", 670]}}
+  ]
+}

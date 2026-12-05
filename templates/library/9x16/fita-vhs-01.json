@@ -1,0 +1,114 @@
+{
+  "id": "fita-vhs-01",
+  "name": "Fita VHS encontrada",
+  "description": "Tela de fita VHS com REC piscando, cantos de visor e faixa de tracking rolando; a frase mais forte surge com um tranco e o relógio da gravação segue correndo.",
+  "use_when": "Gravação, testemunho ou registro estranho em história de mistério/terror; o momento em que algo foi filmado.",
+  "tags": [
+    "misterio",
+    "terror",
+    "gravacao",
+    "vhs",
+    "evidencia"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "frase": {
+      "type": "text",
+      "required": true,
+      "max_chars": 62,
+      "samples": {
+        "min": "Não estava vazio.",
+        "typical": "A câmera continuou gravando depois que todos saíram",
+        "max": "Na fita de segurança, a porta do quarto 6 abre sozinha às três"
+      }
+    },
+    "data": {
+      "type": "text",
+      "required": true,
+      "max_chars": 11,
+      "long_word": false,
+      "samples": {
+        "min": "1994",
+        "typical": "NOV 3 1994",
+        "max": "DEZ 31 1999"
+      }
+    },
+    "hora": {
+      "type": "text",
+      "required": true,
+      "max_chars": 8,
+      "long_word": false,
+      "samples": {
+        "min": "3:00",
+        "typical": "03:17:42",
+        "max": "23:59:58"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "frase",
+      "osd"
+    ],
+    "feeling": "curiosidade",
+    "highlight": "frase entrando com tranco de fita"
+  },
+  "background": {
+    "type": "html",
+    "html_file": "fita-vhs-01.bg.html",
+    "animated": true,
+    "data": {}
+  },
+  "elements": [
+    {
+      "id": "frase",
+      "type": "html",
+      "html_file": "fita-vhs-01.frase.html",
+      "data": {
+        "frase": "{{slot.frase}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          440
+        ]
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 0.5,
+            "preset": "fade_in",
+            "duration": 0.12
+          },
+          {
+            "at": 0.55,
+            "preset": "shake",
+            "duration": 0.35
+          }
+        ]
+      }
+    },
+    {
+      "id": "osd",
+      "type": "html",
+      "html_file": "fita-vhs-01.osd.html",
+      "animated": true,
+      "data": {
+        "data": "{{slot.data}}",
+        "hora": "{{slot.hora}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          1170
+        ]
+      }
+    }
+  ]
+}

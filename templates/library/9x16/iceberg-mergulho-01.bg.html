@@ -1,0 +1,57 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+@font-face{font-family:L;src:url({{ asset(fonts.label) }})}
+html,body{margin:0;padding:0}
+#__root{width:1080px;height:1920px;position:relative;overflow:hidden;background:{{ colors.bg }}}
+#mundo{position:absolute;left:0;top:0;width:1080px;height:1920px}
+svg{position:absolute;left:0;top:0;overflow:visible}
+.t{position:absolute;display:flex;align-items:center;justify-content:center;text-align:center;overflow-wrap:anywhere}
+#ponta{left:90px;width:900px;top:290px;height:230px;font:72px/1.16 T;color:{{ colors.fg }}}
+#camada{left:170px;width:740px;top:880px;height:150px;font:46px/1.3 L;color:{{ colors.on_accent }}}
+#verdade{left:150px;width:780px;top:1070px;height:400px;font:84px/1.14 T;color:{{ colors.on_accent }}}
+</style></head><body><div id="__root"><div id="mundo">
+<svg width="1080" height="1920" viewBox="0 0 1080 1920">
+  <path id="agua" fill="{{ colors.fg }}"/>
+  <path d="M540 535 L615 640 L665 625 L760 765 L320 765 L405 665 L455 685 Z" fill="{{ colors.accent }}"/>
+  <path d="M540 535 L615 640 L665 625 L760 765 L560 765 L585 680 Z" fill="{{ colors.on_accent }}" opacity=".16"/>
+  <path d="M320 775 L760 775 L920 840 L1050 1040 L985 1240 L1045 1385 L900 1530 L690 1650 L520 1585 L330 1670 L145 1500 L40 1370 L95 1180 L30 1010 L170 845 Z" fill="{{ colors.accent }}"/>
+  <path id="onda" fill="none" stroke="{{ colors.accent }}" stroke-width="12"/>
+  <g id="bolhas" fill="none" stroke="{{ colors.bg }}" stroke-width="4"></g>
+</svg>
+<div class="t" id="ponta">{{ ponta }}</div>
+<div class="t" id="camada">{{ camada }}</div>
+<div class="t" id="verdade">{{ verdade }}</div>
+</div></div>
+<script>
+const $ = id => document.getElementById(id);
+function fit() {
+  for (const [id, b] of [['ponta',72],['camada',46],['verdade',84]]) {
+    const e = $(id), txt = e.textContent.trim(); e.innerHTML = ''; const s = document.createElement('span'); s.textContent = txt; e.appendChild(s);
+    let f = b; e.style.fontSize = f + 'px';
+    while (f > 32 && (s.offsetHeight > e.clientHeight || e.scrollWidth > e.clientWidth)) e.style.fontSize = --f + 'px';
+  }
+}
+const bolhas = [...Array(16)].map((_, i) => ({x: i % 2 ? 20 + (i * 37) % 120 : 940 + (i * 53) % 120, f: (i * 0.137) % 1, r: 6 + (i * 7) % 14, v: 90 + (i * 31) % 80}));
+$('bolhas').innerHTML = bolhas.map(b => `<circle r="${b.r}"/>`).join('');
+const circ = [...$('bolhas').children];
+const clamp = x => Math.min(1, Math.max(0, x));
+const io = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const out = x => 1 - Math.pow(1 - x, 3);
+const linha = (t, amp) => { let d = ''; for (let x = -20; x <= 1100; x += 40) d += (x < 0 ? 'M' : 'L') + x + ' ' + (770 + Math.sin(x / 95 + t * 2.4) * amp).toFixed(1); return d; };
+window.onFrame = t => {
+  const still = window.DURATION === undefined, T = still ? 0 : t;
+  const k = still ? 1 : io(clamp((t - .35) / 1.15));
+  const boia = still || t < 1.7 ? 0 : Math.sin((t - 1.7) * 1.3) * 7 * clamp(t - 1.7);
+  $('mundo').style.transform = `translateY(${540 * (1 - k) + boia}px)`;
+  $('agua').setAttribute('d', linha(T, 12) + ' L1100 2600 L-20 2600 Z');
+  $('onda').setAttribute('d', linha(T + 1.3, 15));
+  circ.forEach((c, i) => { const b = bolhas[i], h = 1150, y = 1920 - ((b.f * h + T * b.v) % h);
+    c.setAttribute('cx', b.x + Math.sin(T * 2 + i) * 10); c.setAttribute('cy', y); c.setAttribute('opacity', .55); });
+  const a = still ? 1 : clamp((t - .95) / .35), v = still ? 1 : clamp((t - 1.3) / .45);
+  $('camada').style.opacity = a; $('camada').style.transform = `translateY(${(1 - out(a)) * 40}px)`;
+  $('verdade').style.opacity = clamp(v * 1.8); $('verdade').style.filter = v < 1 ? `blur(${(1 - v) * 22}px)` : 'none';
+  $('verdade').style.transform = `scale(${.9 + .1 * out(v)})`;
+};
+fit(); onFrame(window.DURATION || 600);
+document.fonts.ready.then(() => { fit(); onFrame(window.DURATION || 600); });
+</script></body></html>

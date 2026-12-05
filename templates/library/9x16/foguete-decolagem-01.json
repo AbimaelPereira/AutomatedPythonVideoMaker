@@ -1,0 +1,148 @@
+{
+  "id": "foguete-decolagem-01",
+  "name": "Foguete decolando",
+  "description": "Foguete sobe da nuvem de fumaça no canto direito; o número da missão fica cravado no alto e o fato ao lado do rastro.",
+  "use_when": "Marca de velocidade, distância, custo ou recorde de uma missão espacial, lançamento ou invenção que 'decolou'.",
+  "tags": [
+    "ciencia",
+    "espaco",
+    "foguete",
+    "recorde",
+    "missao"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "dado": {
+      "type": "text",
+      "required": true,
+      "max_chars": 11,
+      "long_word": false,
+      "samples": {
+        "min": "8 min",
+        "typical": "40.000 km/h",
+        "max": "384.400 km"
+      }
+    },
+    "frase": {
+      "type": "text",
+      "required": true,
+      "max_chars": 70,
+      "samples": {
+        "min": "até o espaço",
+        "typical": "foi a velocidade da Apollo 10 na volta, a maior já feita por humanos",
+        "max": "separam a Terra da Lua, e a nave levou três dias e meio até cruzar"
+      }
+    },
+    "missao": {
+      "type": "text",
+      "required": true,
+      "max_chars": 22,
+      "samples": {
+        "min": "1969",
+        "typical": "Apollo 10 · 1969",
+        "max": "Apollo 11 · julho 1969"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "dado",
+      "frase",
+      "missao"
+    ],
+    "feeling": "conquista",
+    "highlight": "foguete subindo"
+  },
+  "background": {
+    "type": "html",
+    "html_file": "foguete-decolagem-01.bg.html",
+    "animated": true,
+    "data": {}
+  },
+  "elements": [
+    {
+      "id": "dado",
+      "type": "text_box",
+      "text": "{{slot.dado}}",
+      "font": "{{fonts.title}}",
+      "font_size": 150,
+      "min_font_size": 96,
+      "max_lines": 1,
+      "max_height": 210,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          160
+        ],
+        "width": 936
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 0.0,
+            "preset": "slide_in_up",
+            "duration": "{{theme.dur_normal}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "frase",
+      "type": "html",
+      "html_file": "foguete-decolagem-01.frase.html",
+      "data": {
+        "frase": "{{slot.frase}}"
+      },
+      "placement": {
+        "anchor": [
+          0,
+          410
+        ]
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 0.35,
+            "preset": "fade_in",
+            "duration": "{{theme.dur_normal}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "missao",
+      "type": "text_box",
+      "text": "{{slot.missao}}",
+      "font": "{{fonts.label}}",
+      "font_size": 40,
+      "min_font_size": 32,
+      "max_lines": 1,
+      "max_height": 100,
+      "color": "{{colors.on_accent}}",
+      "background_color": "{{colors.accent}}",
+      "radius": 12,
+      "placement": {
+        "anchor": [
+          0,
+          800
+        ]
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 1.3,
+            "preset": "slide_in_left",
+            "duration": "{{theme.dur_fast}}"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,147 @@
+{
+  "id": "linha-tempo-descida-01",
+  "name": "Linha do tempo em descida",
+  "description": "Caminho se desenha e a câmera desce por três marcos com ícones.",
+  "use_when": "História, evolução ou sequência de três momentos em ordem.",
+  "tags": [
+    "linha-do-tempo",
+    "historia",
+    "sequencia",
+    "marcos",
+    "passos"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "titulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 40,
+      "samples": {
+        "min": "Café",
+        "typical": "Como o dinheiro virou número",
+        "max": "Três momentos que mudaram o seu bolso"
+      }
+    },
+    "data1": {
+      "type": "text",
+      "required": true,
+      "max_chars": 10,
+      "samples": {
+        "min": "Antes",
+        "typical": "1994",
+        "max": "Século XIX"
+      },
+      "long_word": false
+    },
+    "marco1": {
+      "type": "text",
+      "required": true,
+      "max_chars": 52,
+      "samples": {
+        "min": "Ouro",
+        "typical": "A moeda nova segura a inflação",
+        "max": "O salário passa a cair direto na conta do banco"
+      }
+    },
+    "data2": {
+      "type": "text",
+      "required": true,
+      "max_chars": 10,
+      "samples": {
+        "min": "Depois",
+        "typical": "2008",
+        "max": "Anos 1990s"
+      },
+      "long_word": false
+    },
+    "marco2": {
+      "type": "text",
+      "required": true,
+      "max_chars": 52,
+      "samples": {
+        "min": "Caiu",
+        "typical": "Uma crise derruba os mercados",
+        "max": "Os juros disparam e as parcelas ficam impagáveis"
+      }
+    },
+    "data3": {
+      "type": "text",
+      "required": true,
+      "max_chars": 10,
+      "samples": {
+        "min": "Hoje",
+        "typical": "2020",
+        "max": "Em 2026 já"
+      },
+      "long_word": false
+    },
+    "marco3": {
+      "type": "text",
+      "required": true,
+      "max_chars": 52,
+      "samples": {
+        "min": "Pix",
+        "typical": "Pagar vira um toque no celular",
+        "max": "Quase ninguém mais carrega dinheiro vivo na carteira"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "titulo",
+      "trilha"
+    ],
+    "feeling": "confianca",
+    "highlight": "trilha"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "titulo",
+      "type": "text_box",
+      "text": "{{slot.titulo}}",
+      "font": "{{fonts.title}}",
+      "font_size": 72,
+      "min_font_size": 50,
+      "max_lines": 3,
+      "max_height": 280,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          148
+        ],
+        "width": 936
+      }
+    },
+    {
+      "id": "trilha",
+      "type": "html",
+      "html_file": "linha-tempo-descida-01.trilha.html",
+      "animated": true,
+      "data": {
+        "data1": "{{slot.data1}}",
+        "marco1": "{{slot.marco1}}",
+        "data2": "{{slot.data2}}",
+        "marco2": "{{slot.marco2}}",
+        "data3": "{{slot.data3}}",
+        "marco3": "{{slot.marco3}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          456
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,28 @@
+{
+  "id": "carta-virada-01",
+  "name": "Carta virada",
+  "description": "Carta com um ponto de interrogação gira no eixo e mostra a resposta no verso; lâmpada acende em cima.",
+  "use_when": "Pergunta curiosa seguida de uma resposta curta e surpreendente (você sabia?, por que acontece?).",
+  "tags": ["curiosidade", "pergunta", "resposta", "revelacao", "fato"],
+  "ratio": "9:16",
+  "kinds": ["image", "video"],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "pergunta": {"type": "text", "required": true, "max_chars": 44,
+      "samples": {"min": "Por quê?", "typical": "Por que o mar é salgado?", "max": "Por que os flamingos são cor-de-rosa assim?"}},
+    "resposta": {"type": "text", "required": true, "max_chars": 84,
+      "samples": {"min": "Pela comida.", "typical": "Os rios levam sal das rochas para o mar há bilhões de anos", "max": "O camarão que eles comem tem um pigmento que tinge as penas; sem ele, ficam brancos"}}
+  },
+  "direction": {"reading_order": ["pergunta", "carta"], "feeling": "curiosidade", "highlight": "carta"},
+  "background": {"type": "color", "color": "{{colors.bg}}"},
+  "elements": [
+    {"id": "pergunta", "type": "text_box", "text": "{{slot.pergunta}}", "font": "{{fonts.title}}",
+      "font_size": 76, "min_font_size": 52, "max_lines": 3, "max_height": 290,
+      "color": "{{colors.fg}}", "placement": {"anchor": ["center", 150], "width": 936},
+      "animation": {"in": "fade", "duration": "{{theme.dur_normal}}"}},
+    {"id": "carta", "type": "html", "html_file": "carta-virada-01.carta.html", "animated": true,
+      "data": {"resposta": "{{slot.resposta}}"},
+      "placement": {"anchor": ["center", 455]}}
+  ]
+}

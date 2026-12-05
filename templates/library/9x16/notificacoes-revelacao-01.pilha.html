@@ -1,0 +1,69 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+@font-face{font-family:L;src:url({{ asset(fonts.label) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:1280px;display:flex;flex-direction:column;justify-content:center}
+#col{display:flex;flex-direction:column;gap:28px}
+.card{box-sizing:border-box;width:936px;border-radius:44px;padding:34px 40px;background:{{ colors.surface }};color:{{ colors.fg }};
+  display:flex;gap:30px;align-items:center;transform-origin:50% 0}
+.ico{flex:none;width:104px;height:104px;border-radius:28px;background:{{ colors.fg }};display:flex;align-items:center;justify-content:center}
+.corpo{flex:1;min-width:0}
+.topo{display:flex;justify-content:space-between;gap:20px;font:32px L;color:{{ colors.fg }};margin-bottom:10px;white-space:nowrap}
+.msg{font:40px/1.28 B;overflow-wrap:anywhere}
+#rev{background:{{ colors.accent }};color:{{ colors.on_accent }};display:block;padding:48px 52px 60px;margin-bottom:28px}
+#rev .topo{color:{{ colors.on_accent }};justify-content:flex-start;align-items:center;gap:30px;margin-bottom:34px}
+#rev .ico{background:{{ colors.on_accent }}}
+#txt{font:84px/1.14 T;overflow-wrap:anywhere}
+</style></head><body><div id="__root"><div id="col">
+<div class="card" id="rev">
+  <div class="topo"><div class="ico"><svg id="sino" width="64" height="64" viewBox="0 0 24 24" fill="{{ colors.accent }}"><path d="M12 2a7 7 0 0 0-7 7v4.5L3.2 17a1 1 0 0 0 .9 1.5h15.8a1 1 0 0 0 .9-1.5L19 13.500V9a7 7 0 0 0-7-7zm-2.6 18a2.700 2.700 0 0 0 5.200 0z"/></svg></div><span>{{ app }}</span></div>
+  <div id="txt">{{ revelacao }}</div>
+</div>
+{% for m in [aviso3, aviso2, aviso1] %}
+<div class="card aviso">
+  <div class="ico"><svg width="58" height="58" viewBox="0 0 24 24" fill="{{ colors.surface }}"><path d="M4 3h16a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H9l-5 4v-4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/></svg></div>
+  <div class="corpo"><div class="topo"><span>{{ app }}</span></div><div class="msg">{{ m }}</div></div>
+</div>
+{% endfor %}
+</div></div>
+<script>
+const cards = [...document.querySelectorAll('.card')];   // ordem visual: revelação, 3, 2, 1
+const txt = document.getElementById('txt'), sino = document.getElementById('sino');
+function fit() {
+  let s = 84; txt.style.fontSize = s + 'px';
+  while (s > 48 && (txt.offsetHeight > 400 || document.getElementById('col').offsetHeight > 1280)) txt.style.fontSize = --s + 'px';
+}
+const at = [1.05, .6, .28, -.12];                          // o 1º aviso já está no quadro 0
+const clamp = x => Math.min(1, Math.max(0, x));
+const out = x => 1 - Math.pow(1 - x, 4);
+window.onFrame = t => {
+  const still = window.DURATION === undefined;
+  const raw = at.map((a, i) => still ? 1 : clamp((t - a) / (i === 0 ? .45 : .3)));
+  const mid = 640;
+  const hs = cards.map((c, i) => c.offsetHeight + (i === 0 ? 56 : 28));
+  const total = hs.reduce((a, b) => a + b, 0) - 28;
+  const p = raw.map(out);
+  // pilha visível recentrada enquanto as novas chegam
+  const used = hs.reduce((a, h, i) => a + h * p[i], 0) - 28;
+  let y = mid - used / 2;
+  let base = mid - total / 2;
+  cards.forEach((c, i) => {
+    const enter = 1 - p[i];
+    const dy = y - base;
+    base += hs[i]; y += hs[i] * p[i];
+    let s = 1, ty = dy - 90 * enter, o = clamp(raw[i] * 3), r = 0;
+    if (i === 0) { ty = dy - hs[0] * enter; s = .9 + .1 * p[0]; o = clamp(raw[0] * 6); c.style.transformOrigin = '50% 100%'; }
+    if (!still && t > 1.6) ty += Math.sin((t - 1.6) * 1.7 - i * .7) * 5 * clamp(t - 1.6);
+    const hit = still ? 9 : t - 1.2;
+    if (i > 0 && hit > 0) r = Math.sin(hit * 34 + i) * 1.6 * Math.exp(-hit * 7);
+    c.style.opacity = o;
+    c.style.transform = `translateY(${ty}px) scale(${s}) rotate(${r}deg)`;
+  });
+  const w = still ? 0 : (t - 1.45) % 2.6;
+  sino.style.transformOrigin = '50% 10%';
+  sino.style.transform = w > 0 && w < .8 ? `rotate(${Math.sin(w * 24) * 18 * (1 - w / .8)}deg)` : 'none';
+};
+fit(); onFrame(window.DURATION || 600);
+document.fonts.ready.then(() => { fit(); onFrame(window.DURATION || 600); });
+</script></body></html>

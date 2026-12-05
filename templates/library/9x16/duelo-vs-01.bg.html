@@ -1,0 +1,79 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+@font-face{font-family:L;src:url({{ asset(fonts.label) }})}
+html,body{margin:0;padding:0}
+#__root{width:1080px;height:1920px;position:relative;overflow:hidden;background:{{ colors.fg }}}
+.metade{position:absolute;left:0;width:1080px;height:1260px;overflow:hidden}
+#a{top:-300px;background:{{ colors.surface }}}
+#b{top:960px;background:{{ colors.accent }}}
+.faixas{position:absolute;left:-400px;right:-400px;top:0;bottom:0;background:repeating-linear-gradient(115deg,transparent 0 150px,color-mix(in srgb,currentColor 5%,transparent) 150px 230px)}
+#a .faixas{color:{{ colors.fg }}} #b .faixas{color:{{ colors.on_accent }}}
+.bloco{position:absolute;left:72px;width:936px;text-align:center}
+.nome,.valor,#crit{display:flex;align-items:center;justify-content:center;overflow-wrap:anywhere}
+.nome{height:176px;font:76px/1.14 T}
+.valor{height:170px;margin-top:16px;font:150px/1 T;white-space:nowrap;font-variant-numeric:tabular-nums}
+.trilho{height:56px;margin-top:20px;border-radius:28px;overflow:hidden}
+.barra{height:100%;border-radius:28px;width:100%;transform-origin:0 50%}
+#ba{top:360px;color:{{ colors.fg }}} #ba .trilho{background:color-mix(in srgb,{{ colors.fg }} 14%,transparent)} #ba .barra{background:{{ colors.fg }}}
+#bb{top:1128px;color:{{ colors.on_accent }}} #bb .trilho{background:color-mix(in srgb,{{ colors.on_accent }} 18%,transparent)} #bb .barra{background:{{ colors.on_accent }}}
+#crit{position:absolute;left:72px;width:936px;top:278px;height:72px;text-align:center;font:44px/1.15 L;color:{{ colors.fg }}}
+#raio{position:absolute;left:0;top:900px}
+#flash{position:absolute;inset:0;background:{{ colors.bg }};opacity:0}
+</style></head><body><div id="__root">
+<div class="metade" id="a"><div class="faixas"></div></div>
+<div class="metade" id="b"><div class="faixas"></div></div>
+<svg id="raio" width="1080" height="120"><path d="M-10 60 L90 44 L170 74 L280 40 L360 70 L470 48 L540 80 L650 42 L740 72 L850 46 L930 76 L1090 56" fill="none" stroke="{{ colors.fg }}" stroke-width="20" stroke-linejoin="miter"/></svg>
+<div id="crit">{{ criterio }}</div>
+<div class="bloco" id="ba"><div class="nome">{{ nome_a }}</div><div class="valor">{{ valor_a }}</div><div class="trilho"><div class="barra"></div></div></div>
+<div class="bloco" id="bb"><div class="nome">{{ nome_b }}</div><div class="valor">{{ valor_b }}</div><div class="trilho"><div class="barra"></div></div></div>
+<div id="flash"></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const raws = [{{ valor_a|tojson }}, {{ valor_b|tojson }}];
+const parse = s => parseFloat(String(s).replace(/[^\d,.-]/g,'').replace(/\./g,'').replace(',','.')) || 0;
+const vals = raws.map(parse), maior = Math.max(...vals) || 1;
+const blocos = [$('ba'), $('bb')];
+function fit() {
+  for (const e of [...document.querySelectorAll('.nome,.valor'), $('crit')]) {
+    const keep = e.textContent, i = blocos.indexOf(e.parentElement), v = e.classList.contains('valor');
+    if (v) e.textContent = raws[i];
+    let s = v ? 150 : e.id === 'crit' ? 44 : 76; e.style.fontSize = s + 'px';
+    while (s > 30 && (e.scrollWidth > e.clientWidth || e.scrollHeight > e.clientHeight + 4)) e.style.fontSize = --s + 'px';
+    e.textContent = keep;
+  }
+}
+const fmt = (raw, v, k) => {
+  const m = String(raw).match(/^(\D*)([\d.,]+)(.*)$/); if (!m) return raw;
+  const dec = (m[2].split(',')[1] || '').length;
+  return m[1] + (v * k).toLocaleString('pt-BR', {minimumFractionDigits: dec, maximumFractionDigits: dec}) + m[3];
+};
+const HIT = .38;
+const clamp = x => Math.min(1, Math.max(0, x));
+const out = x => 1 - Math.pow(1 - x, 4);
+window.onFrame = t => {
+  const still = window.DURATION === undefined;
+  const c = still ? 1 : Math.pow(clamp(t / HIT), 3);
+  const gap = 150 * (1 - c), d = still ? -1 : t - HIT;
+  const sh = d >= 0 ? Math.sin(d * 52) * 22 * Math.exp(-d * 10) : 0;
+  $('a').style.transform = `translate(${sh}px,${-gap}px)`;
+  $('b').style.transform = `translate(${-sh}px,${gap}px)`;
+  $('raio').style.opacity = still || d >= 0 ? 1 : 0;
+  $('raio').style.transform = `translateX(${sh * 1.4}px)`;
+  $('flash').style.opacity = d >= 0 ? .75 * Math.max(0, 1 - d / .16) : 0;
+  blocos.forEach((b, i) => {
+    b.style.transform = `translateX(${(i ? 1 : -1) * 110 * (1 - c) + (i ? -sh : sh)}px)`;
+    const k = still ? 1 : out(clamp((t - (i ? .72 : .56)) / .8));
+    b.querySelector('.barra').style.transform = `scaleX(${Math.max(.02, vals[i] / maior) * k})`;
+    b.querySelector('.valor').textContent = k >= 1 ? raws[i] : fmt(raws[i], vals[i], k);
+    const win = vals[i] === maior && vals[0] !== vals[1];
+    const p = still ? 0 : (t - 1.75) % 2.2;
+    b.querySelector('.valor').style.transform = win && p > 0 && p < .5 ? `scale(${1 + .07 * Math.sin(p / .5 * Math.PI)})` : 'none';
+  });
+  const drift = still ? 0 : (t * 34) % 253.8;
+  $('a').firstElementChild.style.transform = `translateX(${drift}px)`;
+  $('b').firstElementChild.style.transform = `translateX(${-drift}px)`;
+};
+fit(); onFrame(window.DURATION || 600);
+document.fonts.ready.then(() => { fit(); onFrame(window.DURATION || 600); });
+</script></body></html>

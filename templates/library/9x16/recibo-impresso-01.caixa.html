@@ -1,0 +1,68 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+@font-face{font-family:L;src:url({{ asset(fonts.label) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:1280px;position:relative}
+#maquina{position:absolute;left:0;top:0;width:936px;height:140px;border-radius:40px;background:{{ colors.fg }};z-index:3}
+#fenda{position:absolute;left:78px;top:100px;width:780px;height:22px;border-radius:11px;background:{{ colors.bg }};opacity:.35}
+#led{position:absolute;left:64px;top:36px;width:34px;height:34px;border-radius:50%;background:{{ colors.accent }}}
+#saida{position:absolute;left:68px;top:112px;width:800px;height:1168px;overflow:hidden;z-index:4}
+#papel{position:relative;width:800px;overflow:hidden}
+#folha{width:800px;height:1130px;box-sizing:border-box;padding:44px 48px;background:{{ colors.surface }};color:{{ colors.fg }}}
+#serra{position:absolute;left:0;bottom:0;width:800px;height:28px}
+#tit{height:170px;display:flex;align-items:center;justify-content:center;text-align:center;font:66px/1.14 T;overflow-wrap:anywhere;border-bottom:6px dashed {{ colors.fg }};padding-bottom:24px}
+.item{height:130px;display:flex;align-items:center;justify-content:space-between;gap:28px;border-bottom:2px solid color-mix(in srgb,{{ colors.fg }} 25%,transparent)}
+.nome{flex:1;min-width:0;font:40px/1.22 B;overflow-wrap:anywhere}
+.preco{flex:none;font:42px L;white-space:nowrap;font-variant-numeric:tabular-nums}
+#soma{margin-top:44px;height:290px;box-sizing:border-box;border-radius:26px;background:{{ colors.accent }};color:{{ colors.on_accent }};display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:0 32px}
+#rot{font:42px/1.2 L;text-align:center}
+#total{font:128px/1.1 T;white-space:nowrap;font-variant-numeric:tabular-nums}
+</style></head><body><div id="__root">
+<div id="maquina"><div id="led"></div><div id="fenda"></div></div>
+<div id="saida"><div id="papel"><div id="folha">
+  <div id="tit"><span>{{ titulo }}</span></div>
+  {% for n, p in [(item1, preco1), (item2, preco2), (item3, preco3), (item4, preco4)] %}<div class="item"><div class="nome">{{ n }}</div><div class="preco">{{ p }}</div></div>{% endfor %}
+  <div id="soma"><div id="rot">{{ rotulo }}</div><div id="total">{{ total }}</div></div>
+</div><svg id="serra" viewBox="0 0 800 28" preserveAspectRatio="none"></svg></div></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const TOTAL = {{ total|tojson }};
+function fit() {
+  const aj = (e, b, ok) => { let s = b; e.style.fontSize = s + 'px'; while (s > 32 && !ok()) e.style.fontSize = --s + 'px'; };
+  aj($('tit'), 66, () => $('tit').firstElementChild.offsetHeight <= 140);
+  document.querySelectorAll('.nome').forEach(n => aj(n, 40, () => n.offsetHeight <= 104));
+  const t = $('total'), keep = t.textContent; t.textContent = TOTAL; aj(t, 128, () => t.scrollWidth <= 590); t.textContent = keep;
+}
+let z = 'M0 28'; for (let x = 0; x < 800; x += 40) z += ` L${x + 20} 4 L${x + 40} 28`;
+$('serra').innerHTML = `<path d="${z} Z" fill="{{ colors.bg }}"/>`;
+const clamp = x => Math.min(1, Math.max(0, x));
+const out = x => 1 - Math.pow(1 - x, 3);
+// alturas do papel: cabeçalho, 4 itens, total
+const H = [214, 344, 474, 604, 734, 1130], AT = [-1, .15, .36, .56, .77, 1.0];
+window.onFrame = t => {
+  const still = window.DURATION === undefined;
+  let h = H[0];
+  for (let i = 1; i < H.length; i++) h += (H[i] - H[i-1]) * (still ? 1 : out(clamp((t - AT[i]) / (i === 5 ? .3 : .17))));
+  $('papel').style.height = h + 'px';
+  const imprimindo = !still && AT.some((a, i) => i && t >= a && t < a + (i === 5 ? .3 : .17));
+  $('maquina').style.transform = imprimindo ? `translateY(${Math.sin(t * 160) * 3}px)` : 'none';
+  $('led').style.opacity = still || t > 2 ? .65 + .35 * Math.cos(still ? 0 : (t - 2) * 3) : (Math.floor(t * 8) % 2 ? .35 : 1);
+  // dígitos giram e travam da esquerda para a direita
+  const digs = [...TOTAL].filter(c => /\d/.test(c)).length; let k = 0;
+  $('total').textContent = still ? TOTAL : [...TOTAL].map((c, i) => {
+    if (!/\d/.test(c)) return c;
+    const trava = 1.35 + (k++ / Math.max(1, digs - 1)) * .5;
+    return t >= trava ? c : String((Math.floor(t * 22) + i * 3) % 10);
+  }).join('');
+  // depois de impresso, o cupom balança preso na fenda
+  const bal = still || t < 2.2 ? 0 : Math.sin((t - 2.2) * 2.1) * .7 * clamp(t - 2.2);
+  $('papel').style.transformOrigin = '50% 0';
+  $('papel').style.transform = `rotate(${bal}deg)`;
+  const d = still ? -1 : t - 1.9;
+  $('total').style.transform = d >= 0 && d < .4 ? `scale(${1 + .1 * Math.sin(d / .4 * Math.PI)})` : 'none';
+};
+fit(); onFrame(window.DURATION || 600);
+document.fonts.ready.then(() => { fit(); onFrame(window.DURATION || 600); });
+</script></body></html>

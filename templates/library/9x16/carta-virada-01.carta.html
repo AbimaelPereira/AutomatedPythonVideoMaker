@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:980px;position:relative;perspective:4000px}
+#carta{position:absolute;left:48px;top:60px;width:840px;height:860px;transform-style:preserve-3d}
+.face{position:absolute;inset:0;border-radius:44px;backface-visibility:hidden;box-sizing:border-box}
+#costas{background:{{ colors.accent }};display:flex;align-items:center;justify-content:center;border:14px solid {{ colors.fg }}}
+#costas span{font:680px/1 T;color:{{ colors.on_accent }}}
+#frente{transform:rotateY(180deg);background:{{ colors.surface }};border:14px solid {{ colors.fg }};display:flex;flex-direction:column;align-items:center;justify-content:center;padding:220px 72px 90px}
+#luz{position:absolute;left:50%;top:0;width:280px;height:280px;margin-left:-140px;border-radius:50%;background:{{ colors.accent }};display:flex;align-items:center;justify-content:center;border:14px solid {{ colors.fg }};box-sizing:border-box}
+#luz svg{width:150px;height:150px;fill:{{ colors.on_accent }}}
+#txt{font:72px/1.2 B;color:{{ colors.fg }};text-align:center;overflow-wrap:anywhere}
+#raios{position:absolute;left:50%;top:140px;width:0;height:0}
+#raios i{position:absolute;width:16px;height:60px;margin-left:-8px;border-radius:8px;background:{{ colors.accent }};transform-origin:8px 0}
+</style></head><body><div id="__root">
+<div id="carta">
+  <div class="face" id="costas"><span data-deco>?</span></div>
+  <div class="face" id="frente"><div id="txt">{{ resposta }}</div></div>
+</div>
+<div id="raios"></div>
+<div id="luz"><svg viewBox="0 0 256 256"><path d="M176 232a8 8 0 0 1-8 8H88a8 8 0 0 1 0-16h80a8 8 0 0 1 8 8m40-128a87.55 87.55 0 0 1-33.64 69.21A16.24 16.24 0 0 0 176 186v6a16 16 0 0 1-16 16H96a16 16 0 0 1-16-16v-6a16 16 0 0 0-6.23-12.66A87.59 87.59 0 0 1 40 104.49C39.74 56.83 78.26 17.14 125.88 16A88 88 0 0 1 216 104"/></svg></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+function fit(){ const t=$('txt'); let s=72; t.style.fontSize=s+'px'; while(s>44 && t.offsetHeight>600) t.style.fontSize=(--s)+'px'; }
+let r=''; for(let i=0;i<8;i++) r+=`<i style="transform:rotate(${i*45}deg) translateY(170px)"></i>`; $('raios').innerHTML=r;
+const clamp=x=>Math.min(1,Math.max(0,x)), io=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2, out=x=>1-Math.pow(1-x,3);
+window.onFrame = t => {
+  const still = window.DURATION === undefined;
+  // carta: espera 0,5 s, levanta e gira 180 graus entre 0,55 e 1,35 s
+  const f = still ? 1 : io(clamp((t-.55)/.8));
+  const lift = still ? 0 : 0;
+  $('carta').style.transform = `translateZ(${lift}px) rotateY(${f*180}deg)`;
+  // costas: leve respiro antes de virar
+  if(!still && t<.55) $('carta').style.transform = `rotate(${Math.sin(t*9)*1.2}deg)`;
+  // lâmpada entra depois do giro e acende
+  const l = still ? 1 : out(clamp((t-1.3)/.35));
+  $('luz').style.opacity = l; $('luz').style.transform = `translateY(${(1-l)*40}px) scale(${.9+.1*l})`;
+  const a = still ? 0 : clamp((t-1.55)/.5);
+  $('raios').style.opacity = still ? 0 : Math.sin(a*Math.PI);
+  $('raios').style.transform = `scale(${.8+.4*a})`;
+  // depois: carta flutua devagar
+  if(!still && t>1.35) $('carta').style.transform = `rotateY(180deg) translateY(${Math.sin((t-1.35)*1.6)*6}px)`;
+};
+fit(); onFrame(window.DURATION||600);
+document.fonts.ready.then(()=>{fit(); onFrame(window.DURATION||600);});
+</script></body></html>

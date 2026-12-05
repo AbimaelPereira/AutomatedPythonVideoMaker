@@ -1,0 +1,175 @@
+{
+  "id": "recibo-impresso-01",
+  "name": "Recibo impresso",
+  "description": "Cupom sai da impressora item a item e o total gira até parar.",
+  "use_when": "Somar gastos, custos escondidos ou qualquer conta com quatro parcelas e um total.",
+  "tags": [
+    "recibo",
+    "gastos",
+    "dinheiro",
+    "soma",
+    "lista"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "titulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 22,
+      "samples": {
+        "min": "Hoje",
+        "typical": "Um café por dia",
+        "max": "O preço de morar longe"
+      }
+    },
+    "item1": {
+      "type": "text",
+      "required": true,
+      "max_chars": 26,
+      "samples": {
+        "min": "Pão",
+        "typical": "Café na padaria",
+        "max": "Combustível da ida e volta"
+      }
+    },
+    "preco1": {
+      "type": "text",
+      "required": true,
+      "max_chars": 11,
+      "samples": {
+        "min": "R$ 2",
+        "typical": "R$ 7,50",
+        "max": "R$ 1.450,00"
+      },
+      "long_word": false
+    },
+    "item2": {
+      "type": "text",
+      "required": true,
+      "max_chars": 26,
+      "samples": {
+        "min": "Uva",
+        "typical": "Pão de queijo",
+        "max": "Almoço fora todos os dias"
+      }
+    },
+    "preco2": {
+      "type": "text",
+      "required": true,
+      "max_chars": 11,
+      "samples": {
+        "min": "R$ 3",
+        "typical": "R$ 6,00",
+        "max": "R$ 1.450,00"
+      },
+      "long_word": false
+    },
+    "item3": {
+      "type": "text",
+      "required": true,
+      "max_chars": 26,
+      "samples": {
+        "min": "Gás",
+        "typical": "Taxa do aplicativo",
+        "max": "Estacionamento no centro"
+      }
+    },
+    "preco3": {
+      "type": "text",
+      "required": true,
+      "max_chars": 11,
+      "samples": {
+        "min": "R$ 4",
+        "typical": "R$ 4,90",
+        "max": "R$ 1.450,00"
+      },
+      "long_word": false
+    },
+    "item4": {
+      "type": "text",
+      "required": true,
+      "max_chars": 26,
+      "samples": {
+        "min": "Sal",
+        "typical": "Gorjeta",
+        "max": "Manutenção extra do carro"
+      }
+    },
+    "preco4": {
+      "type": "text",
+      "required": true,
+      "max_chars": 11,
+      "samples": {
+        "min": "R$ 1",
+        "typical": "R$ 2,00",
+        "max": "R$ 1.450,00"
+      },
+      "long_word": false
+    },
+    "rotulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 17,
+      "samples": {
+        "min": "Soma",
+        "typical": "Total no mês",
+        "max": "Total jogado fora"
+      }
+    },
+    "total": {
+      "type": "text",
+      "required": true,
+      "max_chars": 12,
+      "samples": {
+        "min": "R$ 10",
+        "typical": "R$ 612,00",
+        "max": "R$ 36.120,00"
+      },
+      "long_word": false
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "caixa"
+    ],
+    "feeling": "urgencia",
+    "highlight": "caixa"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "caixa",
+      "type": "html",
+      "html_file": "recibo-impresso-01.caixa.html",
+      "animated": true,
+      "data": {
+        "titulo": "{{slot.titulo}}",
+        "item1": "{{slot.item1}}",
+        "preco1": "{{slot.preco1}}",
+        "item2": "{{slot.item2}}",
+        "preco2": "{{slot.preco2}}",
+        "item3": "{{slot.item3}}",
+        "preco3": "{{slot.preco3}}",
+        "item4": "{{slot.item4}}",
+        "preco4": "{{slot.preco4}}",
+        "rotulo": "{{slot.rotulo}}",
+        "total": "{{slot.total}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ]
+      }
+    }
+  ]
+}

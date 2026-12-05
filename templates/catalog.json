@@ -3,5 +3,1224 @@
     "default",
     "prova"
   ],
-  "templates": []
+  "templates": [
+    {
+      "id": "busca-clicada-01",
+      "name": "Busca que vira título",
+      "description": "Barra de busca digita a pergunta, sugestões aparecem, uma é clicada e vira o título.",
+      "use_when": "Abrir com uma pergunta que as pessoas pesquisam e entregar uma resposta curta.",
+      "tags": [
+        "busca",
+        "pergunta",
+        "gancho",
+        "pesquisa",
+        "curiosidade"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "busca": {
+          "type": "text",
+          "required": true,
+          "max_chars": 28,
+          "example": "por que meu salário"
+        },
+        "sugestao1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 28,
+          "example": "não aumenta"
+        },
+        "escolhida": {
+          "type": "text",
+          "required": true,
+          "max_chars": 56,
+          "example": "por que meu salário some antes do dia 15?"
+        },
+        "sugestao3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 28,
+          "example": "é depositado em atraso"
+        },
+        "resposta": {
+          "type": "text",
+          "required": true,
+          "max_chars": 68,
+          "example": "O vazamento está nos gastos que você não vê"
+        }
+      }
+    },
+    {
+      "id": "calendario-sequencia-01",
+      "name": "Calendário riscado",
+      "description": "Folha de calendário em que os dias vão sendo riscados um a um; o contador do topo acompanha e o próximo dia fica piscando, esperando.",
+      "use_when": "Constância e hábito: sequência de dias cumpridos, desafio de 30 dias, 'não quebre a corrente'.",
+      "tags": [
+        "motivacao",
+        "habito",
+        "constancia",
+        "desafio",
+        "disciplina"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "frase": {
+          "type": "text",
+          "required": true,
+          "max_chars": 57,
+          "example": "Você não precisa de motivação, precisa de sequência"
+        },
+        "dias": {
+          "type": "text",
+          "required": true,
+          "max_chars": 2,
+          "example": "21"
+        },
+        "rotulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 22,
+          "example": "dias sem faltar"
+        }
+      }
+    },
+    {
+      "id": "carta-virada-01",
+      "name": "Carta virada",
+      "description": "Carta com um ponto de interrogação gira no eixo e mostra a resposta no verso; lâmpada acende em cima.",
+      "use_when": "Pergunta curiosa seguida de uma resposta curta e surpreendente (você sabia?, por que acontece?).",
+      "tags": [
+        "curiosidade",
+        "pergunta",
+        "resposta",
+        "revelacao",
+        "fato"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "pergunta": {
+          "type": "text",
+          "required": true,
+          "max_chars": 44,
+          "example": "Por que o mar é salgado?"
+        },
+        "resposta": {
+          "type": "text",
+          "required": true,
+          "max_chars": 84,
+          "example": "Os rios levam sal das rochas para o mar há bilhões de anos"
+        }
+      }
+    },
+    {
+      "id": "cume-trilha-01",
+      "name": "Trilha até o cume",
+      "description": "Montanha ocupa a metade de baixo; um ponto sobe a trilha em zigue-zague do marco da base até o topo, onde a bandeira finca.",
+      "use_when": "Frase de persistência ou disciplina que liga um começo difícil a uma conquista (dia 1 -> dia 365, zero -> meta).",
+      "tags": [
+        "motivacao",
+        "meta",
+        "disciplina",
+        "progresso",
+        "conquista"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "frase": {
+          "type": "text",
+          "required": true,
+          "max_chars": 65,
+          "example": "Ninguém vê os dias em que você subiu sem vontade"
+        },
+        "inicio": {
+          "type": "text",
+          "required": true,
+          "max_chars": 15,
+          "example": "Dia 1"
+        },
+        "meta": {
+          "type": "text",
+          "required": true,
+          "max_chars": 14,
+          "example": "Dia 365"
+        }
+      }
+    },
+    {
+      "id": "dossie-revelado-01",
+      "name": "Dossiê revelado",
+      "description": "Pasta confidencial abre, carimbo bate e tarjas pretas saem de cima das palavras escondidas.",
+      "use_when": "Revelar bastidores, segredos, letras miúdas ou três fatos pouco conhecidos sobre um assunto.",
+      "tags": [
+        "segredo",
+        "revelacao",
+        "documento",
+        "investigacao",
+        "fatos"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 40,
+          "example": "O contrato do cartão de loja"
+        },
+        "carimbo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 12,
+          "example": "REVELADO"
+        },
+        "fato1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 34,
+          "example": "Os juros passam de"
+        },
+        "oculto1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 24,
+          "example": "400% ao ano"
+        },
+        "fato2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 34,
+          "example": "O seguro vem embutido"
+        },
+        "oculto2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 24,
+          "example": "sem você pedir"
+        },
+        "fato3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 34,
+          "example": "Dá para cancelar em"
+        },
+        "oculto3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 24,
+          "example": "uma única ligação"
+        }
+      }
+    },
+    {
+      "id": "duelo-vs-01",
+      "name": "Duelo VS",
+      "description": "Duas metades colidem com flash; o VS crava no meio e as barras de comparação crescem.",
+      "use_when": "Comparar duas opções, marcas, épocas ou hábitos por um número.",
+      "tags": [
+        "comparacao",
+        "versus",
+        "duelo",
+        "dado",
+        "barras"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "criterio": {
+          "type": "text",
+          "required": true,
+          "max_chars": 36,
+          "example": "Quanto custa por mês"
+        },
+        "nome_a": {
+          "type": "text",
+          "required": true,
+          "max_chars": 24,
+          "example": "Carro próprio"
+        },
+        "valor_a": {
+          "type": "text",
+          "required": true,
+          "max_chars": 9,
+          "example": "R$ 2.400"
+        },
+        "nome_b": {
+          "type": "text",
+          "required": true,
+          "max_chars": 24,
+          "example": "Só aplicativo"
+        },
+        "valor_b": {
+          "type": "text",
+          "required": true,
+          "max_chars": 9,
+          "example": "R$ 900"
+        }
+      }
+    },
+    {
+      "id": "escala-gigante-01",
+      "name": "Escala gigante",
+      "description": "Um ponto minúsculo no meio da tela e, de baixo, sobe a curva de um corpo tão grande que não cabe no quadro.",
+      "use_when": "Comparar tamanhos absurdos: planeta x estrela, célula x corpo, cidade x país; quantos de um cabem no outro.",
+      "tags": [
+        "ciencia",
+        "espaco",
+        "escala",
+        "comparacao",
+        "tamanho"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "numero": {
+          "type": "text",
+          "required": true,
+          "max_chars": 11,
+          "example": "1,3 milhão"
+        },
+        "frase": {
+          "type": "text",
+          "required": true,
+          "max_chars": 60,
+          "example": "de Terras caberiam dentro do Sol"
+        },
+        "pequeno": {
+          "type": "text",
+          "required": true,
+          "max_chars": 14,
+          "example": "Terra"
+        },
+        "grande": {
+          "type": "text",
+          "required": true,
+          "max_chars": 19,
+          "example": "O Sol"
+        }
+      }
+    },
+    {
+      "id": "ficha-policial-01",
+      "name": "Ficha policial",
+      "description": "Flash de câmera, foto de fichamento diante da régua de altura e placa com nome e data; o fato-chave entra embaixo.",
+      "use_when": "True crime: apresentar o criminoso, suspeito ou vítima com foto, nome, data e um fato marcante.",
+      "tags": [
+        "true-crime",
+        "ficha",
+        "suspeito",
+        "perfil",
+        "caso"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "foto": {
+          "type": "image",
+          "required": true,
+          "aspect": "3:4"
+        },
+        "nome": {
+          "type": "text",
+          "required": true,
+          "max_chars": 24,
+          "example": "Frank Abagnale"
+        },
+        "registro": {
+          "type": "text",
+          "required": true,
+          "max_chars": 24,
+          "example": "Preso em 12/05/1969"
+        },
+        "fato": {
+          "type": "text",
+          "required": true,
+          "max_chars": 64,
+          "example": "Fingiu ser piloto e médico antes dos 21 anos"
+        }
+      }
+    },
+    {
+      "id": "fita-vhs-01",
+      "name": "Fita VHS encontrada",
+      "description": "Tela de fita VHS com REC piscando, cantos de visor e faixa de tracking rolando; a frase mais forte surge com um tranco e o relógio da gravação segue correndo.",
+      "use_when": "Gravação, testemunho ou registro estranho em história de mistério/terror; o momento em que algo foi filmado.",
+      "tags": [
+        "misterio",
+        "terror",
+        "gravacao",
+        "vhs",
+        "evidencia"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "frase": {
+          "type": "text",
+          "required": true,
+          "max_chars": 62,
+          "example": "A câmera continuou gravando depois que todos saíram"
+        },
+        "data": {
+          "type": "text",
+          "required": true,
+          "max_chars": 11,
+          "example": "NOV 3 1994"
+        },
+        "hora": {
+          "type": "text",
+          "required": true,
+          "max_chars": 8,
+          "example": "03:17:42"
+        }
+      }
+    },
+    {
+      "id": "foguete-decolagem-01",
+      "name": "Foguete decolando",
+      "description": "Foguete sobe da nuvem de fumaça no canto direito; o número da missão fica cravado no alto e o fato ao lado do rastro.",
+      "use_when": "Marca de velocidade, distância, custo ou recorde de uma missão espacial, lançamento ou invenção que 'decolou'.",
+      "tags": [
+        "ciencia",
+        "espaco",
+        "foguete",
+        "recorde",
+        "missao"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "dado": {
+          "type": "text",
+          "required": true,
+          "max_chars": 11,
+          "example": "40.000 km/h"
+        },
+        "frase": {
+          "type": "text",
+          "required": true,
+          "max_chars": 70,
+          "example": "foi a velocidade da Apollo 10 na volta, a maior já feita por humanos"
+        },
+        "missao": {
+          "type": "text",
+          "required": true,
+          "max_chars": 22,
+          "example": "Apollo 10 · 1969"
+        }
+      }
+    },
+    {
+      "id": "grafico-queda-01",
+      "name": "Gráfico que despenca",
+      "description": "Linha de preço sobe, faz o topo e despenca; selo com a queda crava no ponto final.",
+      "use_when": "Algo que subiu e caiu forte: ação, moeda, cripto, empresa, preço, bolha. Exige a variação.",
+      "tags": [
+        "financas",
+        "grafico",
+        "queda",
+        "bolha",
+        "investimento"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 40,
+          "example": "A ação que todo mundo comprou no topo"
+        },
+        "variacao": {
+          "type": "text",
+          "required": true,
+          "max_chars": 6,
+          "example": "-72%"
+        },
+        "inicio": {
+          "type": "text",
+          "required": true,
+          "max_chars": 10,
+          "example": "jan/2021"
+        },
+        "fim": {
+          "type": "text",
+          "required": true,
+          "max_chars": 10,
+          "example": "dez/2023"
+        },
+        "nota": {
+          "type": "text",
+          "required": true,
+          "max_chars": 60,
+          "example": "Em dois anos, R$ 10 mil viraram R$ 2.800"
+        }
+      }
+    },
+    {
+      "id": "iceberg-mergulho-01",
+      "name": "Iceberg em mergulho",
+      "description": "A câmera mergulha da ponta visível do iceberg até a verdade escondida debaixo d'água.",
+      "use_when": "Contrastar o que todo mundo vê com a causa ou o custo escondido.",
+      "tags": [
+        "iceberg",
+        "verdade",
+        "bastidores",
+        "profundidade",
+        "contraste"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "ponta": {
+          "type": "text",
+          "required": true,
+          "max_chars": 40,
+          "example": "O que você vê: o carro novo"
+        },
+        "camada": {
+          "type": "text",
+          "required": true,
+          "max_chars": 40,
+          "example": "O que quase ninguém comenta"
+        },
+        "verdade": {
+          "type": "text",
+          "required": true,
+          "max_chars": 68,
+          "example": "60 parcelas e o seguro atrasado"
+        }
+      }
+    },
+    {
+      "id": "lanterna-escuro-01",
+      "name": "Lanterna no escuro",
+      "description": "Porta aberta para um cômodo escuro; o facho da lanterna varre a parede, acha marcas riscadas e para em cima da frase escondida.",
+      "use_when": "Revelar o detalhe perturbador de uma história de terror ou mistério: o que foi achado, escrito ou visto no escuro.",
+      "tags": [
+        "terror",
+        "misterio",
+        "revelacao",
+        "escuro",
+        "achado"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "frase": {
+          "type": "text",
+          "required": true,
+          "max_chars": 52,
+          "example": "Os riscos na parede eram uma contagem"
+        },
+        "pista": {
+          "type": "text",
+          "required": true,
+          "max_chars": 31,
+          "example": "porão da casa, 1987"
+        }
+      }
+    },
+    {
+      "id": "linha-tempo-descida-01",
+      "name": "Linha do tempo em descida",
+      "description": "Caminho se desenha e a câmera desce por três marcos com ícones.",
+      "use_when": "História, evolução ou sequência de três momentos em ordem.",
+      "tags": [
+        "linha-do-tempo",
+        "historia",
+        "sequencia",
+        "marcos",
+        "passos"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 40,
+          "example": "Como o dinheiro virou número"
+        },
+        "data1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 10,
+          "example": "1994"
+        },
+        "marco1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 52,
+          "example": "A moeda nova segura a inflação"
+        },
+        "data2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 10,
+          "example": "2008"
+        },
+        "marco2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 52,
+          "example": "Uma crise derruba os mercados"
+        },
+        "data3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 10,
+          "example": "2020"
+        },
+        "marco3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 52,
+          "example": "Pagar vira um toque no celular"
+        }
+      }
+    },
+    {
+      "id": "lupa-detalhe-01",
+      "name": "Lupa no detalhe",
+      "description": "Lupa passeia pela foto, para num ponto e amplia o detalhe que ninguém nota; etiqueta explica embaixo.",
+      "use_when": "Mostrar um detalhe escondido numa foto (objeto, lugar, obra) e explicar em uma frase.",
+      "tags": [
+        "curiosidade",
+        "foto",
+        "detalhe",
+        "lupa",
+        "observacao"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 40,
+          "example": "Ninguém repara nisso na nota de 100"
+        },
+        "foto": {
+          "type": "image",
+          "required": true,
+          "aspect": "1:1"
+        },
+        "detalhe": {
+          "type": "text",
+          "required": true,
+          "max_chars": 52,
+          "example": "Uma marca d'água que só aparece contra a luz"
+        }
+      }
+    },
+    {
+      "id": "mural-pistas-01",
+      "name": "Mural de pistas",
+      "description": "Quadro de investigação: foto do caso no centro, três pistas pregadas e fios vermelhos ligando tudo.",
+      "use_when": "True crime ou mistério: apresentar o caso com uma foto e três pistas, suspeitos ou fatos-chave.",
+      "tags": [
+        "true-crime",
+        "investigacao",
+        "pistas",
+        "mistério",
+        "caso"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 36,
+          "example": "O desaparecimento de 1998"
+        },
+        "foto": {
+          "type": "image",
+          "required": true,
+          "aspect": "1:1"
+        },
+        "pista1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 30,
+          "example": "Porta trancada por dentro"
+        },
+        "pista2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 30,
+          "example": "O cachorro não latiu"
+        },
+        "pista3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 30,
+          "example": "Última ligação às 23h14"
+        }
+      }
+    },
+    {
+      "id": "notificacoes-revelacao-01",
+      "name": "Notificações com revelação",
+      "description": "Notificações de celular empilham e a última, gigante, empurra todas com a revelação.",
+      "use_when": "Sequência de sinais, avisos ou acontecimentos que termina em uma virada.",
+      "tags": [
+        "notificacao",
+        "celular",
+        "revelacao",
+        "virada",
+        "lista"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "app": {
+          "type": "text",
+          "required": true,
+          "max_chars": 16,
+          "example": "Seu banco"
+        },
+        "aviso1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 60,
+          "example": "Compra aprovada de R$ 39,90"
+        },
+        "aviso2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 60,
+          "example": "Mais uma compra de R$ 54,00"
+        },
+        "aviso3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 60,
+          "example": "Seu limite está quase no fim"
+        },
+        "revelacao": {
+          "type": "text",
+          "required": true,
+          "max_chars": 70,
+          "example": "Você paga 7 assinaturas que nem lembra"
+        }
+      }
+    },
+    {
+      "id": "pergaminho-selado-01",
+      "name": "Pergaminho selado",
+      "description": "Pergaminho desenrola de cima para baixo mostrando o ano e o fato; selo de cera crava no pé.",
+      "use_when": "Fato histórico ligado a uma data: tratado, decreto, fundação, descoberta, o dia em que algo mudou.",
+      "tags": [
+        "historia",
+        "data",
+        "ano",
+        "documento",
+        "decreto"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "ano": {
+          "type": "text",
+          "required": true,
+          "max_chars": 9,
+          "example": "1888"
+        },
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 44,
+          "example": "A Lei Áurea é assinada"
+        },
+        "fato": {
+          "type": "text",
+          "required": true,
+          "max_chars": 110,
+          "example": "Foram só duas linhas de texto, e o Brasil virou o último país das Américas a abolir a escravidão."
+        }
+      }
+    },
+    {
+      "id": "pilhas-moedas-01",
+      "name": "Pilhas de moedas",
+      "description": "Três pilhas de moedas crescem moeda a moeda, cada vez mais altas; o valor de cada uma aparece no topo.",
+      "use_when": "Mostrar dinheiro crescendo em três marcos (juros compostos, aporte mensal, 1, 10 e 30 anos). O último valor deve ser o maior.",
+      "tags": [
+        "financas",
+        "juros",
+        "investimento",
+        "crescimento",
+        "moedas"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 40,
+          "example": "R$ 200 por mês investidos a 1% ao mês"
+        },
+        "marco1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 9,
+          "example": "5 anos"
+        },
+        "valor1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 10,
+          "example": "R$ 16 mil"
+        },
+        "marco2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 9,
+          "example": "15 anos"
+        },
+        "valor2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 10,
+          "example": "R$ 99 mil"
+        },
+        "marco3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 9,
+          "example": "30 anos"
+        },
+        "valor3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 10,
+          "example": "R$ 699 mil"
+        }
+      }
+    },
+    {
+      "id": "podio-top3-01",
+      "name": "Pódio top 3",
+      "description": "Degraus do pódio sobem do chão (3º, 2º, 1º); nomes pousam em cima e o troféu crava no primeiro lugar.",
+      "use_when": "Fechar um ranking mostrando os três primeiros de uma vez (top 3, ganhadores, maiores de algo).",
+      "tags": [
+        "ranking",
+        "top",
+        "podio",
+        "vencedor",
+        "lista"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 36,
+          "example": "Os países que mais tomam café"
+        },
+        "nome1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 15,
+          "example": "Finlândia"
+        },
+        "nome2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 15,
+          "example": "Noruega"
+        },
+        "nome3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 15,
+          "example": "Islândia"
+        }
+      }
+    },
+    {
+      "id": "posicao-escada-01",
+      "name": "Posição na escada",
+      "description": "Marcador desce a escada do 5 ao 1 até a posição atual; o número gigante gira como um placar e para; nome e motivo entram ao lado.",
+      "use_when": "Cada item de um top 5 (contagem regressiva): posição, nome do item e por que ele está ali.",
+      "tags": [
+        "ranking",
+        "top5",
+        "contagem",
+        "posicao",
+        "lista"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "posicao": {
+          "type": "text",
+          "required": true,
+          "max_chars": 1,
+          "example": "3"
+        },
+        "item": {
+          "type": "text",
+          "required": true,
+          "max_chars": 30,
+          "example": "A Grande Muralha"
+        },
+        "motivo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 70,
+          "example": "Levou mais de dois mil anos para ficar pronta"
+        }
+      }
+    },
+    {
+      "id": "raio-x-anotado-01",
+      "name": "Raio-X anotado",
+      "description": "Linha de scan varre a foto, vira raio-X e revela três anotações ligadas por traços.",
+      "use_when": "Mostrar o que há por trás de um objeto, cena ou produto: três detalhes escondidos em uma foto.",
+      "tags": [
+        "foto",
+        "analise",
+        "detalhes",
+        "bastidores",
+        "scan"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 48,
+          "example": "O que tem por trás da água engarrafada"
+        },
+        "foto": {
+          "type": "image",
+          "required": true,
+          "aspect": "9:16"
+        },
+        "nota1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 36,
+          "example": "Enche 400 garrafas por minuto"
+        },
+        "nota2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 36,
+          "example": "Uma pessoa cuida da linha toda"
+        },
+        "nota3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 36,
+          "example": "O plástico custa mais que a água"
+        }
+      }
+    },
+    {
+      "id": "recibo-impresso-01",
+      "name": "Recibo impresso",
+      "description": "Cupom sai da impressora item a item e o total gira até parar.",
+      "use_when": "Somar gastos, custos escondidos ou qualquer conta com quatro parcelas e um total.",
+      "tags": [
+        "recibo",
+        "gastos",
+        "dinheiro",
+        "soma",
+        "lista"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 22,
+          "example": "Um café por dia"
+        },
+        "item1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 26,
+          "example": "Café na padaria"
+        },
+        "preco1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 11,
+          "example": "R$ 7,50"
+        },
+        "item2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 26,
+          "example": "Pão de queijo"
+        },
+        "preco2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 11,
+          "example": "R$ 6,00"
+        },
+        "item3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 26,
+          "example": "Taxa do aplicativo"
+        },
+        "preco3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 11,
+          "example": "R$ 4,90"
+        },
+        "item4": {
+          "type": "text",
+          "required": true,
+          "max_chars": 26,
+          "example": "Gorjeta"
+        },
+        "preco4": {
+          "type": "text",
+          "required": true,
+          "max_chars": 11,
+          "example": "R$ 2,00"
+        },
+        "rotulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 17,
+          "example": "Total no mês"
+        },
+        "total": {
+          "type": "text",
+          "required": true,
+          "max_chars": 12,
+          "example": "R$ 612,00"
+        }
+      }
+    },
+    {
+      "id": "rota-travessia-01",
+      "name": "Rota da travessia",
+      "description": "Carta náutica: a rota tracejada se desenha do ponto de partida até a bandeira de chegada, com o navio navegando por ela.",
+      "use_when": "Viagem, expedição, conquista ou migração histórica com origem e destino; também fuga, invasão ou rota comercial.",
+      "tags": [
+        "historia",
+        "viagem",
+        "mapa",
+        "rota",
+        "expedicao"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 48,
+          "example": "A viagem que mudou o mapa do mundo"
+        },
+        "origem": {
+          "type": "text",
+          "required": true,
+          "max_chars": 22,
+          "example": "Lisboa"
+        },
+        "destino": {
+          "type": "text",
+          "required": true,
+          "max_chars": 22,
+          "example": "Calicute, Índia"
+        },
+        "dado": {
+          "type": "text",
+          "required": true,
+          "max_chars": 34,
+          "example": "10 meses e 4 mil léguas no mar"
+        }
+      }
+    },
+    {
+      "id": "terminal-resultado-01",
+      "name": "Terminal com resultado",
+      "description": "Comando digitado em um terminal, log rola e o resultado explode em destaque.",
+      "use_when": "Tecnologia, IA, programação ou qualquer análise que termina em um veredito forte.",
+      "tags": [
+        "terminal",
+        "tecnologia",
+        "codigo",
+        "analise",
+        "resultado"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "comando": {
+          "type": "text",
+          "required": true,
+          "max_chars": 34,
+          "example": "analisar meus gastos"
+        },
+        "log1": {
+          "type": "text",
+          "required": true,
+          "max_chars": 38,
+          "example": "Lendo 214 transações"
+        },
+        "log2": {
+          "type": "text",
+          "required": true,
+          "max_chars": 38,
+          "example": "Separando assinaturas"
+        },
+        "log3": {
+          "type": "text",
+          "required": true,
+          "max_chars": 38,
+          "example": "Comparando com o ano passado"
+        },
+        "resultado": {
+          "type": "text",
+          "required": true,
+          "max_chars": 42,
+          "example": "R$ 312 por mês jogados fora"
+        }
+      }
+    },
+    {
+      "id": "velocimetro-limite-01",
+      "name": "Velocímetro no limite",
+      "description": "Ponteiro sobe até o número-chave, bate e treme; veredito embaixo.",
+      "use_when": "Um número que mede intensidade, percentual, risco ou velocidade dentro de uma escala conhecida.",
+      "tags": [
+        "dado",
+        "numero",
+        "percentual",
+        "risco",
+        "medidor"
+      ],
+      "ratio": "9:16",
+      "kinds": [
+        "image",
+        "video"
+      ],
+      "slots": {
+        "titulo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 48,
+          "example": "Quanto do seu salário já está comprometido?"
+        },
+        "valor": {
+          "type": "text",
+          "required": true,
+          "max_chars": 5,
+          "example": "87"
+        },
+        "maximo": {
+          "type": "text",
+          "required": true,
+          "max_chars": 5,
+          "example": "100"
+        },
+        "unidade": {
+          "type": "text",
+          "required": true,
+          "max_chars": 22,
+          "example": "por cento"
+        },
+        "veredito": {
+          "type": "text",
+          "required": true,
+          "max_chars": 56,
+          "example": "Você já passou da zona de perigo"
+        }
+      }
+    }
+  ]
 }

@@ -1,0 +1,82 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+@font-face{font-family:L;src:url({{ asset(fonts.label) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:1280px;position:relative}
+svg{display:block}
+#barra{position:absolute;left:0;top:20px;width:936px;height:150px;box-sizing:border-box;border-radius:75px;border:7px solid {{ colors.fg }};display:flex;align-items:center;gap:28px;padding:0 44px;color:{{ colors.fg }}}
+#campo{flex:1;min-width:0;height:100%;display:flex;align-items:center;font:46px/1.2 L;white-space:nowrap}
+#cursor{display:inline-block;width:6px;height:60px;margin-left:6px;background:{{ colors.accent }}}
+.sug{position:absolute;left:0;width:936px;height:150px;box-sizing:border-box;display:flex;align-items:center;gap:30px;padding:0 44px;border-radius:36px;background:{{ colors.surface }};color:{{ colors.fg }};font:38px/1.22 B}
+.sug span{min-width:0;overflow-wrap:anywhere}
+.sug svg{flex:none}
+#cartao{position:absolute;left:0;top:220px;width:936px;height:650px;box-sizing:border-box;border-radius:48px;background:{{ colors.accent }};color:{{ colors.on_accent }};display:flex;align-items:center;justify-content:center;text-align:center;padding:56px;font:92px/1.14 T;overflow-wrap:anywhere}
+#resp{position:absolute;left:30px;width:876px;top:930px;height:300px;display:flex;align-items:center;justify-content:center;text-align:center;font:54px/1.28 L;color:{{ colors.fg }};overflow-wrap:anywhere}
+#mao{position:absolute;left:0;top:0;z-index:5}
+#anel{position:absolute;width:120px;height:120px;margin:-60px 0 0 -60px;border-radius:50%;border:8px solid {{ colors.accent }};box-sizing:border-box;z-index:4}
+</style></head><body><div id="__root">
+<div id="barra"><svg width="60" height="60" viewBox="0 0 24 24" fill="none" stroke="{{ colors.fg }}" stroke-width="2.800" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg><div id="campo"><span id="dig">{{ busca }}</span><span id="cursor"></span></div></div>
+{% for s in [sugestao1, escolhida, sugestao3] %}<div class="sug" data-i="{{ loop.index0 }}" data-overlap><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="{{ colors.fg }}" stroke-width="2.600" stroke-linecap="round"><circle cx="10" cy="10" r="7"/><path d="m16 16 5 5"/></svg><span>{{ s }}</span></div>{% endfor %}
+<div id="cartao" data-overlap><span>{{ escolhida }}</span></div>
+<div id="resp"><span>{{ resposta }}</span></div>
+<div id="anel"></div>
+<svg id="mao" width="120" height="140" viewBox="0 0 24 28"><path d="M3 2v20l5.500-5 3.500 8.500 4-1.700-3.500-8.300H20z" fill="{{ colors.fg }}" stroke="{{ colors.bg }}" stroke-width="1.600" stroke-linejoin="round"/></svg>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const BUSCA = {{ busca|tojson }};
+const sugs = [...document.querySelectorAll('.sug')];
+function fit() {
+  const aj = (e, b, ok) => { let s = b; e.style.fontSize = s + 'px'; while (s > 31 && !ok()) e.style.fontSize = --s + 'px'; };
+  const d = $('dig'), keep = d.textContent; d.textContent = BUSCA; aj($('campo'), 46, () => d.offsetWidth <= $('campo').clientWidth - 20); d.textContent = keep;
+  sugs.forEach(x => aj(x, 38, () => x.querySelector('span').offsetHeight <= 130));
+  aj($('cartao'), 92, () => $('cartao').firstElementChild.offsetHeight <= 530);
+  aj($('resp'), 54, () => $('resp').firstElementChild.offsetHeight <= 290);
+}
+const clamp = x => Math.min(1, Math.max(0, x));
+const out = x => 1 - Math.pow(1 - x, 3);
+const io = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const CLIQUE = 1.12, Y = [200, 366, 532];
+window.onFrame = t => {
+  const still = window.DURATION === undefined;
+  const n = still ? BUSCA.length : Math.max(Math.min(4, BUSCA.length), Math.round(BUSCA.length * clamp(t / .5)));
+  $('dig').textContent = BUSCA.slice(0, n);
+  $('cursor').style.opacity = still || t < .55 || (t % 1) < .55 ? 1 : 0;
+  const m = still ? 1 : io(clamp((t - CLIQUE - .08) / .42));      // linha escolhida -> cartão
+  sugs.forEach((s, i) => {
+    const k = still ? 1 : out(clamp((t - (.4 + i * .09)) / .22));
+    s.style.top = Y[i] + 'px';
+    let o = k, x = 0;
+    if (i !== 1) { const f = still ? 1 : clamp((t - CLIQUE) / .2); o = k * (1 - f); x = (i ? 1 : -1) * 120 * f; }
+    else o = still ? 0 : (m > .001 ? 0 : k);
+    s.style.opacity = o; s.style.visibility = o < .01 ? 'hidden' : 'visible';
+    s.style.transform = `translate(${x}px,${(1 - k) * -34}px)`;
+    const sel = i === 1 && !still && t > .98;
+    s.style.background = sel ? '{{ colors.accent }}' : '{{ colors.surface }}';
+    s.style.color = sel ? '{{ colors.on_accent }}' : '{{ colors.fg }}';
+  });
+  const c = $('cartao');
+  c.style.opacity = m > .001 ? 1 : 0; c.style.visibility = m > .001 ? 'visible' : 'hidden';
+  c.style.top = (366 + (220 - 366) * m) + 'px'; c.style.height = (150 + 500 * m) + 'px';
+  c.style.borderRadius = (36 + 12 * m) + 'px';
+  c.firstElementChild.style.opacity = clamp((m - .45) / .4);
+  c.firstElementChild.style.transform = `scale(${.8 + .2 * m})`;
+  const sobe = still || t < 2 ? 0 : Math.sin((t - 2) * 1.5) * 8 * clamp(t - 2);
+  c.style.transform = `translateY(${sobe}px)`;
+  const r = still ? 1 : out(clamp((t - 1.55) / .35));
+  $('resp').style.opacity = r; $('resp').style.visibility = r < .01 ? 'hidden' : 'visible';
+  $('resp').style.transform = `translateY(${(1 - r) * 50}px)`;
+  const p = out(clamp((t - .6) / .46)), sai = clamp((t - CLIQUE - .15) / .35);
+  const mx = 900 - 330 * p + 500 * sai, my = 900 - 450 * p + 260 * sai;
+  const aperta = !still && Math.abs(t - CLIQUE) < .09 ? .82 : 1;
+  $('mao').style.transform = `translate(${mx}px,${my}px) scale(${aperta})`;
+  $('mao').style.opacity = still || t < .6 || sai >= 1 ? 0 : 1;
+  const a = still ? 1 : clamp((t - CLIQUE) / .35);
+  $('anel').style.left = '585px'; $('anel').style.top = '458px';
+  $('anel').style.transform = `scale(${.3 + 2 * out(a)})`;
+  $('anel').style.opacity = still || t < CLIQUE || a >= 1 ? 0 : 1 - a;
+};
+fit(); onFrame(window.DURATION || 600);
+document.fonts.ready.then(() => { fit(); onFrame(window.DURATION || 600); });
+</script></body></html>
