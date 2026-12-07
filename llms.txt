@@ -1,0 +1,16 @@
+# Video Maker API
+
+> API que transforma um pedido JSON em vídeo (MP4) ou imagem (PNG) e publica no YouTube e Instagram. Narração, legendas, IA, música, efeitos e render ficam a cargo da API.
+
+## Para integrar
+
+- [Integração](docs/integracao.md): autenticação, fluxo, exemplo completo, status e erros. Comece aqui.
+- [Pedido de conteúdo](docs/content-request.md): schema completo do `POST /contents`.
+- [Templates](templates/README.md): cenas prontas para preencher o pedido.
+- OpenAPI: `GET /openapi.json` (Swagger em `/docs`) na API em execução.
+
+## Detalhes
+
+- [API de conteúdos](docs/api-contents.md): jobs, motion, preview, limites de texto, tema da marca.
+- [Arquitetura](docs/arquitetura.md): módulos, jobs, storage e banco.
+- [Publicação no Instagram](docs/publicacao-instagram.md): operação do publisher.
