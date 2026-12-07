@@ -49,7 +49,8 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - **Preview de 3 quadros** (`preview_keys` nas cenas).
 - **Thumbnail filha**: conteúdo com `parent_id`.
 - **Publicações**: YouTube e Instagram na API (`api/app/publications/`: criar, editar, cancelar, `approval`; worker com clientes fake nos testes). Tokens das contas criptografados (`api/app/core/crypto.py`). YouTube testado nos 4 canais.
-- **publisher/**: Cloudflare Worker (D1, R2, cron) que publica no Instagram, com testes. Deploy e teste real no Instagram: não confirmados.
+- **publisher/**: Cloudflare Worker (D1, R2, cron) que publica no Instagram, com testes. Publicado na Cloudflare e testado com um Reels real em 2026-12-07 (ver `docs/publicacao-instagram.md`).
+- **Modo imagem** no fluxo único: `prepare` → `render_image` → PNG pelo studio (conteúdos `image` renderizados no banco).
 - **Tema da marca**: `GET/PUT /brand/theme` com validação.
 - **Templates 9:16** em `templates/` (~71), agentes `template-designer`/`template-animator` e skills.
 
@@ -60,10 +61,9 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 ## Próximos passos
 Ainda falta para substituir o legado (verificado no código em 2026-12-07):
 1. **Endpoints isolados dos geradores**: os geradores existem (`api/app/generators/`), mas não há rota (só assets, brands, contents, publications).
-2. **Performance do render no `studio/`**: o trabalho de performance feito foi só no `_videomaker`.
-3. **Modo imagem**: redesenhar dentro do fluxo único (continua o caminho antigo em `contents/service.py`).
+2. **Performance do render no `studio/`**: o principal do legado já está no studio (filtergraph ffmpeg, legendas ASS/libass, `xfade`, motion por expressão, concat e mux com `-c copy`, `render_ms`/`preview_ms` por cena). Falta: cenas em paralelo (worker roda 1 job por vez) e checagem de disco antes de render longo.
+3. **Recorte com foco no rosto** (`focus: "face"` do legado): não existe no fluxo novo.
 4. **Registro de chamadas de IA e de execuções de render** (`app_ai_generations`, `app_render_runs`): não criados.
-5. **Instagram**: confirmar deploy do publisher e teste real.
 
 ## Como um conteúdo é produzido (visão aprovada pelo usuário)
 

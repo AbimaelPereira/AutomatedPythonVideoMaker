@@ -85,6 +85,8 @@ Validação do `POST /posts`:
 
 ## Deploy manual (usuário)
 
+Primeiro deploy feito em 2026-12-07 (passos abaixo só para recriar). Operação: `docs/publicacao-instagram.md`.
+
 1. `cd publisher && npm install && npx wrangler login`
 2. `npx wrangler d1 create publisher` → copiar o `database_id` para `wrangler.toml`.
 3. `npx wrangler d1 migrations apply publisher --remote`
