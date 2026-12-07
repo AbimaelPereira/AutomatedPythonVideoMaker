@@ -1,4 +1,4 @@
-"""`studio layout`: relatório de onde cada elemento ficou (contrato 2026-12-03-text-limits-layout-report, 3.4).
+"""`studio layout`: relatório de onde cada elemento ficou.
 
 Chama os mesmos `build` dos elementos com `strict=False`: texto que não cabe vira `fits=false` em vez de erro.
 Não roda o ffmpeg nem grava saída (só rasters no work_dir). `rect` = pose de repouso (sem motion/animação).

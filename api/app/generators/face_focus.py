@@ -1,4 +1,4 @@
-"""Ponto de foco (rosto) de uma mídia para o crop `focus: "face"` (contrato 2026-12-07, seção 3.4).
+"""Ponto de foco (rosto) de uma mídia para o crop `focus: "face"`.
 
 Haar cascade do OpenCV (`haarcascade_frontalface_default.xml`). Qualquer falha ou zero rostos -> None (crop central)."""
 

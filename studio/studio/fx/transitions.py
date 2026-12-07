@@ -1,4 +1,4 @@
-"""Transições (contrato 2026-11-28-transitions): catálogo `xfade`, mistura entre cenas e intro/outro contra cor.
+"""Transições: catálogo `xfade`, mistura entre cenas e intro/outro contra cor.
 
 Nomes = transições do filtro `xfade` do ffmpeg 4.4 (+ `hblur`; `zoomin` não existe no 4.4) e as de câmera de `camera.py`.
 `EDGE_CATALOG` = só xfade (intro/outro).

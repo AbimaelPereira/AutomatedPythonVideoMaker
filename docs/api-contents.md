@@ -1,7 +1,7 @@
-# API de conteúdos (estado atual)
+# API de conteúdos
 
 Fluxo ponta a ponta funciona: `prepare` é real (gera TTS, IA, remote_asset, html/icon e grava o `resolved`); o render (`preview`, `render_*`, `concat_video`, `mux`) chama a CLI do `studio/` (`FAKE_STUDIO=1` = marcadores).
-Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`: `docs/contracts/2026-11-27-prepare-resolved.md`.
+Pedido: `docs/content-request.md`. Schema do `resolved`: `api/app/contents/resolved.py`.
 
 ## Endpoints (Bearer token; marca vem do token)
 
@@ -11,8 +11,8 @@ Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`:
 | `GET` | `/contents/{uid}` | Status derivado dos jobs: `steps` por etapa, `scenes[]`, chaves de saída. Outra marca -> 404. |
 | `PUT` | `/contents/{uid}/scenes/{position}` | Refaz cena. Body `{request: Scene\|null, force}`. Mesmo hash sem `force` -> `replanned: false`. Job `running` -> 409. |
 | `POST` | `/contents/{uid}/approve` | Sem body. Só `preview_mode=approve`: grava `approved_at` nas cenas pendentes, libera `render_video`. 200 `ContentStatus`; 409 se não usa aprovação, nada a aprovar ou preview de alguma cena ainda não `done` (nada é aprovado). |
-| `GET` | `/assets` | Lista chaves de asset (já existia). |
-| `POST`/`GET`/`PATCH` | `/contents/{uid}/publications[...]`, `/contents/{uid}/release` | Publicações YouTube/Instagram: ver "Thumb e publicação" em `docs/contracts/content-request.md`. |
+| `GET` | `/assets` | Lista chaves de asset. |
+| `POST`/`GET`/`PATCH` | `/contents/{uid}/publications[...]`, `/contents/{uid}/release` | Publicações YouTube/Instagram: ver "Thumb e publicação" em `docs/content-request.md`. |
 
 ## Jobs
 
@@ -35,7 +35,6 @@ Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`:
 - `cd api && uv run python -m worker` (loop) ou `--once` (esvazia a fila e sai).
 - Claim com `FOR UPDATE SKIP LOCKED`; executores em `api/worker/executors.py`: `prepare` real (chama `app/contents/prepare.py`), os demais chamam `worker/studio.py` (`run_studio`; códigos 2/3/5 falham sem retry, 1/4 usam o retry normal; `job.error = "studio <cmd> exit <code>: <msg>"`). Storage local em `app/core/storage.py`, pasta `settings.STORAGE_DIR` (`storage/contents/{uid}/...`).
 - Falha simulada: env `FAKE_FAIL_JOB_TYPES=render_video`.
-- Para plugar o motor real: trocar os executores de `executors.py` mantendo chaves e colunas da tabela do plano.
 
 ## Código
 
@@ -57,32 +56,27 @@ Contrato do pedido: `docs/contracts/content-request.md`. Contrato do `resolved`:
 
 ## Pós-processamento da narração (`narration_fx`)
 
-Contratos: `docs/contracts/2026-11-30-narration-postprocess.md` e `-fixes.md`.
-
 - `settings.narration_fx = {silence_removal, voice_fx}`; herança marca → request → capítulo → cena; `null` desliga; proibido em `type=image` (422). Fica fora de `tts` porque `_merge_tts` descarta o herdado ao trocar de provider.
 - `silence_removal`: `preset` `tight` {-45 dB, 600 ms, keep 80} · `normal` {-50, 900, 110} · `relaxed` {-55, 1500, 140}; `threshold_db`/`min_silence_ms`/`keep_ms` sobrescrevem (`defaults.SILENCE_PRESETS`).
 - `voice_fx`: `pitch_shift` (fator; asetrate+atempo, preserva duração; 1.0 = desligado) e `compressor` (número = ratio, ou objeto; `defaults.COMPRESSOR_DEFAULTS`).
 - Ordem em `tts.narrate`: sintetiza → `narration.raw.<ext>` → silêncio → voice_fx → `narration.wav` → timestamps. edge/polly: palavras remapeadas por `remap_words` (sempre limitadas à duração final); google/kokoro/local_file: Whisper no áudio final.
-- Sem fx ativo: igual ao antigo (`narration.<ext>`, sem raw/wav); `narration_fx` nunca vai para o `resolved`. `local_file`: original do usuário nunca é sobrescrito (`raw_audio_key` = o próprio arquivo).
+- Sem fx ativo: `narration.<ext>`, sem raw/wav; `narration_fx` nunca vai para o `resolved`. `local_file`: original do usuário nunca é sobrescrito (`raw_audio_key` = o próprio arquivo).
 - `scene.duration_ms` = áudio final (+ quadros de intro/outro nas pontas). Studio sem mudança.
-- Validado manualmente com edge na marca `default` (conteúdo `01M8PAB5822RP6PWKCKDW3CQHY`): pausa removida, pitch aplicado.
 
 ## Decisões tomadas
 
-- Contrato vence o plano: superseded (não reset), retry 2×, imagem com N cenas.
 - `output.quality`: `low|medium|high`; `output` opcional (padrão `9:16`/`high`).
-- Placement no formato do motor antigo (ver contrato).
 - Defaults da marca não passam pela checagem de existência de assets.
 - `loc` do 422 de asset inexistente sem prefixo `body`; erros de schema do FastAPI trazem `body`.
 
 ## Motion por keyframes e counter (resolved v4; v5 acrescenta câmera, `text_reveal`, `highlight`)
 
-Contrato: `docs/contracts/2026-11-30-motion-keyframes.md`. Código: `app/contents/motion.py` (validação + resolução), `motion_presets.py` (presets de ação em tabela), `counter.py`, catálogos em `catalogs.py` (`EASINGS`, `SCENE_MOTION_TYPES`, `MOTION_PROPS`).
+Código: `app/contents/motion.py` (validação + resolução), `motion_presets.py` (presets de ação em tabela), `counter.py`, catálogos em `catalogs.py` (`EASINGS`, `SCENE_MOTION_TYPES`, `MOTION_PROPS`).
 
 - `motion` (cena e elemento): preset `{type, intensity}` (6 de cena) ou ações `{default_ease, default_duration, on_missing, visible, stagger_group|stagger, actions[]}`; atalho `motion: [ação, ...]`. Misturar `type` com `actions` -> 422.
 - Ação: `name, at, until, duration, ease, preset, tracks, hold, loop, sfx`. Track: 5 formas (`[de,para]`, `[v0..vn]`, `[[t,v]]`, `[[t,v,ease]]`, valor único). Tempo do keyframe: `0..1`/`"40%"` = fração da ação, `"0.2s"`/número > 1 = segundos. Valores: número ou `"Npx"|"N%"|"Nvw"|"Nvh"` (px/vw/vh só em x/y).
 - Âncoras (`at`/`until`/`visible`): segundos ou `{word, nth, word_index, phrase, sentence (1-based), after|at_end_of, offset, align: start|center|end}`. `on_missing`: `strict` (falha o prepare), `proportional` (default; espalha as âncoras não achadas ao longo da cena), `start` (t=0+offset), `skip` (descarta a ação e o sfx). `until`/`visible` não achados: usa duração/limites padrão.
-- Resolução: ease = key > ação > preset > `default_ease`; duração = ação > `until` > `default_duration` explícito > preset > 0.5 (`ken_burns_*` = até o fim da cena); ações na mesma prop: a que começa depois (empate: a declarada depois) vence só entre o seu 1º e último keyframe, e encerra o `loop` anterior no seu início (`docs/contracts/2026-11-30-motion-merge.md`); `hold:false` = keyframe de retorno à base +1 ms; `loop` = `{period, from, to}` por track (um sfx só); clamp em `[0, D]`; máx. 24 keys/track; `blur` só constante.
+- Resolução: ease = key > ação > preset > `default_ease`; duração = ação > `until` > `default_duration` explícito > preset > 0.5 (`ken_burns_*` = até o fim da cena); ações na mesma prop: a que começa depois (empate: a declarada depois) vence só entre o seu 1º e último keyframe, e encerra o `loop` anterior no seu início; `hold:false` = keyframe de retorno à base +1 ms; `loop` = `{period, from, to}` por track (um sfx só); clamp em `[0, D]`; máx. 24 keys/track; `blur` só constante.
 - Fundo da cena: só `zoom,x,y,rotation`, sem `visible`. `scene.motion.stagger` (s) = passo do `stagger_group` dos elementos (elemento k do grupo recebe `k*stagger`, somado às ações).
 - `sfx` da ação (`AssetKey` arquivo/pasta | `{source, volume, offset}` | `false`) e `sfx` do counter (`{source, on: start|each, volume}`) viram `scene.sfx` com `anchor: "motion"`/`"counter"`, depois do `sfx` do pedido (ordenados por `start_ms`). Pasta: `pick.pick_file(seed="{uid}|s{pos}|e{idx}|a{n}|sfx")`; fundo usa `bg` no lugar de `e{idx}`.
 - `counter`: `from`, `to`, `count_start` (âncora; default `visible.from`, `start`, 0), `duration`, `ease|easing`, `steps` (default `min(60, round(duration*30))`), `format {prefix,suffix,decimals,decimal,thousands}` (pt-BR por default); `visible`/`actions` na raiz = movidos para `motion`. Resolved: `{type:"counter", values:[{t,text}], font, font_size, color, background_color, padding, radius, ...}`; textos repetidos em sequência são fundidos. Proibido em `type=image`.
@@ -90,15 +84,15 @@ Contrato: `docs/contracts/2026-11-30-motion-keyframes.md`. Código: `app/content
 
 ## Preview de 3 quadros
 
-Contrato: `docs/contracts/2026-12-03-preview-3-frames.md`. Só cenas de vídeo.
+Só cenas de vídeo.
 
 - Job `preview`: 3 `frame --scale 0.5 --t-ms N` (15%, 50%, 85% da cena, fora de intro/outro/emenda; `executors.preview_times`, fps em `catalogs.STUDIO_FPS`). Cena curta demais: os 3 no meio.
 - Chaves: `contents/{uid}/scenes/{NN}/preview-start.png`, `preview.png` (meio = `preview_key`), `preview-end.png`. `preview_ms` = soma.
-- `ContentStatus.scenes[].preview_keys` (linha antiga só com `preview_key` -> `[preview_key]`). Refazer a cena zera ambos.
+- `ContentStatus.scenes[].preview_keys`. Refazer a cena zera ambos.
 
 ## Limites de texto
 
-Contrato: `docs/contracts/2026-12-03-text-limits-layout-report.md`. Campos em `docs/contracts/content-request.md`.
+Campos em `docs/content-request.md`.
 
 - `max_lines`, `min_font_size`, `max_height` vão ao `resolved` só quando informados (sem default).
 - `text_overflow` (studio, código 2): job falha sem retry; `scene.error` = `studio <cmd> exit 2: text_overflow: <msg>`.
@@ -106,7 +100,7 @@ Contrato: `docs/contracts/2026-12-03-text-limits-layout-report.md`. Campos em `d
 
 ## `progress_bar` (resolved v5)
 
-Contrato: `docs/contracts/2026-12-03-progress-bar.md`. Sem migration; versão do resolved continua 5.
+Sem migration; versão do resolved continua 5.
 
 - Só vídeo (`type=image` -> 422). No pedido, `start` é o início do enchimento (segundos ou âncora), não a entrada do elemento: no resolved vai em `start_t` e o `start` do elemento fica 0 (visibilidade: `motion.visible`).
 - `start_t` = `start` (`+` stagger do grupo) senão `motion.visible.from`, 0; clamp em `[0, D]`. Âncora não achada segue o `motion.on_missing` do elemento (default `proportional`; `strict` falha o prepare, não o POST).
@@ -116,7 +110,7 @@ Contrato: `docs/contracts/2026-12-03-progress-bar.md`. Sem migration; versão do
 
 ## Transições de câmera, `text_reveal`, `highlight` (resolved v5)
 
-Contrato: `docs/contracts/2026-12-02-whip-text-reveal.md`. Sem migration (tudo no JSON).
+Sem migration (tudo no JSON).
 
 - `transitions.type` (cena/capítulo/conteúdo) aceita os 13 xfade + `whip_up|down|left|right`, `zoom_in_through`, `zoom_out`, `diagonal` (`TRANSITION_TYPES`, 20). `intro/outro.type` só os 13 xfade (`TRANSITION_EDGE_TYPES`; câmera -> 422). Ambos espelham `CATALOG`/`EDGE_CATALOG` de `studio/studio/fx/transitions.py` (teste por `ast`).
 - `transitions.flash_frames` (int 0..2, default 0 em `defaults.TRANSITIONS`): só no nível do conteúdo (422 em capítulo/cena). O resolved leva `settings.transitions.flash_frames` só quando > 0; `render_transition` copia da cena A para o manifest (`flash_frames`, sempre presente).
@@ -126,7 +120,7 @@ Contrato: `docs/contracts/2026-12-02-whip-text-reveal.md`. Sem migration (tudo n
 
 ## Tema da marca (`/brand/theme`)
 
-Contrato: `docs/contracts/2026-12-04-brand-theme.md`. Código em `app/brands/`.
+Código em `app/brands/`.
 
 - `GET /brand/theme` -> `{"theme": ... | null}`; `PUT /brand/theme` (corpo `BrandTheme`) grava sem `id`, com os tokens sem resolver.
 - `theme.py`: `BrandTheme` (forma e contraste) + `check_theme` (fontes e logos no storage; extras com tokens resolvidos e validados como elemento do pedido). Contraste e tokens ficam ali até existir `templates/apply.py`.

@@ -1,6 +1,6 @@
 # publisher/
 
-Cloudflare Worker que publica no Instagram. Contrato: `docs/contracts/2026-12-03-thumbnail-publicacoes.md` (3.8 e 4). Sem Telegram.
+Cloudflare Worker que publica no Instagram. Sem Telegram.
 
 ## Comandos (dentro de `publisher/`, Node >= 20.3)
 

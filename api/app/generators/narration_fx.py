@@ -1,6 +1,4 @@
-"""Pós-processamento da narração: corte de silêncios + efeito de voz (ffmpeg) e remap das palavras.
-
-Contrato: docs/contracts/2026-11-30-narration-postprocess.md. Funções puras (`speech_intervals`,
+"""Pós-processamento da narração: corte de silêncios + efeito de voz (ffmpeg) e remap das palavras. Funções puras (`speech_intervals`,
 `build_kept`, `remap_words`, `resolve`) não precisam de ffmpeg.
 """
 

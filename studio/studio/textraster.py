@@ -19,7 +19,7 @@ MIN_SIZE = 6  # piso da redução sem `min_font_size`
 
 
 class Limits(NamedTuple):
-    """Limites opcionais de um elemento de texto (contrato 2026-12-03-text-limits-layout-report)."""
+    """Limites opcionais de um elemento de texto."""
 
     max_lines: int | None = None
     max_height: int | None = None  # px, já resolvido

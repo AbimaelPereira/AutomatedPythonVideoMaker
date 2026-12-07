@@ -1,7 +1,7 @@
 """Elemento `highlight` (marca-texto): retângulo de cor sólida, borda suave, revelado por `reveal_x`.
 
 Com `text` (+ `font`/`font_size`): caixa = `ceil(getlength)` x `ascent+descent` (+2·padding), `placement.width` ignorado.
-Sem `text`: largura = `placement.width` (default 40% da área segura) e altura = largura/5 (o contrato não traz altura);
+Sem `text`: largura = `placement.width` (default 40% da área segura) e altura = largura/5;
 `padding` soma nos quatro lados. Raster Pillow: cor, raio, alfa com `GaussianBlur(softness)`. Se o `motion` tem
 `reveal_x` > 1 (preset `highlight_wipe`, pico 1.04), o raster ganha uma faixa à direita de `(max-1)*w` com a mesma
 cor, escondida quando `reveal_x` volta a 1. Rotação estática (Pillow, `expand=True`) antes do recorte; o recorte

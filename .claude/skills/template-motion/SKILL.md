@@ -6,8 +6,6 @@ description: Regras e ferramentas de animação dos templates de cena (templates
 # Animação de templates
 
 Segunda fase: o estático já está aprovado; aqui só entra movimento. Formato geral: skill `template-design`.
-Contratos: `docs/contracts/2026-11-30-motion-keyframes.md`, `2026-11-30-motion-merge.md`, `2026-12-02-whip-text-reveal.md`.
-
 **Antes de animar, leia `references/direcao.md`** (o que fica bom e o que não fica).
 
 ## Ciclo por template

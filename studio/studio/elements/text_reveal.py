@@ -1,4 +1,4 @@
-"""Elemento `text_reveal`: texto que aparece por letra/palavra (fade + blur + subida), contrato 2026-12-02.
+"""Elemento `text_reveal`: texto que aparece por letra/palavra (fade + blur + subida).
 
 Pillow gera UM APNG por elemento com só a janela de revelação (`ceil(stagger*(n-1) + unit_duration)` quadros),
 lido como um input ffmpeg. Antes da janela o elemento é invisível (`tpad` transparente); depois segura o último

@@ -1,4 +1,4 @@
-"""Tema visual da marca (`app_brands.theme`). Contrato: docs/contracts/2026-12-04-brand-theme.md.
+"""Tema visual da marca (`app_brands.theme`).
 
 `BrandTheme` valida forma, formato e contraste; `check_theme` valida o que depende do storage, da marca
 e dos tokens (fontes, logos, extras). Tokens e contraste espelham `templates/` (mesma sintaxe).

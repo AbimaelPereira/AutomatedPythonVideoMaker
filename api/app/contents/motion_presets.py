@@ -1,4 +1,4 @@
-"""Presets de ação do motion (contrato motion-keyframes 3.1), em tabela.
+"""Presets de ação do motion, em tabela.
 
 Cada preset: `duration` (s, ou `None` = até o fim da cena) e `tracks` {prop: (valores espaçados 0..1, ease|None)}.
 `ease=None` herda `default_ease`. Valores usam as mesmas unidades do pedido (`"-30%"`, números).

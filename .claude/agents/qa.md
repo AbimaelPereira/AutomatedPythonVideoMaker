@@ -15,7 +15,7 @@ Passos:
      - `./database/flyway.sh validate` e `./database/flyway.sh info` (nada `Failed`/`Pending`).
      - `bash database/test-from-zero.sh` (migrations do zero = estrutura do `anonimo`).
      - nome no padrão; migration da `main` não foi editada (`git diff main -- database/migrations`); `models.py` bate com a migration (confira colunas no MCP `mysql`).
-3. Procure: bug de lógica, quebra de JSON legado, endpoint sem tratamento de erro, segredo commitado, regra do CLAUDE.md violada.
+3. Procure: bug de lógica, quebra de compatibilidade do JSON, endpoint sem tratamento de erro, segredo commitado, regra do CLAUDE.md violada.
 
 Saída:
 - `APROVADO` ou `REPROVADO`.

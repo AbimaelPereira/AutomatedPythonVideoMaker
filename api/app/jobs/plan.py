@@ -1,4 +1,4 @@
-"""Plano de jobs de um conteúdo, dependências e refazer cena (docs/reestruturacao.md, "Jobs do conteúdo")."""
+"""Plano de jobs de um conteúdo, dependências e refazer cena."""
 
 from collections import defaultdict
 

@@ -1,4 +1,4 @@
-"""Contrato do pedido de conteúdo (docs/contracts/content-request.md). `extra="forbid"` em tudo."""
+"""Pedido de conteúdo (docs/content-request.md). `extra="forbid"` em tudo."""
 
 from typing import Annotated, Any, Literal
 
@@ -33,7 +33,7 @@ class Strict(BaseModel):
 
 
 # ---------- placement ----------
-# Mesmo formato do motor antigo:
+# Formato do placement:
 #   anchor: [x, y]  x: left|center|right|"70%"|px  •  y: top|center|bottom|"50%"|px
 #   width:  "70%" | px   (só visual; é ALVO: amplia/reduz o elemento até essa largura, limitado à safe area, proporção mantida)
 #   region: "30%" | px   (só legenda; largura da faixa, começa onde anchor[0] indica)

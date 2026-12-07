@@ -1,4 +1,4 @@
-"""Schema estrito do `resolved` por cena (docs/contracts/2026-11-27-prepare-resolved.md, seção 3.2).
+"""Schema estrito do `resolved` por cena.
 
 Tudo que aponta para arquivo é uma `key` de storage que já existe quando o `resolved` é gravado.
 O motor lê só isto: nenhuma decisão (merge, geração, escolha de mídia) fica para depois.

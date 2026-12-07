@@ -1,4 +1,4 @@
-"""Transições de câmera (contrato 2026-12-02-whip-text-reveal 2/3.4): whip x4, zoom_in_through, zoom_out, diagonal.
+"""Transições de câmera: whip x4, zoom_in_through, zoom_out, diagonal.
 
 Composição por quadro: `plan` calcula (Python puro, sem ffmpeg) os parâmetros constantes de cada um dos T
 quadros de saída; `chains` monta o grafo (um ramo por quadro: `trim` de 1 quadro de A e/ou B -> escala/rotação/
@@ -45,7 +45,7 @@ def validate(T: int, flash: int) -> None:
 
 
 def plan(ttype: str, T: int, fps: int, W: int, H: int, flash: int = 0) -> list[FrameSpec]:
-    """Parâmetros por quadro. `fps` não altera a curva (tudo em quadros); fica na assinatura do contrato."""
+    """Parâmetros por quadro. `fps` não altera a curva (tudo em quadros); fica na assinatura."""
     if ttype not in CATALOG:
         raise Unsupported(f"transitions.type={ttype}")
     validate(T, flash)

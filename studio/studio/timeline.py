@@ -1,4 +1,4 @@
-"""Manifesto do conteúdo (`timeline.json`, contrato 2026-11-27-studio-v1 seção 3.2.2) e tempos.
+"""Manifesto do conteúdo (`timeline.json`) e tempos.
 
 Tudo em frames inteiros a `FPS`; a 48 kHz um frame = 1600 amostras exatas.
 """
@@ -82,7 +82,7 @@ def parse_timeline(data) -> Timeline:
         if j.after_position not in pos:
             raise InvalidInput(f"transição após a cena {j.after_position}: posição inexistente")
     if tl.fps != FPS:
-        raise InvalidInput(f"fps {tl.fps} não suportado (tabela 3.3: {FPS})")
+        raise InvalidInput(f"fps {tl.fps} não suportado (aceitos: {FPS})")
     return tl
 
 

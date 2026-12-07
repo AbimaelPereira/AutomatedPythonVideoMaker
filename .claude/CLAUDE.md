@@ -15,7 +15,7 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 
 ## Storage
 
-- `storage/` na raiz: object storage local (API e motores). Conteúdo fora do Git. Ver `docs/reestruturacao.md`.
+- `storage/` na raiz: object storage local (API e motores). Conteúdo fora do Git. Ver `docs/arquitetura.md`.
 
 ## Banco
 
@@ -25,7 +25,7 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 ## Agentes e fluxo de feature
 
 - `/feature <descrição>`: `planner` → `db-migration` → `api-dev` + `studio-dev` (worktree) → `qa`. Ver `.claude/skills/feature/SKILL.md`.
-- Agentes em `.claude/agents/`; contratos entre módulos em `docs/contracts/`.
+- Agentes em `.claude/agents/`. `docs/contracts/` guarda só o contrato da feature em andamento; ao entregar, o que vale vai para `docs/` e o contrato é apagado.
 - Em worktree: `bash .claude/scripts/worktree-setup.sh` (liga venvs, `.env`, assets do repo principal).
 - `.claude/settings.json`: bloqueia só leitura de `api/tokens/`.
 
@@ -36,4 +36,3 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 ## Testes
 
 - Todo teste (pytest, manual, fixtures) usa a marca `default` (`app_brands.slug='default'`, seed em `database/migrations/V202611281000__seed_brand_default.sql`). Não criar outras marcas para teste.
-- O motor legado `_videomaker/` foi removido (está no histórico do Git). `channels_config/` foi descartado.

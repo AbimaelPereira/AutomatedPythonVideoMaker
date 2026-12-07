@@ -12,5 +12,6 @@ description: Fluxo completo de desenvolvimento de uma feature no monorepo - plan
 5. **Juntar**: `git merge` dos branches dos worktrees na branch de trabalho; resolva conflitos.
 6. **QA**: chame `qa`. Se `REPROVADO`, devolva os problemas ao dev responsável e repita até `APROVADO` (máx. 3 rodadas; depois pare e mostre ao usuário).
    Correção de migration desta feature: o `db-migration` pode editá-la (ainda não está na `main`), seguindo "Corrigir migration da feature" do `database/README.md`.
-7. **Fim**: resumo curto (o que mudou, testes, migrations aplicadas). Commits só locais na branch `feature/<slug>`: NÃO faça push nem merge na `main` — o usuário decide.
+7. **Docs**: atualize `docs/` (estado atual, sem histórico) e apague o contrato de `docs/contracts/`.
+8. **Fim**: resumo curto (o que mudou, testes, migrations aplicadas). Commits só locais na branch `feature/<slug>`: NÃO faça push nem merge na `main` — o usuário decide.
    Mensagens de commit sem linha `Co-Authored-By`.

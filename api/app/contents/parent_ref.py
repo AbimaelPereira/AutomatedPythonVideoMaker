@@ -1,4 +1,4 @@
-"""Referência da thumb ao conteúdo pai (`{"type":"parent","scene":N,"asset":...}`, contrato 2026-12-03, 3.3/3.4).
+"""Referência da thumb ao conteúdo pai (`{"type":"parent","scene":N,"asset":...}`).
 
 No POST valida contra o pedido do pai; no prepare troca a referência por imagem comum apontando para o
 arquivo do `resolved` do pai (vídeo -> quadro extraído). O studio não conhece a referência."""

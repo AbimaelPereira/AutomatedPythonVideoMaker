@@ -1,4 +1,4 @@
-"""Prepare real de uma cena: merge -> geradores -> `resolved` validado (docs/contracts/2026-11-27-prepare-resolved.md).
+"""Prepare real de uma cena: merge -> geradores -> `resolved` validado.
 
 O resultado aponta só para arquivos que já existem no storage. Nada é gravado no banco aqui:
 quem chama (worker/executors.py) grava `scene.resolved` depois da validação.
@@ -254,7 +254,7 @@ def _fill_plan(all_scenes: list[Scene], scene: Scene, uid: str, source: str, slo
 
 def _sfx_start_ms(sfx: dict, words: list[dict], duration_ms: int, position: int, i: int,
                   tail_frames: int = 0) -> tuple[int, str]:
-    """(start_ms relativo à cena, anchor) de um SFX (contrato 3.3)."""
+    """(start_ms relativo à cena, anchor) de um SFX."""
     at = sfx["at"]
     if at.get("ms") is not None:
         base, anchor = int(at["ms"]), "ms"

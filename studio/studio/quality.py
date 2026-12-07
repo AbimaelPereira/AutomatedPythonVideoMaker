@@ -1,4 +1,4 @@
-"""Qualidade de encode (contrato seção 3.3). Fixo no studio."""
+"""Qualidade de encode. Fixo no studio."""
 
 QUALITY = {
     "low": {"crf": 23, "preset": "veryfast", "fps": 30},
@@ -22,5 +22,5 @@ def encode_args(quality: str) -> list[str]:
 
 
 def scene_frames(duration_ms: int, fps: int) -> int:
-    """N de quadros de uma cena (contrato S2): round(duration_ms * fps / 1000)."""
+    """N de quadros de uma cena: round(duration_ms * fps / 1000)."""
     return round(duration_ms * fps / 1000)

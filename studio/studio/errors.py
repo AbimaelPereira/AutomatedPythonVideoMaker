@@ -1,4 +1,4 @@
-"""Erros do studio com código de saída (contrato 2026-11-27-studio-v1, seção 3.1)."""
+"""Erros do studio com código de saída."""
 
 
 class StudioError(Exception):

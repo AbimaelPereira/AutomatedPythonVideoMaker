@@ -1,7 +1,6 @@
 """Schema do `resolved` (cópia própria do studio; `extra="forbid"`).
 
-Segue `api/app/contents/resolved.py` + contratos 2026-11-27-audio-ducking-sfx (3.2) e
-2026-11-27-studio-v1 (3.4: subtitle.style / max_words). Recursos fora da V1 são aceitos aqui
+Espelha `api/app/contents/resolved.py`. Recursos não suportados são aceitos aqui
 e recusados depois por `check_supported` (erro 5), não por validação (erro 2).
 """
 
@@ -66,7 +65,7 @@ class RSubtitle(_S):
 
 
 class RTransitionEdge(_S):
-    """Intro/outro contra cor (contrato 2026-11-28-transitions 3.2)."""
+    """Intro/outro contra cor."""
     type: str = "fade"
     frames: int = Field(ge=0)
     color: str = Field("black", pattern=r"^(#[0-9a-fA-F]{6}|[a-zA-Z]+)$")
@@ -362,7 +361,7 @@ class RRevealShadow(_S):
 
 
 class _TextRevealFields(_S):
-    """`text_reveal` (contrato 2026-12-02): letra/palavra com fade + blur + subida; `reveal_t` = s absolutos da cena."""
+    """`text_reveal`: letra/palavra com fade + blur + subida; `reveal_t` = s absolutos da cena."""
     type: Literal["text_reveal"]
     text: str
     unit: Literal["letter", "word"] = "word"
@@ -409,7 +408,7 @@ class RProgressPercent(_S):
 
 
 class _ProgressBarFields(_S):
-    """`progress_bar` (contrato 2026-12-03): trilho + preenchimento `from` -> `to`; `start_t` = s absolutos da cena."""
+    """`progress_bar`: trilho + preenchimento `from` -> `to`; `start_t` = s absolutos da cena."""
     model_config = ConfigDict(extra="forbid", populate_by_name=True)
     type: Literal["progress_bar"]
     from_: float = Field(0.0, ge=0, le=1, alias="from")

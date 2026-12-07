@@ -27,7 +27,7 @@
 - `slots.<x>.long_word: false` pula o teste de palavra gigante (números, siglas).
 
 ## Elementos
-Mesmos campos do pedido da API (`docs/contracts/content-request.md`), mais:
+Mesmos campos do pedido da API (`docs/content-request.md`), mais:
 | campo | uso |
 |---|---|
 | `id` | obrigatório, único |

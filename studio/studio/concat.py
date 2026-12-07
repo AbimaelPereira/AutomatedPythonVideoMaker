@@ -1,4 +1,4 @@
-"""`studio concat` e `studio mux` (contrato 2026-11-27-studio-v1, S4)."""
+"""`studio concat` e `studio mux`."""
 
 import json
 import os

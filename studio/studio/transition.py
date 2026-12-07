@@ -1,4 +1,4 @@
-"""`studio render-transition`: reencoda só a transição entre duas cenas (contrato 2026-11-28-transitions 3.4).
+"""`studio render-transition`: reencoda só a transição entre duas cenas.
 
 Entrada: `transition.json` + os `output.mp4` das cenas. Saída: exatamente T quadros, mesma assinatura
 de vídeo das cenas (senão 4). Mistura os últimos T quadros de A com os primeiros T de B (xfade ou composição por quadro de `fx/camera`).

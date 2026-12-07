@@ -1,4 +1,4 @@
-"""Animação de entrada/saída de elemento (V3). Catálogo contrato 3.5."""
+"""Animação de entrada/saída de elemento (V3)."""
 
 from dataclasses import dataclass, field
 

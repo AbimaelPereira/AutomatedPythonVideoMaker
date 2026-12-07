@@ -1,5 +1,4 @@
-"""Elemento `progress_bar`: barra que enche da esquerda para a direita, ponta redonda e porcentagem opcional
-(contrato 2026-12-03).
+"""Elemento `progress_bar`: barra que enche da esquerda para a direita, ponta redonda e porcentagem opcional.
 
 Pillow gera UM APNG por elemento com a janela de enchimento: o quadro k mostra `frac(el, start_t + k/fps)`,
 k = 0..ceil(duration*fps) (o 0 é `from`, o último é exatamente `to`). Antes da janela o 1º quadro é clonado

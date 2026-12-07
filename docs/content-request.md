@@ -1,8 +1,6 @@
-# Contrato do `request` de conteúdo
+# Pedido de conteúdo (`POST /contents`)
 
 Pedido aceito por `POST /contents`. Modelos Pydantic em `api/app/contents/schemas.py`, todos com `model_config = ConfigDict(extra="forbid")`. Gravado inteiro em `app_contents.request`; cada cena em `app_content_scenes.request`.
-
-O de/para abaixo descreve o formato antigo só como histórico; não ler nem depender do motor legado.
 
 ## Estrutura
 
@@ -30,11 +28,8 @@ O de/para abaixo descreve o formato antigo só como histórico; não ler nem dep
   - Jobs: `prepare` + `render_image` por cena; sem `preview`, `concat_video`, `render_audio`, `mux`.
 - `output.ratio` (vídeo e imagem): `9:16` | `16:9` | `1:1` | `4:5` | `2:3`.
 - `position` não vem no pedido: é a ordem global da cena (1..N), também atravessando capítulos.
-- `id` de cena/capítulo do formato antigo: removido (identidade = `position`).
 
 ## Thumb e publicação
-
-Contrato: `docs/contracts/2026-12-03-thumbnail-publicacoes.md`.
 
 ### Thumb (conteúdo `image` filho de um `video`)
 
@@ -75,14 +70,14 @@ Contrato: `docs/contracts/2026-12-03-thumbnail-publicacoes.md`.
 
 Modelo único `Settings`, todos os campos opcionais:
 
-| Campo | Origem no formato antigo |
+| Campo | Descrição |
 |---|---|
-| `tts` | `global_settings.tts` (discriminado por `provider`: edge, google, polly, kokoro, local_file) |
-| `subtitle` | `global_settings.subtitle` (`font_path` -> `font`, chave de storage) |
-| `background.audio`, `background.visual` | idem |
-| `transitions` | `{type, duration, flash_frames, intro, outro}` (contratos `2026-11-28-transitions.md` e `2026-12-02-whip-text-reveal.md`; substitui `junction`). `duration` (s, 0..2, default 0 = mistura desligada), `flash_frames` (int 0..2, default 0: quadros brancos no centro das transições de câmera; ignorado nas xfade) e `intro`/`outro` (`{type, duration 0..2, color}`: xfade contra cor no início da 1ª cena / fim da última; default `duration` 0) só em `settings`; capítulo e cena só trocam `type`. `type` = catálogo xfade (`fade`, `fadeblack`, `fadewhite`, `dissolve`, `wipeleft`, `wiperight`, `slideleft`, `slideright`, `slideup`, `slidedown`, `circleopen`, `smoothleft`, `hblur`), transições de câmera (`whip_up`, `whip_down`, `whip_left`, `whip_right`, `zoom_in_through`, `zoom_out`, `diagonal`) ou `none` (corte seco no par); o `type` da cena N governa N -> N+1; default `fade`. `intro/outro.type` só os 13 xfade (câmera -> 422). 422: `duration`/`flash_frames`/`intro`/`outro` em capítulo/cena, `flash_frames` fora de 0..2, `type` fora do catálogo, `enabled`, `junction`, `type=image` |
-| `audio` | novo: `ducking` {`enabled` (false), `amount_db` 0..40 (10), `attack_ms` (150), `release_ms` (400), `merge_gap_ms` (300)} e `music_crossfade_ms` (500). Merge igual aos demais; só `type=video` |
-| `placement.safe_area` | `padding_top/bottom/side` -> `{ "top": 960, "bottom": 960, "side": 60 }` |
+| `tts` | voz (discriminado por `provider`: edge, google, polly, kokoro, local_file) |
+| `subtitle` | legenda; `font` = chave de storage |
+| `background.audio`, `background.visual` | música e fundo visual |
+| `transitions` | `{type, duration, flash_frames, intro, outro}`. `duration` (s, 0..2, default 0 = mistura desligada), `flash_frames` (int 0..2, default 0: quadros brancos no centro das transições de câmera; ignorado nas xfade) e `intro`/`outro` (`{type, duration 0..2, color}`: xfade contra cor no início da 1ª cena / fim da última; default `duration` 0) só em `settings`; capítulo e cena só trocam `type`. `type` = catálogo xfade (`fade`, `fadeblack`, `fadewhite`, `dissolve`, `wipeleft`, `wiperight`, `slideleft`, `slideright`, `slideup`, `slidedown`, `circleopen`, `smoothleft`, `hblur`), transições de câmera (`whip_up`, `whip_down`, `whip_left`, `whip_right`, `zoom_in_through`, `zoom_out`, `diagonal`) ou `none` (corte seco no par); o `type` da cena N governa N -> N+1; default `fade`. `intro/outro.type` só os 13 xfade (câmera -> 422). 422: `duration`/`flash_frames`/`intro`/`outro` em capítulo/cena, `flash_frames` fora de 0..2, `type` fora do catálogo, `enabled`, `junction`, `type=image` |
+| `audio` | `ducking` {`enabled` (false), `amount_db` 0..40 (10), `attack_ms` (150), `release_ms` (400), `merge_gap_ms` (300)} e `music_crossfade_ms` (500). Merge igual aos demais; só `type=video` |
+| `placement.safe_area` | `{ "top": 960, "bottom": 960, "side": 60 }` |
 
 - Cena pode sobrescrever qualquer um desses campos no próprio objeto (mesma forma).
 - `audio` (ducking) vale só para a música de fundo; SFX e narração só têm `volume`. `audio` em `type=image` -> 422.
@@ -102,7 +97,7 @@ Modelo único `Settings`, todos os campos opcionais:
 
 ## Scene
 
-Campos `narration`, `background`, `visual_elements`, `subtitle`, `motion`, `filters`, `transitions` etc., com as mesmas regras de de/para abaixo.
+Campos `narration`, `background`, `visual_elements`, `subtitle`, `motion`, `filters`, `transitions` etc. com a mesma forma de `settings`.
 
 ### `sfx` (só `type=video`; `type=image` -> 422)
 
@@ -115,29 +110,9 @@ Campos `narration`, `background`, `visual_elements`, `subtitle`, `motion`, `filt
 - `directory`: arquivo sorteado de forma estável (redo mantém). `remote_asset` não vale para SFX.
 - `source` inexistente -> 422 no POST (`asset not found`).
 
-## De/para (formato antigo -> novo)
-
-| Antigo | Novo |
-|---|---|
-| `global_settings` | `settings` |
-| `chapters[].global_settings` | `chapters[].settings` |
-| `padding_top` / `padding_bottom` / `padding_side` | `settings.placement.safe_area.{top,bottom,side}` |
-| `output_ratio` | `output.ratio` |
-| `output.dir` | removido |
-| `slug`, `channel_name`, `debug` | removidos (marca vem do token; identidade = `uid`) |
-| `youtube`, `instagram` | removidos (publicação é tabela futura) |
-| `channels_config/*.json` | descartados; marca de teste única `default` (seed) |
-| chaves terminadas em `/` (comentário) | removidas |
-| `./assets/fonts/X/Y.ttf` | `assets/fonts/X/Y.ttf` |
-| `./assets/audio/background/<p>` | `assets/music/<p>` |
-| `./assets/audio/effects/<p>` | `assets/sfx/<p>` |
-| `./assets/video/...` | `assets/videos/...` |
-| `./assets/images/...` | `assets/images/...` |
-| `tts.audio_file` (`local_file`) | chave em `assets/narrations/...` |
-
 ## Placement
 
-Mesmo formato do motor antigo. Três modelos, cada um aceito só no seu lugar (campo fora do lugar -> 422):
+Três modelos, cada um aceito só no seu lugar (campo fora do lugar -> 422):
 
 | Onde | Modelo | Campos |
 |---|---|---|
@@ -145,15 +120,15 @@ Mesmo formato do motor antigo. Três modelos, cada um aceito só no seu lugar (c
 | `subtitle.placement` | `SubtitlePlacement` | `anchor`, `region` |
 | `visual_elements[].placement` | `VisualPlacement` | `anchor`, `width` |
 
-### Elementos: animação, motion, text_box, sombra da legenda (studio V2)
+### Elementos: animação, motion, text_box, sombra da legenda
 
 - `animation` (só vídeo; `type=image` -> 422): string = atalho de entrada (`"fade_in"` = `{"in": "fade_in"}`) ou `{"in": nome|null, "out": nome|null, "duration": 0.4}` (s). Nomes não são validados na API (desconhecido -> erro 5 no motor). O `resolved` traz sempre `{in, out, duration_ms}` com sufixo `_in`/`_out` removido (`fade_in` -> `fade`, `zoom_out` -> `zoom`; `slide_*` e `pop` intactos); `none`/ambos nulos -> `null`.
 - `motion` do elemento (só vídeo; `type=image` -> 422): `{"type": "zoom_in|zoom_out|pan_*", "intensity": 0.1}`; `intensity` default 0.1 no `resolved`.
 - `text_box`: `padding` (24), `radius` (16), `align` `left|center|right` (center), `stroke_color` (null), `stroke_width` (0). `font`, `font_size`, `color` omitidos herdam de `subtitle` (efetivo); `background_color` default null.
-- Limites de texto (opcionais, sem default; contrato `2026-12-03-text-limits-layout-report.md`): `max_lines` 1..20 e `max_height` (`"30%"` da safe area ou px > 0; caixa com padding) em `text_box`/`text_reveal`; `min_font_size` 6..500 (`<= font_size`) em `text_box`/`text_reveal`/`counter`. `min_font_size > font_size` -> 422; com `font_size` herdado da legenda, a falha é no job `prepare`. Não coube com algum limite informado -> o render falha sem retry (`scene.error` com `text_overflow`). `highlight` não aceita.
+- Limites de texto (opcionais, sem default): `max_lines` 1..20 e `max_height` (`"30%"` da safe area ou px > 0; caixa com padding) em `text_box`/`text_reveal`; `min_font_size` 6..500 (`<= font_size`) em `text_box`/`text_reveal`/`counter`. `min_font_size > font_size` -> 422; com `font_size` herdado da legenda, a falha é no job `prepare`. Não coube com algum limite informado -> o render falha sem retry (`scene.error` com `text_overflow`). `highlight` não aceita.
 - `text_reveal` (só vídeo; `type=image` -> 422): `text` (min 1), `unit` `letter|word` (default `word`; máx. 400 unidades), `reveal_start` (segundos ou âncora; default `motion.visible.from`, `start`, 0), `stagger_frames` (>= 0; default 1 letra / 2 palavra), `unit_duration_frames` (1..30; default 4 / 3), `blur_from` (0..40; 6), `rise_px` (-200..200; 20), `ease` (catálogo; `out_cubic`), `shadow {color "#00000080", blur 0..50 (6), dx (0), dy (4)}` ou null, `align` (center), `stroke_color`/`stroke_width`, `font`/`font_size`/`color` (herdam de `subtitle`).
 - `highlight` (marca-texto; permitido em `type=image`, estático): `color` (obrigatório), `padding` 0..200 (8), `rotation` -5..5 (0), `softness` 0..10 (1), `radius` 0..100 (0), `opacity` 0..1 (1). Revelado por `reveal_x` (preset `highlight_wipe`).
-- `progress_bar` (só vídeo; `type=image` -> 422; contrato `2026-12-03-progress-bar.md`): `from`/`to` 0..1 (0/1; `from <= to`), `start` = início do enchimento (segundos >= 0 ou âncora; default `motion.visible.from`, 0), `duration` 0.05..30 (2.2), `ease` (catálogo; `in_out_cubic`), `height` 2..200 px (18), `radius` px >= 0 ou null (= `height/2`, também o teto), `color` (`#0E0D0F`), `track_color` (`#E6E6E8`; null = sem trilho), `percent` (false), `percent_style {font (da legenda), font_size (round(1.6*height)), color (= color), position right|left|above|inside (right), gap 0..200 (12)}`, `placement.width` = comprimento do trilho (`height` do placement é ignorado), `end`, `animation`, `motion`.
+- `progress_bar` (só vídeo; `type=image` -> 422): `from`/`to` 0..1 (0/1; `from <= to`), `start` = início do enchimento (segundos >= 0 ou âncora; default `motion.visible.from`, 0), `duration` 0.05..30 (2.2), `ease` (catálogo; `in_out_cubic`), `height` 2..200 px (18), `radius` px >= 0 ou null (= `height/2`, também o teto), `color` (`#0E0D0F`), `track_color` (`#E6E6E8`; null = sem trilho), `percent` (false), `percent_style {font (da legenda), font_size (round(1.6*height)), color (= color), position right|left|above|inside (right), gap 0..200 (12)}`, `placement.width` = comprimento do trilho (`height` do placement é ignorado), `end`, `animation`, `motion`.
 - `subtitle.shadow`: `{"color": "#000000", "opacity": 0.6, "blur": 6, "offset": [0, 4]}`; campos omitidos recebem esses defaults; é mesclada campo a campo entre marca/pedido/capítulo/cena; `null` remove (sem sombra).
 
 Legenda: `subtitle.style` = `classic`|`karaoke` (default `classic`), `subtitle.max_words` = 1..12 (default 3); valor inválido -> 422.
@@ -162,7 +137,7 @@ Legenda: `subtitle.style` = `classic`|`karaoke` (default `classic`), `subtitle.m
 "anchor": ["right", "center"],   // [x, y]; x: left|center|right|"70%"|px · y: top|center|bottom|"50%"|px
 "width":  "70%",                 // visual: % da área segura ou px (>0); é TETO, a proporção do elemento vence
 "region": "30%",                 // legenda: largura da faixa (% ou px); começa onde anchor[0] indica
-"safe_area": { "top": 960, "bottom": 960, "side": 60 }   // px; substitui padding_top/bottom/side
+"safe_area": { "top": 960, "bottom": 960, "side": 60 }   // px
 ```
 
 - Percentual: string `0%`..`100%` (decimais ok). Px: inteiro >= 0.

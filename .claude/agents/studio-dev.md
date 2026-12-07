@@ -10,10 +10,10 @@ O que o motor é:
 - Entrada: `resolved` da cena/conteúdo (contrato em `docs/contracts/`) + arquivos já prontos no storage.
 - Saída: arquivos (preview.png, output.mp4, audio.m4a…) gravados por chave de storage.
 - Só compõe e renderiza (FFmpeg/filter_complex, legendas .ass). Nada de IA, rede, banco ou SQLAlchemy.
-- Desenho: `docs/reestruturacao.md`.
+- Arquitetura: `docs/arquitetura.md`.
 
 Regras:
-- Não importe nada de `api/` nem de `_videomaker/` (legado).
+- Não importe nada de `api/`.
 - Mudou entrada/saída: atualize o contrato em `docs/contracts/` no mesmo commit.
 - Testes com a marca `default`; fixtures pequenas versionadas em `studio/tests/`.
 - Não toque em `.env`, `tokens/`, `storage/` (exceto pasta temporária de teste).

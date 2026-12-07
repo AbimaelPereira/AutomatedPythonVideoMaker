@@ -1,4 +1,4 @@
-"""Pedidos e respostas de publicação (contrato 2026-12-03, 3.2 e 3.5)."""
+"""Pedidos e respostas de publicação."""
 
 from datetime import UTC, datetime
 from typing import Annotated, Literal

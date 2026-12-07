@@ -10,7 +10,7 @@ TRANSITION_EDGE_TYPES = (
     "slideup", "slidedown", "circleopen", "smoothleft", "hblur",
 )
 
-# Transições de câmera (composição por quadro no studio, contrato whip-text-reveal).
+# Transições de câmera (composição por quadro no studio).
 TRANSITION_CAMERA_TYPES = (
     "whip_up", "whip_down", "whip_left", "whip_right", "zoom_in_through", "zoom_out", "diagonal",
 )
@@ -22,7 +22,7 @@ TRANSITION_TYPES = (
     "whip_up", "whip_down", "whip_left", "whip_right", "zoom_in_through", "zoom_out", "diagonal",
 )
 
-# Easings (contrato motion-keyframes 3.1): espelha `CATALOG` de studio/studio/fx/easing.py.
+# Easings: espelha `CATALOG` de studio/studio/fx/easing.py.
 EASINGS = (
     "linear",
     "in_sine", "out_sine", "in_out_sine",

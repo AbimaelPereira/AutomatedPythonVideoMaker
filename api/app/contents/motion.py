@@ -1,4 +1,4 @@
-"""Motion por keyframes: validação do pedido e resolução para tracks canônicas (contrato motion-keyframes 3.5).
+"""Motion por keyframes: validação do pedido e resolução para tracks canônicas.
 
 Trabalha com dicts (o pedido já normalizado/serializado), sem depender de `schemas.py` (que importa daqui).
 Pipeline de `resolve`: validar -> expandir preset (ação vence por propriedade) -> resolver âncoras (`on_missing`)

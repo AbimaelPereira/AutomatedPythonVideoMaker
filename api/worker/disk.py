@@ -1,4 +1,4 @@
-"""Checagem de disco do worker antes de render/concat/mux (contrato 2026-12-07, seção 3.6).
+"""Checagem de disco do worker antes de render/concat/mux.
 Estimativa grosseira: só evita job que vai encher o storage no meio do caminho."""
 
 import shutil

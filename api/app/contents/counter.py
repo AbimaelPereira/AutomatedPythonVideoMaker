@@ -1,4 +1,4 @@
-"""Elemento `counter`: valores formatados (pt-BR por default) de um número animado from -> to (contrato 3.1c/3.5)."""
+"""Elemento `counter`: valores formatados (pt-BR por default) de um número animado from -> to."""
 
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any

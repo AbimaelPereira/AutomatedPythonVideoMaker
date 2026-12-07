@@ -1,4 +1,4 @@
-"""CLI `studio` (contrato 2026-11-27-studio-v1, seção 3.1).
+"""CLI `studio`.
 
 stdout: sempre uma linha JSON (ok ou erro). stderr: log livre. Códigos: 0 ok, 1 interno,
 2 invalid_input, 3 missing_file, 4 ffmpeg_failed, 5 unsupported.

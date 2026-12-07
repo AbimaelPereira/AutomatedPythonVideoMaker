@@ -1,4 +1,4 @@
-"""Máquina de estados das publicações (contrato 3.6). Usado pela API e pelo worker.
+"""Máquina de estados das publicações. Usado pela API e pelo worker.
 
 waiting_content -> awaiting_approval (required) | queued (auto) -> uploading -> scheduled | published | failed.
 `approved_at` é gravado quando a publicação entra em `queued` (`auto`) ou no release (`required`); na
