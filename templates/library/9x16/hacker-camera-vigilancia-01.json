@@ -1,0 +1,111 @@
+{
+  "id": "hacker-camera-vigilancia-01",
+  "name": "Câmera de vigilância",
+  "description": "Foto vista pela tela de uma câmera de segurança: cantos de mira, REC piscando, carimbo de hora e a frase forte embaixo.",
+  "use_when": "Flagrante, vigilância, câmeras invadidas, reconhecimento facial, prova em imagem: mostrar uma foto como gravação.",
+  "tags": [
+    "camera",
+    "vigilancia",
+    "flagrante",
+    "foto",
+    "reconhecimento-facial",
+    "hacker"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "foto": {
+      "type": "image",
+      "required": true,
+      "aspect": "1:1"
+    },
+    "marca": {
+      "type": "text",
+      "required": true,
+      "max_chars": 20,
+      "long_word": false,
+      "samples": {
+        "min": "CAM 01",
+        "typical": "CAM 04  03:12:44",
+        "max": "BRASÍLIA 22/10 0312"
+      }
+    },
+    "frase": {
+      "type": "text",
+      "required": true,
+      "max_chars": 44,
+      "samples": {
+        "min": "Te filmaram.",
+        "typical": "Essa câmera estava aberta na internet",
+        "max": "Há 30 mil câmeras como essa abertas agora"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "camera",
+      "frase"
+    ],
+    "feeling": "curiosidade",
+    "highlight": "REC piscando sobre a foto"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "camera",
+      "type": "html",
+      "html_file": "hacker-camera-vigilancia-01.camera.html",
+      "animated": true,
+      "data": {
+        "foto": "{{slot.foto}}",
+        "marca": "{{slot.marca}}",
+        "ease": "{{theme.ease}}",
+        "move": "{{theme.ease_move}}",
+        "df": "{{theme.dur_fast}}",
+        "dn": "{{theme.dur_normal}}",
+        "ds": "{{theme.dur_slow}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ]
+      }
+    },
+    {
+      "id": "frase",
+      "type": "text_box",
+      "text": "{{slot.frase}}",
+      "font": "{{fonts.title}}",
+      "font_size": 104,
+      "min_font_size": 70,
+      "color": "{{colors.fg}}",
+      "max_lines": 3,
+      "max_height": 380,
+      "align": "center",
+      "placement": {
+        "anchor": [
+          "center",
+          1060
+        ],
+        "width": 936
+      },
+      "motion": [
+        {
+          "at": 0.8,
+          "preset": "rise",
+          "ease": "{{theme.ease}}",
+          "duration": "{{theme.dur_normal}}"
+        }
+      ]
+    }
+  ]
+}

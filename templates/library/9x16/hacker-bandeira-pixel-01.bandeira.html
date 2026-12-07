@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:L;src:url({{ asset(fonts.label) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:660px;position:relative}
+#g{position:absolute;left:0;top:0}
+#faixa{position:absolute;left:198px;top:284px;width:560px;left:188px;height:92px;display:flex;align-items:center;justify-content:center;background:{{ colors.accent }};color:{{ colors.on_accent }};font:48px L;white-space:nowrap;transform:rotate(-6deg)}
+</style></head><body><div id="__root">
+<svg id="g" width="936" height="660" data-deco></svg>
+<div id="faixa"><span id="fx">{{ faixa }}</span></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const S=26,W=36,H=25,cols=[];
+let h='';
+for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+  const cx=(x+.5)*S,cy=(y+.5)*S;
+  const dx=Math.abs(cx-468)/420,dy=Math.abs(cy-330)/290;
+  let c='{{ colors.surface }}';
+  if(dx+dy<=1)c='{{ colors.fg }}';
+  if(Math.hypot(cx-468,cy-330)<=170)c='{{ colors.muted }}';
+  h+=`<rect x="${x*S+2}" y="${y*S+2}" width="${S-4}" height="${S-4}" rx="3" fill="${c}"/>`;
+}
+$('g').innerHTML=h;
+const rs=[...$('g').children];
+function fit(){let s=48;const f=$('faixa');f.style.fontSize=s+'px';while(s>30&&$('fx').offsetWidth>500)f.style.fontSize=(s-=1)+'px';}
+const EZ=n=>{const m=/^(in_out|out|in)_(\w+)$/.exec(n||'')||[0,'out','cubic'];const k=m[2],f=k=='sine'?x=>1-Math.cos(x*Math.PI/2):k=='expo'?x=>x?Math.pow(2,10*x-10):0:x=>Math.pow(x,{quad:2,cubic:3,quart:4,quint:5}[k]||3);return m[1]=='in'?f:m[1]=='out'?x=>1-f(1-x):x=>x<.5?f(2*x)/2:1-f(2-2*x)/2;};
+const DN=+{{ dn|tojson }}||.4,DF=+{{ df|tojson }}||.25;
+const clamp=x=>Math.min(1,Math.max(0,x)),out=EZ({{ ease|tojson }});
+window.onFrame=t=>{
+  const still=window.DURATION===undefined;
+  rs.forEach((r,i)=>{const x=i%W,y=(i/W|0);const d=((x*7+y*13)%17)/17;r.style.opacity=still||r.getAttribute('fill')=='{{ colors.surface }}'?1:clamp((t+.12-d*.9)/.15);});
+  const k=still?1:out(clamp((t-1.2)/DN));$('faixa').style.opacity=k;$('faixa').style.transform=`rotate(-6deg) scaleX(${.6+.4*k})`;
+};
+fit();onFrame(window.DURATION||600);
+document.fonts.ready.then(()=>{fit();onFrame(window.DURATION||600);});
+</script></body></html>

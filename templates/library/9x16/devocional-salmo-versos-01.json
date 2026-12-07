@@ -1,0 +1,131 @@
+{
+  "id": "devocional-salmo-versos-01",
+  "name": "Salmo em versos",
+  "description": "Número do salmo enorme ao lado de uma harpa; abaixo, três versos seguidos com a numeração bíblica em dourado.",
+  "use_when": "Ler um trecho de salmo (ou de qualquer capítulo) com três versículos seguidos.",
+  "tags": [
+    "devocional",
+    "salmo",
+    "versiculos",
+    "leitura",
+    "lista"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 9000,
+  "subtitle": null,
+  "slots": {
+    "salmo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 3,
+      "long_word": false,
+      "samples": {
+        "min": "1",
+        "typical": "23",
+        "max": "121"
+      }
+    },
+    "primeiro": {
+      "type": "text",
+      "required": true,
+      "max_chars": 3,
+      "long_word": false,
+      "samples": {
+        "min": "1",
+        "typical": "1",
+        "max": "176"
+      }
+    },
+    "v1": {
+      "type": "text",
+      "required": true,
+      "max_chars": 64,
+      "samples": {
+        "min": "O Senhor é meu pastor.",
+        "typical": "O Senhor é o meu pastor; nada me faltará.",
+        "max": "Elevo os meus olhos para os montes: de onde me virá o socorro?"
+      }
+    },
+    "v2": {
+      "type": "text",
+      "required": true,
+      "max_chars": 64,
+      "samples": {
+        "min": "Ele me guia.",
+        "typical": "Deitar-me faz em verdes pastos, guia-me a águas tranquilas.",
+        "max": "O meu socorro vem do Senhor, que fez os céus e a terra inteira."
+      }
+    },
+    "v3": {
+      "type": "text",
+      "required": true,
+      "max_chars": 64,
+      "samples": {
+        "min": "Refrigera a alma.",
+        "typical": "Refrigera a minha alma; guia-me pelas veredas da justiça.",
+        "max": "Não deixará vacilar o teu pé; aquele que te guarda não dormirá."
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "leitura",
+      "harpa"
+    ],
+    "feeling": "calma",
+    "highlight": "o número do salmo"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "leitura",
+      "type": "html",
+      "html_file": "devocional-salmo-versos-01.leitura.html",
+      "animated": true,
+      "data": {
+        "salmo": "{{slot.salmo}}",
+        "primeiro": "{{slot.primeiro}}",
+        "v1": "{{slot.v1}}",
+        "v2": "{{slot.v2}}",
+        "v3": "{{slot.v3}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ]
+      }
+    },
+    {
+      "id": "harpa",
+      "type": "icon",
+      "name": "game-icons:harp",
+      "color": "{{colors.accent}}",
+      "size": 300,
+      "allow_overlap": [
+        "leitura"
+      ],
+      "placement": {
+        "anchor": [
+          620,
+          190
+        ]
+      },
+      "motion": [
+        {
+          "at": 1.4,
+          "preset": "fade_in",
+          "ease": "{{theme.ease}}",
+          "duration": "{{theme.dur_normal}}"
+        }
+      ]
+    }
+  ]
+}

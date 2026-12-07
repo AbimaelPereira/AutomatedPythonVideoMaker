@@ -1,0 +1,39 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:860px;height:1140px;position:relative}
+svg{position:absolute;left:0;top:0}
+#verso{position:absolute;left:150px;width:560px;top:420px;height:600px;display:flex;align-items:center;justify-content:center;text-align:center;
+  font:76px/1.12 T;color:{{ colors.fg }};overflow-wrap:anywhere}
+</style></head><body><div id="__root">
+<svg width="860" height="1140" viewBox="0 0 860 1140">
+ <defs>
+  <clipPath id="arco"><path d="M40 1120 V430 A390 390 0 0 1 820 430 V1120 Z"/></clipPath>
+ </defs>
+ <g clip-path="url(#arco)">
+  <rect width="860" height="1140" fill="color-mix(in srgb, {{ colors.fg }} 88%, {{ colors.accent }})"/>
+  <!-- vidros laterais -->
+  <g id="vidros" stroke="{{ colors.accent }}" stroke-width="8">
+   <path d="M40 1120 V430 L120 380 V1120Z" fill="color-mix(in srgb, {{ colors.accent }} 45%, {{ colors.fg }})"/>
+   <path d="M820 1120 V430 L740 380 V1120Z" fill="color-mix(in srgb, {{ colors.accent }} 45%, {{ colors.fg }})"/>
+   <path d="M40 700 L120 640 M40 960 L120 900 M820 700 L740 640 M820 960 L740 900" fill="none"/>
+   <path d="M40 430 A390 390 0 0 1 430 40 L430 250 L120 380Z" fill="color-mix(in srgb, {{ colors.accent }} 70%, {{ colors.bg }})"/>
+   <path d="M820 430 A390 390 0 0 0 430 40 L430 250 L740 380Z" fill="color-mix(in srgb, {{ colors.accent }} 55%, {{ colors.fg }})"/>
+   <circle cx="430" cy="250" r="96" fill="color-mix(in srgb, {{ colors.accent }} 85%, {{ colors.bg }})"/>
+   <path d="M430 186 V314 M386 236 H474" stroke="{{ colors.fg }}" stroke-width="14" stroke-linecap="round"/>
+   <!-- vidro claro central -->
+   <rect x="120" y="380" width="620" height="740" fill="color-mix(in srgb, {{ colors.bg }} 92%, {{ colors.accent }})"/>
+  </g>
+ </g>
+ <path d="M40 1120 V430 A390 390 0 0 1 820 430 V1120" fill="none" stroke="{{ colors.fg }}" stroke-width="22"/>
+ <rect x="10" y="1110" width="840" height="26" rx="6" fill="{{ colors.fg }}"/>
+</svg>
+<div id="verso">{{ verso }}</div>
+</div>
+<script>
+function fit(){const e=document.getElementById('verso');let s=76;e.style.fontSize=s+'px';
+ while(s>50&&(e.scrollWidth>e.clientWidth||e.scrollHeight>e.clientHeight))e.style.fontSize=--s+'px';}
+fit();document.fonts.ready.then(fit);
+window.onFrame=t=>{const still=window.DURATION===undefined;const ease=p=>1-Math.pow(1-p,3);const e=(s,d)=>still?1:ease(Math.min(1,Math.max(0,(t-s)/d)));document.getElementById('verso').style.clipPath='inset(0 0 '+((1-e(0.5,1.6))*100)+'% 0)';};
+onFrame(window.DURATION||600);
+</script></body></html>

@@ -1,0 +1,55 @@
+{
+  "id": "hacker-patriota",
+  "colors": {
+    "bg": "#050E12",
+    "surface": "#0C1E24",
+    "fg": "#E6F4EA",
+    "muted": "#8FB3A0",
+    "accent": "#2ECC40",
+    "on_accent": "#050E12"
+  },
+  "fonts": {
+    "title": "assets/fonts/BebasNeue/BebasNeue-Regular.ttf",
+    "body": "assets/fonts/Source Code Pro/SourceCodePro-SemiBold.ttf",
+    "label": "assets/fonts/Source Code Pro/SourceCodePro-Bold.ttf"
+  },
+  "values": {
+    "ease": "out_quart",
+    "ease_exit": "in_quart",
+    "ease_move": "in_out_quart",
+    "dur_fast": 0.25,
+    "dur_normal": 0.4,
+    "dur_slow": 0.6,
+    "handle": "@HackerPatriota"
+  },
+  "subtitle": {
+    "font": "assets/fonts/Source Code Pro/SourceCodePro-SemiBold.ttf",
+    "font_size": 58,
+    "color": "#FFFFFF",
+    "highlight_color": "#FFD500",
+    "stroke_color": "#050E12",
+    "stroke_width": 4,
+    "style": "classic",
+    "max_words": 3
+  },
+  "extras": [
+    {
+      "id": "brand_handle",
+      "type": "text_box",
+      "text": "@hackerpatriota",
+      "font": "{{fonts.label}}",
+      "font_size": 34,
+      "min_font_size": 30,
+      "max_lines": 1,
+      "max_height": 100,
+      "color": "{{colors.muted}}",
+      "padding": 12,
+      "placement": {
+        "anchor": [
+          "center",
+          20
+        ]
+      }
+    }
+  ]
+}

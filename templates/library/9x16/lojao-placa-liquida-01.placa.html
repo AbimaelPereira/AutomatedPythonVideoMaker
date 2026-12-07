@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:1020px;position:relative}
+svg{position:absolute;left:0;top:0}
+#pend{position:absolute;left:0;top:0;width:936px;height:1020px;transform-origin:468px 15px}
+#placa{position:absolute;left:28px;top:240px;width:880px;height:760px;border-radius:20px;background:{{ colors.accent }};transform:rotate(2deg);transform-origin:50% 0;box-shadow:0 20px 40px color-mix(in srgb,{{ colors.fg }} 25%,transparent)}
+#borda{position:absolute;left:24px;top:24px;right:24px;bottom:24px;border:6px solid color-mix(in srgb,{{ colors.on_accent }} 70%,transparent);border-radius:12px}
+.furo{position:absolute;top:30px;width:36px;height:36px;border-radius:50%;background:{{ colors.bg }}}
+#txt{position:absolute;left:70px;top:90px;width:740px;height:600px;display:flex;align-items:center;justify-content:center;text-align:center;font:104px/1.08 T;color:{{ colors.on_accent }};overflow-wrap:anywhere;text-transform:uppercase}
+</style></head><body><div id="__root">
+<div id="pend"><svg width="936" height="300" viewBox="0 0 936 300">
+  <g stroke="{{ colors.fg }}" stroke-width="8" fill="none">
+  {% for x0, x1 in [(150, 170), (786, 742)] %}{% for i in range(9) %}<ellipse cx="{{ x0 + (x1 - x0) * i / 8 }}" cy="{{ 46 + i * 26 }}" rx="9" ry="16"/>{% endfor %}{% endfor %}
+  </g>
+</svg>
+<div id="placa"><div id="borda"></div><div class="furo" style="left:124px"></div><div class="furo" style="left:704px"></div><div id="txt"><span>{{ frase }}</span></div></div></div>
+<svg width="936" height="30"><rect x="0" y="0" width="936" height="30" rx="15" fill="{{ colors.fg }}"/></svg>
+</div>
+<script>
+function fit(){const e=document.getElementById('txt');let s=104;e.style.fontSize=s+'px';while(s>48&&(e.firstElementChild.offsetHeight>590||e.scrollWidth>e.clientWidth))e.style.fontSize=--s+'px';}
+const K=(+{{ dur|tojson }}||.45)/.45,cl=x=>Math.max(0,Math.min(1,x)),PD=document.getElementById('pend');
+window.onFrame=t=>{
+  const still=window.DURATION===undefined;
+  const a=still?0:-3*Math.exp(-1.5*t/K)*Math.cos(t*4.2/K)+.35*Math.sin((t-1.5)*1.3)*cl(t-1.5);
+  PD.style.transform=`rotate(${a}deg)`;
+};
+fit();onFrame(window.DURATION||600);document.fonts.ready.then(fit);
+</script></body></html>

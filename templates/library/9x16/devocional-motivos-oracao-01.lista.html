@@ -1,0 +1,29 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:540px;position:relative;overflow:hidden}
+#fio{position:absolute;left:58px;top:83px;width:6px;height:360px;background:linear-gradient(180deg,{{ colors.accent }},color-mix(in srgb,{{ colors.accent }} 30%,transparent))}
+.it{position:absolute;left:0;width:936px;height:160px;display:flex;align-items:center}
+.ponto{position:absolute;left:36px;top:58px;width:50px;height:50px;border-radius:50%;background:{{ colors.accent }};
+  box-shadow:0 0 30px 6px color-mix(in srgb,{{ colors.accent }} 55%,transparent)}
+.t{position:absolute;left:130px;width:790px;height:160px;display:flex;align-items:center;
+  font:64px/1.2 B;color:{{ colors.fg }};overflow-wrap:anywhere}
+</style></head><body><div id="__root">
+<div id="fio"></div>
+<div class="it" style="top:0"><div class="ponto"></div><div class="t">{{ m1 }}</div></div>
+<div class="it" style="top:180px"><div class="ponto"></div><div class="t">{{ m2 }}</div></div>
+<div class="it" style="top:360px"><div class="ponto"></div><div class="t">{{ m3 }}</div></div>
+</div>
+<script>
+function fit(){let s=64;const ts=[...document.querySelectorAll('.t')];const set=()=>ts.forEach(e=>e.style.fontSize=s+'px');set();
+  while(s>40&&ts.some(e=>e.scrollHeight>e.clientHeight||e.scrollWidth>e.clientWidth)){s--;set();}}
+fit();document.fonts.ready.then(fit);
+const oe=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3);
+const its=[...document.querySelectorAll('.it')];
+window.onFrame=t=>{if(window.DURATION===undefined)return;
+  const f=document.getElementById('fio');f.style.transformOrigin='50% 0';f.style.transform='scaleY('+oe((t-.6)/1.4)+')';
+  its.forEach((it,i)=>{const k=oe((t-1.0-i*.8)/.5);
+    it.querySelector('.ponto').style.opacity=(.3+.7*k)*(.92+.08*Math.sin(t*1.5+i*2));
+    it.querySelector('.t').style.opacity=k;});};
+onFrame(window.DURATION||600);
+</script></body></html>

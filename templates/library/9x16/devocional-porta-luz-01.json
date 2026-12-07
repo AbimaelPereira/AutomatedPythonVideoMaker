@@ -1,0 +1,90 @@
+{
+  "id": "devocional-porta-luz-01",
+  "name": "Porta entreaberta",
+  "description": "Pergunta no alto; embaixo uma porta em arco se abre e a resposta aparece escrita na luz que sai de dentro.",
+  "use_when": "Pergunta de reflexão com resposta bíblica curta (você está cansado?, por que esperar?, quem te sustenta?).",
+  "tags": [
+    "devocional",
+    "pergunta",
+    "reflexao",
+    "resposta",
+    "convite"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 7000,
+  "subtitle": null,
+  "slots": {
+    "pergunta": {
+      "type": "text",
+      "required": true,
+      "max_chars": 50,
+      "samples": {
+        "min": "Cansado?",
+        "typical": "Você sente que ninguém te ouve?",
+        "max": "Quantas vezes você tentou carregar tudo sozinho?"
+      }
+    },
+    "resposta": {
+      "type": "text",
+      "required": true,
+      "max_chars": 60,
+      "samples": {
+        "min": "Bata.",
+        "typical": "Bata, e a porta será aberta.",
+        "max": "Vinde a mim, e eu vos aliviarei. A porta continua aberta."
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "pergunta",
+      "porta"
+    ],
+    "feeling": "curiosidade",
+    "highlight": "a porta abrindo e a luz revelando a resposta"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "pergunta",
+      "type": "text_box",
+      "text": "{{slot.pergunta}}",
+      "font": "{{fonts.title}}",
+      "font_size": 74,
+      "min_font_size": 50,
+      "max_lines": 4,
+      "max_height": 400,
+      "align": "center",
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ],
+        "width": 936
+      }
+    },
+    {
+      "id": "porta",
+      "type": "html",
+      "html_file": "devocional-porta-luz-01.porta.html",
+      "animated": true,
+      "data": {
+        "resposta": "{{slot.resposta}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          590
+        ]
+      }
+    }
+  ]
+}

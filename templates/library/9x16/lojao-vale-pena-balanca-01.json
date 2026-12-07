@@ -1,0 +1,29 @@
+{
+  "id": "lojao-vale-pena-balanca-01",
+  "name": "Balança do vale a pena",
+  "description": "Balança de feira pesando dois lados do produto, com o prato mais pesado embaixo e um carimbo de veredito.",
+  "use_when": "Responder 'vale a pena?' sobre um produto pesando um ponto a favor contra um ponto contra.",
+  "tags": ["vale-a-pena", "review", "comparacao", "veredito", "balanca"],
+  "ratio": "9:16",
+  "kinds": ["image", "video"],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "pergunta": {"type": "text", "required": true, "max_chars": 40, "samples": {"min": "Vale?", "typical": "Air fryer de R$ 199 vale a pena?", "max": "Esse celular de R$ 899 compensa mesmo?"}},
+    "pesado": {"type": "text", "required": true, "max_chars": 16, "samples": {"min": "Preço", "typical": "Preço baixo", "max": "Dura mais 5 anos"}},
+    "leve": {"type": "text", "required": true, "max_chars": 16, "samples": {"min": "Cor", "typical": "Cesto pequeno", "max": "Fio curto demais"}},
+    "veredito": {"type": "text", "required": true, "max_chars": 12, "samples": {"min": "Sim", "typical": "Vale sim", "max": "Só na promo"}}
+  },
+  "direction": {"reading_order": ["pergunta", "balanca", "carimbo"], "feeling": "curiosidade", "highlight": "a balança pendendo e o carimbo do veredito batendo"},
+  "background": {"type": "color", "color": "{{colors.bg}}"},
+  "elements": [
+    {"id": "pergunta", "type": "text_box", "text": "{{slot.pergunta}}", "font": "{{fonts.title}}", "font_size": 80, "min_font_size": 54,
+     "max_lines": 3, "max_height": 310, "color": "{{colors.fg}}", "align": "center", "padding": 16,
+     "placement": {"anchor": ["center", 150], "width": 900}},
+    {"id": "balanca", "type": "html", "html_file": "lojao-vale-pena-balanca-01.balanca.html", "animated": true,
+     "data": {"dur": "{{theme.dur_normal}}", "pesado": "{{slot.pesado}}", "leve": "{{slot.leve}}"}, "placement": {"anchor": ["center", 500]}},
+    {"id": "carimbo", "type": "html", "html_file": "lojao-vale-pena-balanca-01.carimbo.html",
+     "data": {"veredito": "{{slot.veredito}}"}, "placement": {"anchor": ["center", 1200]},
+     "motion": {"actions": [{"at": 1.55, "duration": "{{theme.dur_fast}}", "ease": "out_expo", "tracks": {"scale": [1.15, 1], "opacity": [0, 1]}}]}}
+  ]
+}

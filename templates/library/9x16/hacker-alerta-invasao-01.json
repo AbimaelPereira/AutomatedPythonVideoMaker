@@ -1,0 +1,145 @@
+{
+  "id": "hacker-alerta-invasao-01",
+  "name": "Alerta de invasão",
+  "description": "Fitas de isolamento cruzando o quadro, escudo rachado no centro e o aviso em letras grandes, como tela de sistema invadido.",
+  "use_when": "Ataque hacker confirmado, sistema invadido, alerta urgente de segurança, golpe em andamento: abrir com o alarme.",
+  "tags": [
+    "alerta",
+    "invasao",
+    "ataque",
+    "urgente",
+    "seguranca",
+    "hacker"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "titulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 30,
+      "samples": {
+        "min": "Invadido",
+        "typical": "Sistema do governo invadido",
+        "max": "Hackers dentro do SUS há dias"
+      }
+    },
+    "detalhe": {
+      "type": "text",
+      "required": true,
+      "max_chars": 64,
+      "samples": {
+        "min": "Ainda ativo.",
+        "typical": "Dados de pacientes à venda em fórum russo desde ontem.",
+        "max": "Prontuários de milhões de pacientes já estão à venda na internet"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "escudo",
+      "titulo",
+      "detalhe"
+    ],
+    "feeling": "urgencia",
+    "highlight": "fitas entrando e o escudo rachando"
+  },
+  "background": {
+    "type": "html",
+    "html_file": "hacker-alerta-invasao-01.bg.html",
+    "animated": true,
+    "data": {
+      "ease": "{{theme.ease}}",
+      "dn": "{{theme.dur_normal}}"
+    }
+  },
+  "elements": [
+    {
+      "id": "escudo",
+      "type": "icon",
+      "name": "ph:shield-warning-fill",
+      "color": "{{colors.accent}}",
+      "size": 400,
+      "placement": {
+        "anchor": [
+          "center",
+          280
+        ]
+      },
+      "motion": [
+        {
+          "name": "entra",
+          "at": 0.1,
+          "preset": "pop_in",
+          "duration": "{{theme.dur_normal}}"
+        },
+        {
+          "at": {
+            "after": "entra"
+          },
+          "preset": "shake",
+          "duration": 0.3
+        }
+      ]
+    },
+    {
+      "id": "titulo",
+      "type": "text_box",
+      "text": "{{slot.titulo}}",
+      "font": "{{fonts.title}}",
+      "font_size": 140,
+      "min_font_size": 90,
+      "color": "{{colors.fg}}",
+      "max_lines": 3,
+      "max_height": 440,
+      "align": "center",
+      "placement": {
+        "anchor": [
+          "center",
+          730
+        ],
+        "width": 936
+      },
+      "motion": [
+        {
+          "at": 0.5,
+          "preset": "rise",
+          "ease": "{{theme.ease}}",
+          "duration": "{{theme.dur_fast}}"
+        }
+      ]
+    },
+    {
+      "id": "detalhe",
+      "type": "text_box",
+      "text": "{{slot.detalhe}}",
+      "font": "{{fonts.body}}",
+      "font_size": 48,
+      "min_font_size": 36,
+      "color": "{{colors.muted}}",
+      "max_lines": 4,
+      "max_height": 250,
+      "align": "center",
+      "placement": {
+        "anchor": [
+          "center",
+          1200
+        ],
+        "width": 860
+      },
+      "motion": [
+        {
+          "at": 0.9,
+          "preset": "fade_in",
+          "ease": "{{theme.ease}}",
+          "duration": "{{theme.dur_normal}}"
+        }
+      ]
+    }
+  ]
+}

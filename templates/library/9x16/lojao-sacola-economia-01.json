@@ -1,0 +1,27 @@
+{
+  "id": "lojao-sacola-economia-01",
+  "name": "Sacola da economia",
+  "description": "Sacola de compras grande com o valor economizado estampado nela e a frase forte acima.",
+  "use_when": "Fechar um vídeo de ofertas mostrando quanto o espectador economiza no total.",
+  "tags": ["economia", "total", "sacola", "fechamento", "compras"],
+  "ratio": "9:16",
+  "kinds": ["image", "video"],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "frase": {"type": "text", "required": true, "max_chars": 44, "samples": {"min": "No fim", "typical": "Comprando os três hoje você guarda", "max": "Somando tudo que mostrei, sobra no seu bolso"}},
+    "economia": {"type": "text", "required": true, "max_chars": 11, "long_word": false, "samples": {"min": "R$ 30", "typical": "R$ 412,70", "max": "R$ 12.480,9"}},
+    "detalhe": {"type": "text", "required": true, "max_chars": 28, "samples": {"min": "Hoje", "typical": "Comparado ao preço normal", "max": "Perto do preço do mês antigo"}}
+  },
+  "direction": {"reading_order": ["frase", "sacola"], "feeling": "conquista", "highlight": "o valor economizado subindo na sacola"},
+  "background": {"type": "color", "color": "{{colors.bg}}"},
+  "elements": [
+    {"id": "frase", "type": "text_box", "text": "{{slot.frase}}", "font": "{{fonts.title}}", "font_size": 72, "min_font_size": 48,
+     "max_lines": 3, "max_height": 290, "color": "{{colors.fg}}", "align": "center", "padding": 16,
+     "placement": {"anchor": ["center", 150], "width": 900}},
+    {"id": "sacola", "type": "html", "html_file": "lojao-sacola-economia-01.sacola.html", "animated": true,
+     "data": {"dur": "{{theme.dur_normal}}", "economia": "{{slot.economia}}", "detalhe": "{{slot.detalhe}}"},
+     "placement": {"anchor": ["center", 470]},
+     "motion": {"actions": [{"at": 0.15, "duration": "{{theme.dur_normal}}", "ease": "out_back", "tracks": {"y": [90, 0], "opacity": [0, 1]}}, {"at": 2.0, "preset": "float", "loop": true}]}}
+  ]
+}

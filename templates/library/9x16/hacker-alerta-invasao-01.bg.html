@@ -1,0 +1,22 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:L;src:url({{ asset(fonts.label) }})}
+html,body{margin:0;padding:0}
+#__root{width:1080px;height:1920px;position:relative;overflow:hidden;background:{{ colors.bg }}}
+.fita{position:absolute;left:-200px;width:1480px;height:96px;background:repeating-linear-gradient(-45deg,{{ colors.accent }} 0 48px,{{ colors.on_accent }} 48px 96px)}
+#f1{top:10px;transform:rotate(-7deg)}
+#f2{top:1640px;transform:rotate(5deg)}
+</style></head><body><div id="__root">
+<div class="fita" id="f1"></div><div class="fita" id="f2"></div>
+</div>
+<script>
+const EZ=n=>{const m=/^(in_out|out|in)_(\w+)$/.exec(n||'')||[0,'out','cubic'];const k=m[2],f=k=='sine'?x=>1-Math.cos(x*Math.PI/2):k=='expo'?x=>x?Math.pow(2,10*x-10):0:x=>Math.pow(x,{quad:2,cubic:3,quart:4,quint:5}[k]||3);return m[1]=='in'?f:m[1]=='out'?x=>1-f(1-x):x=>x<.5?f(2*x)/2:1-f(2-2*x)/2;};
+const clamp=x=>Math.min(1,Math.max(0,x)),out=EZ({{ ease|tojson }}),DN=+{{ dn|tojson }}||.4;
+const f1=document.getElementById('f1'),f2=document.getElementById('f2');
+window.onFrame=t=>{
+  const still=window.DURATION===undefined;
+  const a=still?1:out(clamp(.45+t/DN)),c=still?1:out(clamp(.35+t/DN));
+  f1.style.transform=`translateX(${(1-a)*-1500+(still?0:Math.min(t,12)*-4)}px) rotate(-7deg)`;
+  f2.style.transform=`translateX(${(1-c)*1500+(still?0:Math.min(t,12)*4)}px) rotate(5deg)`;
+};
+onFrame(window.DURATION||600);
+</script></body></html>

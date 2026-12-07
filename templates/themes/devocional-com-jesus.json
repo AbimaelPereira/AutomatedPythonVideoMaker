@@ -1,0 +1,55 @@
+{
+  "id": "devocional-com-jesus",
+  "fonts": {
+    "body": "assets/fonts/SourceSerif4/SourceSerif4-Semibold.ttf",
+    "label": "assets/fonts/TrajanPro/TrajanPro-Bold.ttf",
+    "title": "assets/fonts/CinzelDecorative/CinzelDecorative-Bold.ttf"
+  },
+  "colors": {
+    "bg": "#1A1412",
+    "fg": "#F9EECE",
+    "muted": "#DAC393",
+    "accent": "#D4A24C",
+    "surface": "#2F1B16",
+    "on_accent": "#1A1412"
+  },
+  "extras": [
+    {
+      "font": "{{fonts.label}}",
+      "text": "{{theme.handle}}",
+      "type": "text_box",
+      "color": "{{colors.muted}}",
+      "padding": 12,
+      "font_size": 34,
+      "max_lines": 1,
+      "placement": {
+        "anchor": [
+          "center",
+          20
+        ]
+      },
+      "max_height": 100,
+      "min_font_size": 30,
+      "id": "brand_handle"
+    }
+  ],
+  "values": {
+    "ease": "out_cubic",
+    "handle": "@DevocionallComJesus",
+    "dur_fast": 0.35,
+    "dur_slow": 0.8,
+    "ease_exit": "in_cubic",
+    "ease_move": "in_out_cubic",
+    "dur_normal": 0.5
+  },
+  "subtitle": {
+    "font": "assets/fonts/SourceSerif4/SourceSerif4-Semibold.ttf",
+    "color": "#F9EECE",
+    "style": "classic",
+    "font_size": 58,
+    "max_words": 3,
+    "stroke_color": "#1A1412",
+    "stroke_width": 4,
+    "highlight_color": "#D4A24C"
+  }
+}

@@ -1,0 +1,101 @@
+{
+  "id": "hacker-phishing-email-01",
+  "name": "E-mail de golpe dissecado",
+  "description": "E-mail falso aberto na tela, com o link malicioso cercado e um alerta apontando a armadilha.",
+  "use_when": "Golpes por e-mail, SMS ou WhatsApp, phishing, links falsos de banco ou governo: mostrar onde está a isca.",
+  "tags": [
+    "golpe",
+    "phishing",
+    "email",
+    "link",
+    "alerta",
+    "seguranca"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "remetente": {
+      "type": "text",
+      "required": true,
+      "max_chars": 30,
+      "long_word": false,
+      "samples": {
+        "min": "gov.br",
+        "typical": "receita@gov-br.online",
+        "max": "atendimento@caixa-fgts.info.co"
+      }
+    },
+    "assunto": {
+      "type": "text",
+      "required": true,
+      "max_chars": 40,
+      "samples": {
+        "min": "Urgente",
+        "typical": "Seu CPF será bloqueado hoje",
+        "max": "Último aviso: regularize seu CPF agora"
+      }
+    },
+    "link": {
+      "type": "text",
+      "required": true,
+      "max_chars": 28,
+      "long_word": false,
+      "samples": {
+        "min": "bit.ly/x",
+        "typical": "gov-br.online/cpf",
+        "max": "caixa-fgts.info/saque-liber"
+      }
+    },
+    "alerta": {
+      "type": "text",
+      "required": true,
+      "max_chars": 48,
+      "samples": {
+        "min": "Não clique.",
+        "typical": "O governo nunca manda link por e-mail.",
+        "max": "Nenhum órgão do governo pede seu CPF por link."
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "email"
+    ],
+    "feeling": "urgencia",
+    "highlight": "círculo que cerca o link falso"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "email",
+      "type": "html",
+      "html_file": "hacker-phishing-email-01.email.html",
+      "animated": true,
+      "data": {
+        "remetente": "{{slot.remetente}}",
+        "assunto": "{{slot.assunto}}",
+        "link": "{{slot.link}}",
+        "alerta": "{{slot.alerta}}",
+        "ease": "{{theme.ease}}",
+        "move": "{{theme.ease_move}}",
+        "df": "{{theme.dur_fast}}",
+        "dn": "{{theme.dur_normal}}",
+        "ds": "{{theme.dur_slow}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ]
+      }
+    }
+  ]
+}

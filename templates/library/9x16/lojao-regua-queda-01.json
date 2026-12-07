@@ -1,0 +1,25 @@
+{
+  "id": "lojao-regua-queda-01",
+  "name": "Régua da queda",
+  "description": "Régua vertical de preço: o marcador despenca do preço antigo no topo ao preço novo no pé, com a queda em porcentagem calculada ao lado.",
+  "use_when": "Mostrar o tamanho da queda de preço de um produto, de quanto para quanto.",
+  "tags": ["queda", "preco", "porcentagem", "antes-depois", "regua"],
+  "ratio": "9:16",
+  "kinds": ["image", "video"],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "produto": {"type": "text", "required": true, "max_chars": 34, "samples": {"min": "iPhone", "typical": "Smart TV Samsung 50 polegadas", "max": "Notebook Lenovo IdeaPad i5 16 GB"}},
+    "antes": {"type": "text", "required": true, "max_chars": 11, "long_word": false, "samples": {"min": "R$ 80", "typical": "R$ 3.299,00", "max": "R$ 12.499,0"}},
+    "agora": {"type": "text", "required": true, "max_chars": 11, "long_word": false, "samples": {"min": "R$ 40", "typical": "R$ 2.149,00", "max": "R$ 7.999,00"}}
+  },
+  "direction": {"reading_order": ["produto", "regua"], "feeling": "impacto", "highlight": "o marcador despencando pela régua e a porcentagem contando"},
+  "background": {"type": "color", "color": "{{colors.bg}}"},
+  "elements": [
+    {"id": "produto", "type": "text_box", "text": "{{slot.produto}}", "font": "{{fonts.title}}", "font_size": 70, "min_font_size": 48,
+     "max_lines": 2, "max_height": 200, "color": "{{colors.fg}}", "align": "center", "padding": 16,
+     "placement": {"anchor": ["center", 150], "width": 900}},
+    {"id": "regua", "type": "html", "html_file": "lojao-regua-queda-01.regua.html", "animated": true,
+     "data": {"dur": "{{theme.dur_normal}}", "antes": "{{slot.antes}}", "agora": "{{slot.agora}}"}, "placement": {"anchor": ["center", 400]}}
+  ]
+}

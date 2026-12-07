@@ -1,0 +1,30 @@
+{
+  "id": "lojao-prateleira-ranking-01",
+  "name": "Prateleira de achados",
+  "description": "Três prateleiras de loja, cada uma com a etiqueta de gôndola do achado: posição, nome e preço.",
+  "use_when": "Top 3 de achados ou ofertas, do melhor para o terceiro, cada um com preço.",
+  "tags": ["ranking", "top3", "lista", "achados", "gondola"],
+  "ratio": "9:16",
+  "kinds": ["image", "video"],
+  "duration_ms": 7000,
+  "subtitle": null,
+  "slots": {
+    "titulo": {"type": "text", "required": true, "max_chars": 36, "samples": {"min": "Top 3", "typical": "Achados por menos de 50", "max": "3 achados da Shopee que valem a pena"}},
+    "item1": {"type": "text", "required": true, "max_chars": 24, "samples": {"min": "Lixa", "typical": "Mini processador", "max": "Organizador de geladeira"}},
+    "preco1": {"type": "text", "required": true, "max_chars": 10, "long_word": false, "samples": {"min": "R$ 9", "typical": "R$ 39,90", "max": "R$ 1.299,9"}},
+    "item2": {"type": "text", "required": true, "max_chars": 24, "samples": {"min": "Pote", "typical": "Luminária de LED", "max": "Suporte celular p/ moto"}},
+    "preco2": {"type": "text", "required": true, "max_chars": 10, "long_word": false, "samples": {"min": "R$ 5", "typical": "R$ 24,90", "max": "R$ 1.099,9"}},
+    "item3": {"type": "text", "required": true, "max_chars": 24, "samples": {"min": "Fita", "typical": "Escova de silicone", "max": "Garrafa térmica de 1 L"}},
+    "preco3": {"type": "text", "required": true, "max_chars": 10, "long_word": false, "samples": {"min": "R$ 3", "typical": "R$ 12,50", "max": "R$ 999,90"}}
+  },
+  "direction": {"reading_order": ["titulo", "gondola"], "feeling": "conquista", "highlight": "as etiquetas caindo uma a uma nas prateleiras, a primeira por último"},
+  "background": {"type": "color", "color": "{{colors.bg}}"},
+  "elements": [
+    {"id": "titulo", "type": "text_box", "text": "{{slot.titulo}}", "font": "{{fonts.title}}", "font_size": 74, "min_font_size": 50,
+     "max_lines": 2, "max_height": 210, "color": "{{colors.fg}}", "align": "center", "padding": 16,
+     "placement": {"anchor": ["center", 150], "width": 900}},
+    {"id": "gondola", "type": "html", "html_file": "lojao-prateleira-ranking-01.gondola.html", "animated": true,
+     "data": {"dur": "{{theme.dur_normal}}", "i1": "{{slot.item1}}", "p1": "{{slot.preco1}}", "i2": "{{slot.item2}}", "p2": "{{slot.preco2}}", "i3": "{{slot.item3}}", "p3": "{{slot.preco3}}"},
+     "placement": {"anchor": ["center", 380]}}
+  ]
+}

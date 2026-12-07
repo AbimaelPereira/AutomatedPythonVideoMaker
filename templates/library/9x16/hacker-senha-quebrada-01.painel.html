@@ -1,0 +1,64 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+@font-face{font-family:L;src:url({{ asset(fonts.label) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:1290px;position:relative;color:{{ colors.fg }}}
+#card{position:absolute;left:0;top:0;width:936px;height:470px;box-sizing:border-box;padding:48px 56px;border-radius:36px;background:{{ colors.surface }};border:4px solid color-mix(in srgb,{{ colors.fg }} 14%,transparent)}
+#topo{display:flex;align-items:center;gap:28px;height:120px}
+#user{font:40px L;color:{{ colors.muted }}}
+#campo{margin-top:40px;height:170px;border-radius:22px;border:5px solid {{ colors.accent }};display:flex;align-items:center;padding:0 30px;gap:8px;overflow:hidden}
+.c{flex:none;width:56px;height:96px;border-radius:12px;background:color-mix(in srgb,{{ colors.accent }} 16%,transparent);display:flex;align-items:center;justify-content:center;font:58px B;color:{{ colors.fg }}}
+#medidor{position:absolute;left:0;top:530px;width:936px;display:flex;gap:14px;align-items:center}
+#medidor i{flex:1;height:30px;border-radius:8px;background:color-mix(in srgb,{{ colors.fg }} 14%,transparent)}
+#medidor i.on{background:{{ colors.accent }}}
+#forca{flex:none !important;width:auto !important;height:auto !important;background:none !important;font:36px L;color:{{ colors.fg }};font-style:normal;margin-left:10px}
+#tempo{white-space:normal;position:absolute;left:0;top:610px;width:936px;height:440px;box-sizing:border-box;padding:20px 40px;border-radius:36px;background:{{ colors.accent }};display:flex;align-items:center;justify-content:center;text-align:center;font:260px/0.92 T;color:{{ colors.on_accent }};overflow-wrap:normal}
+#frase{position:absolute;left:40px;top:1090px;width:856px;height:200px;display:flex;align-items:flex-start;justify-content:center;text-align:center;font:48px/1.3 B;color:{{ colors.fg }}}
+</style></head><body><div id="__root">
+<div id="card">
+  <div id="topo">
+    <svg width="110" height="110" viewBox="0 0 110 110"><rect x="14" y="48" width="82" height="58" rx="10" fill="{{ colors.accent }}"/><path d="M32 48 V32 a23 23 0 0 1 46 0 V18" fill="none" stroke="{{ colors.accent }}" stroke-width="11" stroke-linecap="round"/><circle cx="55" cy="74" r="9" fill="{{ colors.surface }}"/></svg>
+    <span id="user">acesso / senha</span>
+  </div>
+  <div id="campo"></div>
+</div>
+<div id="medidor"><i class="on"></i><i></i><i></i><i></i><i></i><i></i><b id="forca">FRACA</b></div>
+<div id="tempo"><span id="tx" style="display:inline-block;max-width:none;word-break:keep-all">{{ tempo }}</span></div>
+<div id="frase"><span id="fx">{{ frase }}</span></div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const S = [...{{ senha|tojson }}];
+$('campo').innerHTML = S.map(c => `<span class="c">${c.replace(/&/g,'&amp;').replace(/</g,'&lt;')}</span>`).join('');
+const cs = [...document.querySelectorAll('.c')];
+function fit() {
+  const w = Math.min(56, Math.floor((936 - 112 - 60 - 8 * (S.length - 1)) / S.length));
+  cs.forEach(c => { c.style.width = w + 'px'; c.style.fontSize = Math.min(58, Math.round(w * 1.05)) + 'px'; });
+  const aj = (e, i, base, min, ok) => { let s = base; e.style.fontSize = s + 'px'; while (s > min && !ok()) e.style.fontSize = (s -= 2) + 'px'; };
+  aj($('tempo'), $('tx'), 260, 60, () => $('tx').offsetHeight <= 400 && $('tx').scrollWidth <= 840 && $('tx').offsetHeight <= 400);
+  aj($('frase'), $('fx'), 48, 36, () => $('fx').offsetHeight <= 200);
+}
+const EZ=n=>{const m=/^(in_out|out|in)_(\w+)$/.exec(n||'')||[0,'out','cubic'];const k=m[2],f=k=='sine'?x=>1-Math.cos(x*Math.PI/2):k=='expo'?x=>x?Math.pow(2,10*x-10):0:x=>Math.pow(x,{quad:2,cubic:3,quart:4,quint:5}[k]||3);return m[1]=='in'?f:m[1]=='out'?x=>1-f(1-x):x=>x<.5?f(2*x)/2:1-f(2-2*x)/2;};
+const clamp = x => Math.min(1, Math.max(0, x)), out = EZ({{ ease|tojson }}), DN = +{{ dn|tojson }} || .4, DF = +{{ df|tojson }} || .25;
+const HEX = '#$%&*01ABCDEF@!?';
+const bars = [...document.querySelectorAll('#medidor i')];
+window.onFrame = t => {
+  const still = window.DURATION === undefined;
+  // força bruta: cada caractere embaralha e trava, da esquerda para a direita
+  cs.forEach((c, i) => { const t0 = .12 + i * .035 + (i % 3) * .01, k = still ? 1 : clamp((t - t0) / .22);
+    c.textContent = k >= 1 ? S[i] : k <= 0 ? '•' : HEX[(Math.floor(t * 30) * 7 + i * 5) % HEX.length];
+    c.style.opacity = k >= 1 ? 1 : .55; c.style.background = k >= 1 || k <= 0 ? '' : 'color-mix(in srgb,{{ colors.accent }} 38%,transparent)'; });
+  // medidor cheio despenca para 1 barra quando a senha termina de cair
+  const tm = .4 + S.length * .036, m = still ? 1 : out(clamp((t - tm) / DN));
+  bars.forEach((b, i) => b.classList.toggle('on', i === 0 || i < 6 * (1 - m)));
+  $('forca').style.opacity = still ? 1 : out(clamp((t - tm - .1) / DF));
+  // tempo: entra seco com glitch horizontal curto e pousa parado
+  const t1 = tm + DN * .8, k = still ? 1 : out(clamp((t - t1) / DN)), g = !still && t > t1 && t < t1 + .2 ? [14, -10, 6, -3][Math.floor((t - t1) * 20) % 4] : 0;
+  $('tempo').style.opacity = k; $('tempo').style.transform = `translateX(${g}px) scale(${.9 + .1 * k})`;
+  const f = still ? 1 : out(clamp((t - t1 - .35) / DN));
+  $('frase').style.opacity = f; $('frase').style.transform = `translateY(${(1 - f) * 24}px)`;
+};
+fit(); onFrame(window.DURATION || 600);
+document.fonts.ready.then(() => { fit(); onFrame(window.DURATION || 600); });
+</script></body></html>

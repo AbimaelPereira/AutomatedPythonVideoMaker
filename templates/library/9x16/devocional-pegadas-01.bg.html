@@ -1,0 +1,12 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;padding:0}
+#__root{width:1080px;height:1920px;position:relative;overflow:hidden;
+  background:linear-gradient(180deg,{{ colors.bg }} 0%,{{ colors.bg }} 40%,color-mix(in srgb,{{ colors.accent }} 22%,{{ colors.bg }}) 100%)}
+#ondas{position:absolute;left:0;top:0;width:1080px;height:1920px}
+</style></head><body><div id="__root"><svg id="ondas" viewBox="0 0 1080 1920"></svg></div>
+<script>
+const s=document.getElementById('ondas');
+for(let i=0;i<9;i++){const y=1000+i*100;const p=document.createElementNS('http://www.w3.org/2000/svg','path');
+  p.setAttribute('d',`M-20 ${y} C 260 ${y-30}, 520 ${y+30}, 1100 ${y-10}`);p.setAttribute('fill','none');
+  p.setAttribute('stroke','color-mix(in srgb,{{ colors.accent }} 18%,transparent)');p.setAttribute('stroke-width','4');s.appendChild(p);}
+</script></body></html>

@@ -1,0 +1,55 @@
+{
+  "id": "psychology-of-the-gospel",
+  "colors": {
+    "bg": "#F8EDD9",
+    "surface": "#EFDFC2",
+    "fg": "#0A293C",
+    "muted": "#3E5868",
+    "accent": "#C9A45C",
+    "on_accent": "#0A293C"
+  },
+  "fonts": {
+    "title": "assets/fonts/CormorantGaramond/CormorantGaramond-Bold.ttf",
+    "body": "assets/fonts/Lato/Lato-Regular.ttf",
+    "label": "assets/fonts/Lato/Lato-Bold.ttf"
+  },
+  "values": {
+    "ease": "out_cubic",
+    "ease_exit": "in_cubic",
+    "ease_move": "in_out_sine",
+    "dur_fast": 0.4,
+    "dur_normal": 0.6,
+    "dur_slow": 1.0,
+    "handle": "@PsychologyOfTheGospel"
+  },
+  "subtitle": {
+    "font": "assets/fonts/Lato/Lato-Bold.ttf",
+    "font_size": 58,
+    "color": "#FFFFFF",
+    "highlight_color": "#C9A45C",
+    "stroke_color": "#0A293C",
+    "stroke_width": 4,
+    "style": "classic",
+    "max_words": 3
+  },
+  "extras": [
+    {
+      "id": "brand_handle",
+      "type": "text_box",
+      "text": "Psychology of the Gospel",
+      "font": "{{fonts.label}}",
+      "font_size": 32,
+      "min_font_size": 30,
+      "max_lines": 1,
+      "max_height": 100,
+      "color": "{{colors.muted}}",
+      "padding": 12,
+      "placement": {
+        "anchor": [
+          "center",
+          20
+        ]
+      }
+    }
+  ]
+}

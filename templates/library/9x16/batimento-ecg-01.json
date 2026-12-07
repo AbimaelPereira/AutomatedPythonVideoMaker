@@ -1,0 +1,36 @@
+{
+  "id": "batimento-ecg-01",
+  "name": "Monitor cardíaco",
+  "description": "Monitor de batimentos: o traço do eletro se desenha, o coração pulsa e o número de bpm fica em destaque; frase de efeito embaixo.",
+  "use_when": "Saúde, exercício ou estresse explicados por um número do corpo: batimentos, pressão, glicemia, horas de sono.",
+  "tags": ["saude", "fitness", "coracao", "corpo", "dado", "monitor"],
+  "ratio": "9:16",
+  "kinds": ["image", "video"],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "titulo": {"type": "text", "required": true, "max_chars": 46,
+      "samples": {"min": "Seu coração", "typical": "O que acontece no seu coração ao correr", "max": "O que muda no seu coração depois de um café"}},
+    "valor": {"type": "text", "required": true, "max_chars": 6, "long_word": false,
+      "samples": {"min": "60", "typical": "142", "max": "120/80"}},
+    "unidade": {"type": "text", "required": true, "max_chars": 22,
+      "samples": {"min": "bpm", "typical": "batimentos por minuto", "max": "mmHg medidos de manhã"}},
+    "frase": {"type": "text", "required": true, "max_chars": 60,
+      "samples": {"min": "Respire.", "typical": "Acima disso, o treino já virou esforço máximo", "max": "Se passar disso parado, vale procurar um médico logo cedo"}}
+  },
+  "direction": {"reading_order": ["titulo", "monitor", "frase"], "feeling": "urgencia", "highlight": "monitor"},
+  "background": {"type": "color", "color": "{{colors.bg}}"},
+  "elements": [
+    {"id": "titulo", "type": "text_box", "text": "{{slot.titulo}}", "font": "{{fonts.title}}",
+      "font_size": 70, "min_font_size": 50, "max_lines": 3, "max_height": 290,
+      "color": "{{colors.fg}}", "placement": {"anchor": ["center", 150], "width": 936},
+      "motion": {"actions": [{"at": 0, "preset": "fade_in", "duration": "{{theme.dur_normal}}"}]}},
+    {"id": "monitor", "type": "html", "html_file": "batimento-ecg-01.monitor.html", "animated": true,
+      "data": {"valor": "{{slot.valor}}", "unidade": "{{slot.unidade}}"},
+      "placement": {"anchor": ["center", 440]}},
+    {"id": "frase", "type": "text_box", "text": "{{slot.frase}}", "font": "{{fonts.body}}",
+      "font_size": 56, "min_font_size": 38, "max_lines": 3, "max_height": 250,
+      "color": "{{colors.fg}}", "placement": {"anchor": ["center", 1290], "width": 900},
+      "motion": {"actions": [{"at": 1.3, "preset": "rise", "duration": "{{theme.dur_normal}}"}]}}
+  ]
+}

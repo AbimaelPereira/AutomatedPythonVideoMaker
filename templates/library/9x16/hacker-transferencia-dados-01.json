@@ -1,0 +1,115 @@
+{
+  "id": "hacker-transferencia-dados-01",
+  "name": "Dados indo embora",
+  "description": "Dois nós ligados por um cabo tracejado: pacotes de dados saem da origem e chegam ao destino, com a frase do que está sendo levado.",
+  "use_when": "Para onde vão seus dados, espionagem, apps que mandam informação para fora, venda de dados, transferência suspeita.",
+  "tags": [
+    "dados",
+    "transferencia",
+    "espionagem",
+    "privacidade",
+    "rede",
+    "hacker"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "origem": {
+      "type": "text",
+      "required": true,
+      "max_chars": 18,
+      "samples": {
+        "min": "Você",
+        "typical": "Seu celular",
+        "max": "O app do seu banco"
+      }
+    },
+    "destino": {
+      "type": "text",
+      "required": true,
+      "max_chars": 18,
+      "samples": {
+        "min": "China",
+        "typical": "Servidor externo",
+        "max": "Servidor fantasma"
+      }
+    },
+    "frase": {
+      "type": "text",
+      "required": true,
+      "max_chars": 50,
+      "samples": {
+        "min": "Todo dia.",
+        "typical": "Fotos, contatos e localização a cada 15 minutos",
+        "max": "Seus contatos inteiros saem sem você autorizar"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "rede",
+      "frase"
+    ],
+    "feeling": "urgencia",
+    "highlight": "pacotes correndo pelo cabo da origem ao destino"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "rede",
+      "type": "html",
+      "html_file": "hacker-transferencia-dados-01.rede.html",
+      "animated": true,
+      "data": {
+        "origem": "{{slot.origem}}",
+        "destino": "{{slot.destino}}",
+        "ease": "{{theme.ease}}",
+        "move": "{{theme.ease_move}}",
+        "df": "{{theme.dur_fast}}",
+        "dn": "{{theme.dur_normal}}",
+        "ds": "{{theme.dur_slow}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ]
+      }
+    },
+    {
+      "id": "frase",
+      "type": "text_box",
+      "text": "{{slot.frase}}",
+      "font": "{{fonts.title}}",
+      "font_size": 120,
+      "min_font_size": 76,
+      "color": "{{colors.fg}}",
+      "max_lines": 4,
+      "max_height": 470,
+      "align": "left",
+      "placement": {
+        "anchor": [
+          "left",
+          900
+        ],
+        "width": 936
+      },
+      "motion": [
+        {
+          "at": 0.7,
+          "preset": "rise",
+          "ease": "{{theme.ease}}",
+          "duration": "{{theme.dur_normal}}"
+        }
+      ]
+    }
+  ]
+}

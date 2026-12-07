@@ -1,0 +1,184 @@
+{
+  "id": "psygospel-termometro-emocao-01",
+  "name": "Termômetro da emoção",
+  "description": "Régua vertical de intensidade à esquerda, do calmo ao transbordando, com o marcador dourado no nível indicado; à direita, o nome da emoção, o que ela tenta dizer e a resposta.",
+  "use_when": "Nomear uma emoção (raiva, medo, culpa, tristeza) e mostrar a intensidade em que ela costuma chegar, com uma leitura psicológica e uma resposta bíblica.",
+  "tags": [
+    "emocao",
+    "intensidade",
+    "autoconhecimento",
+    "raiva",
+    "medo",
+    "psicologia"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 7000,
+  "subtitle": null,
+  "slots": {
+    "nivel": {
+      "type": "text",
+      "required": true,
+      "max_chars": 1,
+      "long_word": false,
+      "samples": {
+        "min": "2",
+        "typical": "4",
+        "max": "5"
+      }
+    },
+    "emocao": {
+      "type": "text",
+      "required": true,
+      "max_chars": 11,
+      "samples": {
+        "min": "Fear",
+        "typical": "Anger",
+        "max": "Overwhelmed"
+      }
+    },
+    "leitura": {
+      "type": "text",
+      "required": true,
+      "max_chars": 74,
+      "samples": {
+        "min": "Something feels unsafe.",
+        "typical": "Anger often guards a hurt you haven't named yet.",
+        "max": "It usually shows up when you feel unseen, unheard or quietly disrespected."
+      }
+    },
+    "resposta": {
+      "type": "text",
+      "required": true,
+      "max_chars": 47,
+      "samples": {
+        "min": "Be slow to anger.",
+        "typical": "In your anger do not sin. Ephesians 4:26",
+        "max": "A gentle answer turns away wrath. Proverbs 15:1"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "regua",
+      "emocao",
+      "leitura",
+      "resposta"
+    ],
+    "feeling": "curiosidade",
+    "highlight": "marcador subindo a régua até o nível"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "regua",
+      "type": "html",
+      "html_file": "psygospel-termometro-emocao-01.regua.html",
+      "data": {
+        "nivel": "{{slot.nivel}}"
+      },
+      "placement": {
+        "anchor": [
+          0,
+          160
+        ]
+      },
+      "animated": true
+    },
+    {
+      "id": "emocao",
+      "type": "text_box",
+      "text": "{{slot.emocao}}",
+      "font": "{{fonts.title}}",
+      "font_size": 120,
+      "min_font_size": 60,
+      "max_lines": 1,
+      "max_height": 190,
+      "align": "left",
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          300,
+          190
+        ],
+        "width": 636
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 1.6,
+            "preset": "rise",
+            "duration": "{{theme.dur_normal}}",
+            "ease": "{{theme.ease}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "leitura",
+      "type": "text_box",
+      "text": "{{slot.leitura}}",
+      "font": "{{fonts.body}}",
+      "font_size": 52,
+      "min_font_size": 38,
+      "max_lines": 5,
+      "max_height": 420,
+      "align": "left",
+      "color": "{{colors.muted}}",
+      "placement": {
+        "anchor": [
+          300,
+          420
+        ],
+        "width": 636
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 2.8,
+            "preset": "fade_in",
+            "duration": "{{theme.dur_normal}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "resposta",
+      "type": "text_box",
+      "text": "{{slot.resposta}}",
+      "font": "{{fonts.title}}",
+      "font_size": 74,
+      "min_font_size": 50,
+      "max_lines": 4,
+      "max_height": 440,
+      "align": "left",
+      "color": "{{colors.on_accent}}",
+      "background_color": "{{colors.accent}}",
+      "radius": 24,
+      "padding": 36,
+      "placement": {
+        "anchor": [
+          300,
+          920
+        ],
+        "width": 636
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 4.0,
+            "preset": "rise",
+            "duration": "{{theme.dur_normal}}",
+            "ease": "{{theme.ease}}"
+          }
+        ]
+      }
+    }
+  ]
+}

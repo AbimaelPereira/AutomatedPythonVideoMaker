@@ -1,0 +1,102 @@
+{
+  "id": "hacker-bandeira-pixel-01",
+  "name": "Bandeira em pixels",
+  "description": "Bandeira do Brasil montada em blocos de pixel, com a faixa central trocada por uma palavra de ordem; a frase forte vem embaixo.",
+  "use_when": "Tema Brasil, soberania digital, política sob ótica tech, chamado patriótico ou denúncia que afeta o país inteiro.",
+  "tags": [
+    "brasil",
+    "bandeira",
+    "patriota",
+    "soberania",
+    "politica",
+    "pixel"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "faixa": {
+      "type": "text",
+      "required": true,
+      "max_chars": 18,
+      "samples": {
+        "min": "ACORDA",
+        "typical": "DADOS É PODER",
+        "max": "SOBERANIA DIGITAL"
+      }
+    },
+    "frase": {
+      "type": "text",
+      "required": true,
+      "max_chars": 56,
+      "samples": {
+        "min": "O Brasil é o alvo.",
+        "typical": "Quem controla seus dados controla o seu voto",
+        "max": "Os dados de todo brasileiro estão em servidores de fora"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "bandeira",
+      "frase"
+    ],
+    "feeling": "impacto",
+    "highlight": "pixels se acendendo até formar a bandeira"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "bandeira",
+      "type": "html",
+      "html_file": "hacker-bandeira-pixel-01.bandeira.html",
+      "animated": true,
+      "data": {
+        "faixa": "{{slot.faixa}}",
+        "ease": "{{theme.ease}}",
+        "move": "{{theme.ease_move}}",
+        "df": "{{theme.dur_fast}}",
+        "dn": "{{theme.dur_normal}}",
+        "ds": "{{theme.dur_slow}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ]
+      }
+    },
+    {
+      "id": "frase",
+      "type": "text_box",
+      "text": "{{slot.frase}}",
+      "font": "{{fonts.title}}",
+      "font_size": 116,
+      "min_font_size": 74,
+      "color": "{{colors.fg}}",
+      "max_lines": 4,
+      "max_height": 480,
+      "align": "center",
+      "placement": {
+        "anchor": [
+          "center",
+          840
+        ],
+        "width": 936
+      },
+      "motion": [
+        {
+          "at": 1.35,
+          "preset": "pop_in"
+        }
+      ]
+    }
+  ]
+}

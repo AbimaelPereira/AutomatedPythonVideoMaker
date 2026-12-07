@@ -1,0 +1,181 @@
+{
+  "id": "psygospel-pedras-fardo-01",
+  "name": "Pedras do fardo",
+  "description": "Três pedras empilhadas, cada uma com o nome de um peso que a pessoa carrega; acima, a pergunta; abaixo, o convite para largar.",
+  "use_when": "Listar três fardos emocionais (culpa, comparação, medo do futuro...) e apontar para o descanso. Também serve para três hábitos ou mentiras que pesam.",
+  "tags": [
+    "fardo",
+    "descanso",
+    "lista",
+    "culpa",
+    "cansaco",
+    "emocional"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 8000,
+  "subtitle": null,
+  "slots": {
+    "titulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 36,
+      "samples": {
+        "min": "Still carrying?",
+        "typical": "What you were never meant to carry",
+        "max": "Three weights you can put down today"
+      }
+    },
+    "pedra1": {
+      "type": "text",
+      "required": true,
+      "max_chars": 20,
+      "samples": {
+        "min": "Guilt",
+        "typical": "Old guilt",
+        "max": "Other people's moods"
+      }
+    },
+    "pedra2": {
+      "type": "text",
+      "required": true,
+      "max_chars": 19,
+      "samples": {
+        "min": "Fear",
+        "typical": "Comparison",
+        "max": "Needing to be liked"
+      }
+    },
+    "pedra3": {
+      "type": "text",
+      "required": true,
+      "max_chars": 20,
+      "samples": {
+        "min": "Pride",
+        "typical": "Tomorrow's worries",
+        "max": "Fixing everyone else"
+      }
+    },
+    "convite": {
+      "type": "text",
+      "required": true,
+      "max_chars": 44,
+      "samples": {
+        "min": "Lay it down.",
+        "typical": "Come to me, and I will give you rest.",
+        "max": "Come to me, all who are weary. Matthew 11:28"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "titulo",
+      "pedras",
+      "convite"
+    ],
+    "feeling": "calma",
+    "highlight": "pedras caindo e empilhando, uma por item da fala"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "titulo",
+      "type": "text_box",
+      "text": "{{slot.titulo}}",
+      "font": "{{fonts.title}}",
+      "font_size": 92,
+      "min_font_size": 62,
+      "max_lines": 3,
+      "max_height": 360,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ],
+        "width": 920
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 0,
+            "duration": "{{theme.dur_normal}}",
+            "ease": "{{theme.ease}}",
+            "tracks": {
+              "opacity": [
+                [
+                  0,
+                  0.35
+                ],
+                [
+                  1,
+                  1
+                ]
+              ],
+              "y": [
+                [
+                  0,
+                  24
+                ],
+                [
+                  1,
+                  0
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "pedras",
+      "type": "html",
+      "html_file": "psygospel-pedras-fardo-01.pedras.html",
+      "data": {
+        "p1": "{{slot.pedra1}}",
+        "p2": "{{slot.pedra2}}",
+        "p3": "{{slot.pedra3}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          530
+        ]
+      },
+      "animated": true
+    },
+    {
+      "id": "convite",
+      "type": "text_box",
+      "text": "{{slot.convite}}",
+      "font": "{{fonts.title}}",
+      "font_size": 66,
+      "min_font_size": 46,
+      "max_lines": 3,
+      "max_height": 260,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          1180
+        ],
+        "width": 900
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 4.2,
+            "preset": "fade_in",
+            "duration": "{{theme.dur_normal}}"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,33 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:850px;position:relative;overflow:hidden}
+#chao{position:absolute;left:0;top:800px;width:936px;height:50px;
+  background:radial-gradient(ellipse 50% 100% at 50% 0,color-mix(in srgb,{{ colors.accent }} 50%,transparent),transparent 80%)}
+#batente{position:absolute;left:98px;top:0;width:740px;height:830px;border-radius:370px 370px 0 0;
+  background:color-mix(in srgb,{{ colors.accent }} 45%,{{ colors.bg }})}
+#vao{position:absolute;left:128px;top:30px;width:680px;height:800px;border-radius:340px 340px 0 0;overflow:hidden;
+  background:radial-gradient(ellipse 70% 60% at 50% 60%,color-mix(in srgb,{{ colors.fg }} 92%,{{ colors.accent }}),color-mix(in srgb,{{ colors.accent }} 75%,{{ colors.fg }}));
+  box-shadow:0 0 90px 20px color-mix(in srgb,{{ colors.accent }} 45%,transparent)}
+#resp{position:absolute;left:150px;width:470px;top:230px;height:500px;display:flex;align-items:center;justify-content:center;text-align:center;
+  font:58px/1.22 B;color:{{ colors.bg }};overflow-wrap:anywhere}
+#folha{position:absolute;left:128px;top:30px;width:680px;height:800px;border-radius:340px 340px 0 0;transform-origin:0 50%;
+  background:linear-gradient(90deg,{{ colors.surface }},color-mix(in srgb,{{ colors.surface }} 70%,{{ colors.bg }}));
+  transform:perspective(1400px) rotateY(80deg)}
+#macaneta{position:absolute;right:50px;top:420px;width:30px;height:30px;border-radius:50%;background:{{ colors.accent }}}
+</style></head><body><div id="__root">
+<div id="chao"></div><div id="batente"></div>
+<div id="vao"><div id="resp">{{ resposta }}</div></div>
+<div id="folha"><div id="macaneta"></div></div>
+</div>
+<script>
+function fit(){const e=document.getElementById('resp');let s=58;e.style.fontSize=s+'px';
+  while(s>40&&(e.scrollWidth>e.clientWidth||e.scrollHeight>e.clientHeight))e.style.fontSize=--s+'px';}
+fit();document.fonts.ready.then(fit);
+const io=x=>x<.5?4*x*x*x:1-Math.pow(-2*x+2,3)/2;
+window.onFrame=t=>{const still=window.DURATION===undefined;
+  const p=still?1:io(Math.min(1,Math.max(0,(t-1)/1.2)));
+  document.getElementById('folha').style.transform='perspective(1400px) rotateY('+(80*p)+'deg)';
+  document.getElementById('chao').style.opacity=still?1:(.8+.2*Math.sin(t*1.2))*Math.min(1,p*2+.3);};
+onFrame(window.DURATION||600);
+</script></body></html>

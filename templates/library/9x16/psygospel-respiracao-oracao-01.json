@@ -1,0 +1,224 @@
+{
+  "id": "psygospel-respiracao-oracao-01",
+  "name": "Respiração com oração",
+  "description": "Anéis concêntricos de respiração no centro; a frase de inspirar dentro do círculo e a de expirar abaixo, guiando uma oração respirada.",
+  "use_when": "Exercício prático contra ansiedade: oração de respiração (breath prayer), uma frase ao inspirar e outra ao expirar.",
+  "tags": [
+    "ansiedade",
+    "respiracao",
+    "oracao",
+    "calma",
+    "exercicio",
+    "pratica"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 8000,
+  "subtitle": null,
+  "slots": {
+    "titulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 35,
+      "samples": {
+        "min": "Breathe",
+        "typical": "A breath prayer for panic",
+        "max": "Try this when your chest gets tight"
+      }
+    },
+    "inspira": {
+      "type": "text",
+      "required": true,
+      "max_chars": 23,
+      "samples": {
+        "min": "Be still",
+        "typical": "The Lord is my shepherd",
+        "max": "You are with me, Lord"
+      }
+    },
+    "expira": {
+      "type": "text",
+      "required": true,
+      "max_chars": 32,
+      "samples": {
+        "min": "I lack nothing",
+        "typical": "I shall not want",
+        "max": "I don't have to carry this alone"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "titulo",
+      "aneis",
+      "expira"
+    ],
+    "feeling": "calma",
+    "highlight": "anéis expandindo e contraindo no ritmo da respiração"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "titulo",
+      "type": "text_box",
+      "text": "{{slot.titulo}}",
+      "font": "{{fonts.title}}",
+      "font_size": 88,
+      "min_font_size": 56,
+      "max_lines": 2,
+      "max_height": 250,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          144
+        ],
+        "width": 900
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 0,
+            "duration": "{{theme.dur_normal}}",
+            "ease": "{{theme.ease}}",
+            "tracks": {
+              "opacity": [
+                [
+                  0,
+                  0.35
+                ],
+                [
+                  1,
+                  1
+                ]
+              ],
+              "y": [
+                [
+                  0,
+                  24
+                ],
+                [
+                  1,
+                  0
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "aneis",
+      "type": "html",
+      "html_file": "psygospel-respiracao-oracao-01.aneis.html",
+      "data": {
+        "inspira": "{{slot.inspira}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          410
+        ]
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 0,
+            "duration": "{{theme.dur_normal}}",
+            "ease": "{{theme.ease}}",
+            "tracks": {
+              "opacity": [
+                [
+                  0,
+                  0.35
+                ],
+                [
+                  1,
+                  1
+                ]
+              ]
+            }
+          },
+          {
+            "at": 1.0,
+            "duration": 6,
+            "loop": true,
+            "ease": "{{theme.ease_move}}",
+            "tracks": {
+              "scale": [
+                [
+                  0,
+                  0.97
+                ],
+                [
+                  0.5,
+                  1.03
+                ],
+                [
+                  1,
+                  0.97
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "seta",
+      "type": "icon",
+      "name": "ph:arrow-down-bold",
+      "color": "{{colors.accent}}",
+      "size": 72,
+      "placement": {
+        "anchor": [
+          "center",
+          1146
+        ]
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 2.8,
+            "preset": "fade_in",
+            "duration": "{{theme.dur_fast}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "expira",
+      "type": "text_box",
+      "text": "{{slot.expira}}",
+      "font": "{{fonts.title}}",
+      "font_size": 68,
+      "min_font_size": 44,
+      "max_lines": 2,
+      "max_height": 200,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          1236
+        ],
+        "width": 900
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 3.4,
+            "preset": "rise",
+            "duration": "{{theme.dur_normal}}",
+            "ease": "{{theme.ease}}"
+          }
+        ]
+      }
+    }
+  ]
+}

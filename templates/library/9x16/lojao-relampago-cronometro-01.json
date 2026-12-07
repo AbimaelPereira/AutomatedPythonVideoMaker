@@ -1,0 +1,27 @@
+{
+  "id": "lojao-relampago-cronometro-01",
+  "name": "Relâmpago com cronômetro",
+  "description": "Painel de cronômetro com raio rasgando a borda, o produto e o preço, e a barra de estoque quase vazia.",
+  "use_when": "Oferta relâmpago com prazo curto ou estoque acabando; alerta de última chance.",
+  "tags": ["relampago", "urgencia", "cronometro", "estoque", "oferta"],
+  "ratio": "9:16",
+  "kinds": ["image", "video"],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "tempo": {"type": "text", "required": true, "max_chars": 8, "long_word": false, "samples": {"min": "5 min", "typical": "02:47:15", "max": "23:59:59"}},
+    "produto": {"type": "text", "required": true, "max_chars": 30, "samples": {"min": "Kindle", "typical": "Smartwatch Amazfit Bip 5", "max": "Aspirador robô Xiaomi E10 novo"}},
+    "preco": {"type": "text", "required": true, "max_chars": 11, "long_word": false, "samples": {"min": "R$ 19", "typical": "R$ 299,90", "max": "R$ 1.299,90"}},
+    "estoque": {"type": "text", "required": true, "max_chars": 26, "samples": {"min": "Quase no fim", "typical": "Restam só 12 unidades", "max": "Só 8% do estoque sobrando"}}
+  },
+  "direction": {"reading_order": ["painel", "oferta"], "feeling": "urgencia", "highlight": "os dígitos do cronômetro correndo e a barra de estoque esvaziando"},
+  "background": {"type": "color", "color": "{{colors.bg}}"},
+  "elements": [
+    {"id": "painel", "type": "html", "html_file": "lojao-relampago-cronometro-01.painel.html", "animated": true,
+     "data": {"dur": "{{theme.dur_normal}}", "tempo": "{{slot.tempo}}"}, "placement": {"anchor": ["center", 130]}},
+    {"id": "oferta", "type": "html", "html_file": "lojao-relampago-cronometro-01.oferta.html", "animated": true,
+     "data": {"dur": "{{theme.dur_normal}}", "produto": "{{slot.produto}}", "preco": "{{slot.preco}}", "estoque": "{{slot.estoque}}"},
+     "placement": {"anchor": ["center", 680]},
+     "motion": {"actions": [{"at": 0.2, "duration": "{{theme.dur_fast}}", "ease": "{{theme.ease}}", "tracks": {"x": [60, 0], "opacity": [0, 1]}}]}}
+  ]
+}

@@ -1,0 +1,42 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:1060px;position:relative}
+#lat{position:absolute;top:0;bottom:0;width:28px;background:{{ colors.fg }};border-radius:8px}
+.nivel{position:absolute;left:0;width:936px;height:340px}
+.tabua{position:absolute;left:0;top:96px;width:936px;height:34px;background:{{ colors.fg }};border-radius:6px}
+.tag{position:absolute;left:70px;top:130px;width:796px;height:210px;display:flex;align-items:stretch;border-radius:0 0 22px 22px;overflow:hidden;background:{{ colors.surface }};border:5px solid {{ colors.fg }};border-top:0;box-sizing:border-box}
+.pos{flex:none;width:130px;display:flex;align-items:center;justify-content:center;font:96px/1 T;background:{{ colors.fg }};color:{{ colors.bg }}}
+.meio{flex:1;min-width:0;padding:0 28px;display:flex;flex-direction:column;justify-content:center;color:{{ colors.fg }}}
+.nome{font:46px/1.15 B;overflow-wrap:anywhere}
+.preco{font:84px/1.1 T;white-space:nowrap}
+.n1 .tag{background:{{ colors.accent }}}
+.n1 .meio{color:{{ colors.on_accent }}}
+.caixas{position:absolute;bottom:244px;display:flex;gap:16px}
+.caixas div{border-radius:10px;background:color-mix(in srgb,{{ colors.fg }} 18%,{{ colors.bg }})}
+</style></head><body><div id="__root">
+{% for n, i, p in [(1, i1, p1), (2, i2, p2), (3, i3, p3)] %}
+<div class="nivel n{{ n }}" style="top:{{ (n - 1) * 360 }}px">
+  <div class="caixas" style="left:{{ [560, 120, 380][n-1] }}px;bottom:244px"><div style="width:110px;height:{{ [80, 60, 90][n-1] }}px"></div><div style="width:150px;height:{{ [56, 90, 64][n-1] }}px"></div></div>
+  <div class="tabua"></div>
+  <div class="tag"><div class="pos">{{ n }}</div><div class="meio"><div class="nome">{{ i }}</div><div class="preco">{{ p }}</div></div></div>
+</div>
+{% endfor %}
+</div>
+<script>
+function fit(){document.querySelectorAll('.meio').forEach(m=>{const nm=m.querySelector('.nome'),pr=m.querySelector('.preco');
+ let s=46;nm.style.fontSize=s+'px';while(s>32&&nm.offsetHeight>110)nm.style.fontSize=--s+'px';
+ let t=84;pr.style.fontSize=t+'px';while(t>40&&(pr.scrollWidth>pr.clientWidth+1||m.scrollHeight>206))pr.style.fontSize=--t+'px';});}
+const K=(+{{ dur|tojson }}||.45)/.45,cl=x=>Math.max(0,Math.min(1,x)),P=(t,a,d)=>cl((t-a*K)/(d*K));
+const ob=x=>{const c=1.5;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2);};
+const T=[...document.querySelectorAll('.tag')],AT=[.75,.5,.3];
+T.forEach(e=>e.style.transformOrigin='50% 0');
+window.onFrame=t=>{
+  const still=window.DURATION===undefined;
+  T.forEach((e,i)=>{const p=P(t,AT[i],.4);e.style.opacity=cl(p*4);
+    const sw=(i===0&&!still)?.6*Math.sin((t-1.6)*1.4)*cl((t-1.6)/1):0;
+    e.style.transform=`perspective(900px) rotateX(${(1-ob(p))*-85}deg) rotate(${sw}deg)`;});
+};
+fit();onFrame(window.DURATION||600);document.fonts.ready.then(fit);
+</script></body></html>

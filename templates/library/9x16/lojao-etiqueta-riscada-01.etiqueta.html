@@ -1,0 +1,48 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:1040px;position:relative;overflow:hidden}
+#fio{position:absolute;left:466px;top:0;width:4px;height:150px;background:{{ colors.fg }}}
+#tag{position:absolute;left:88px;top:120px;width:760px;height:920px;transform:rotate(-4deg);transform-origin:50% 40px}
+#tag>svg{position:absolute;left:0;top:0}
+#furo{position:absolute;left:350px;top:60px;width:60px;height:60px;border-radius:50%;background:{{ colors.bg }};box-shadow:inset 0 0 0 8px color-mix(in srgb,{{ colors.on_accent }} 50%,transparent)}
+#conteudo{position:absolute;left:60px;top:170px;width:640px;height:700px;display:flex;flex-direction:column;align-items:center;color:{{ colors.on_accent }}}
+#prod{height:170px;display:flex;align-items:center;justify-content:center;text-align:center;font:52px/1.2 B;overflow-wrap:anywhere;width:100%}
+#antes{margin-top:48px;position:relative;font:64px/1.2 B;white-space:nowrap;background:{{ colors.surface }};color:{{ colors.fg }};padding:8px 36px;border-radius:20px}
+#risco{position:absolute;left:-16px;right:-16px;top:50%;height:7px;margin-top:-3px;background:{{ colors.accent }};transform:rotate(-8deg);border-radius:6px}
+#seta{margin-top:40px;width:96px;height:96px}
+#agora{margin-top:24px;height:260px;width:100%;display:flex;align-items:center;justify-content:center;font:180px/1 T;white-space:nowrap;letter-spacing:-4px}
+</style></head><body><div id="__root">
+<div id="fio"></div>
+<div id="tag">
+  <svg width="760" height="920" viewBox="0 0 760 920"><path d="M380 0 L760 200 L760 880 Q760 920 720 920 L40 920 Q0 920 0 880 L0 200 Z" fill="{{ colors.accent }}"/></svg>
+  <div id="furo"></div>
+  <div id="conteudo">
+    <div id="prod"><span>{{ produto }}</span></div>
+    <div id="antes">{{ antes }}<div id="risco"></div></div>
+    <svg id="seta" viewBox="0 0 80 80"><path d="M40 6 V66 M14 42 L40 70 L66 42" stroke="{{ colors.on_accent }}" stroke-width="10" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div id="agora"><span>{{ agora }}</span></div>
+  </div>
+</div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+function fit(){
+  const aj=(e,b,ok)=>{let s=b;e.style.fontSize=s+'px';while(s>32&&!ok())e.style.fontSize=--s+'px';};
+  aj($('prod'),52,()=>$('prod').firstElementChild.offsetHeight<=150);
+  aj($('agora'),180,()=>$('agora').firstElementChild.offsetWidth<=620);
+  aj($("antes"),64,()=>$('antes').offsetWidth<=560);
+}
+const K=(+{{ dur|tojson }}||.45)/.45,cl=x=>Math.max(0,Math.min(1,x)),oc=x=>1-Math.pow(1-x,3);
+const ob=x=>{const c=1.4;return 1+(c+1)*Math.pow(x-1,3)+c*Math.pow(x-1,2);},P=(t,a,d)=>cl((t-a*K)/(d*K));
+window.onFrame=t=>{
+  const still=window.DURATION===undefined;
+  const sw=still?0:Math.exp(-3.2*t)*Math.cos(t*7.5)*6+0.7*Math.sin((t-1.8)*1.5)*cl((t-1.8)/1.2);
+  $('tag').style.transform=`rotate(${-4+sw}deg)`;
+  $('risco').style.transform=`rotate(-8deg) scaleX(${oc(P(t,.45,.3))})`;$('risco').style.transformOrigin='0 50%';
+  const s=P(t,.7,.25);$('seta').style.opacity=s;$('seta').style.transform=`translateY(${(1-oc(s))*-30}px)`;
+  const a=P(t,.85,.45);$('agora').style.opacity=cl(a*4);$('agora').style.transform=`translateY(${(1-ob(a))*-120}px)`;
+};
+fit();onFrame(window.DURATION||600);document.fonts.ready.then(fit);
+</script></body></html>

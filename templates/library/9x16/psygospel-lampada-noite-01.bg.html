@@ -1,0 +1,15 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+html,body{margin:0;padding:0}
+#__root{width:1080px;height:1920px;position:relative;overflow:hidden;background:{{ colors.fg }}}
+svg{position:absolute;left:0;top:0}
+</style></head><body><div id="__root">
+<svg width="1080" height="1920" viewBox="0 0 1080 1920">
+ <defs><linearGradient id="g" x1="0" y1="1" x2="0" y2="0">
+  <stop offset="0" stop-color="color-mix(in srgb,{{ colors.accent }} 45%,{{ colors.bg }})"/>
+  <stop offset=".35" stop-color="{{ colors.bg }}"/><stop offset="1" stop-color="{{ colors.bg }}"/></linearGradient>
+  <radialGradient id="h"><stop offset="0" stop-color="{{ colors.accent }}" stop-opacity=".9"/><stop offset="1" stop-color="{{ colors.accent }}" stop-opacity="0"/></radialGradient></defs>
+ <path id="facho" d="M440 1400 L640 1400 L1380 140 L1080 0 L0 0 L-300 140 Z" fill="url(#g)"/>
+ <circle cx="540" cy="1400" r="200" fill="url(#h)"/>
+ <rect x="0" y="1560" width="1080" height="360" fill="{{ colors.fg }}"/>
+ <path d="M0 1560 H1080" stroke="{{ colors.accent }}" stroke-width="4"/>
+</svg></div></body></html>

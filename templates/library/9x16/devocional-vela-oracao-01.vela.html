@@ -1,0 +1,31 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:B;src:url({{ asset(fonts.body) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:936px;height:1290px;position:relative;overflow:hidden}
+#luz{position:absolute;left:-82px;top:-40px;width:1100px;height:1300px;
+  background:radial-gradient(ellipse 50% 50% at 50% 62%,color-mix(in srgb,{{ colors.accent }} 26%,transparent) 0,color-mix(in srgb,{{ colors.accent }} 8%,transparent) 55%,transparent 75%)}
+#texto{position:absolute;left:58px;width:820px;top:40px;height:700px;display:flex;align-items:center;justify-content:center;text-align:center;
+  font:italic 72px/1.28 B;color:{{ colors.fg }};overflow-wrap:anywhere}
+#chama{position:absolute;left:418px;top:790px;width:100px;height:190px;border-radius:50% 50% 50% 50%/62% 62% 38% 38%;
+  background:radial-gradient(ellipse 40% 45% at 50% 70%,color-mix(in srgb,{{ colors.accent }} 25%,white) 0 40%,color-mix(in srgb,{{ colors.accent }} 75%,white) 70%,{{ colors.accent }} 100%);
+  box-shadow:0 0 60px 20px color-mix(in srgb,{{ colors.accent }} 55%,transparent);transform-origin:50% 100%}
+#pavio{position:absolute;left:463px;top:960px;width:10px;height:40px;background:{{ colors.surface }};border-radius:3px}
+#cera{position:absolute;left:348px;top:995px;width:240px;height:295px;border-radius:14px 14px 0 0;
+  background:linear-gradient(90deg,color-mix(in srgb,{{ colors.fg }} 70%,{{ colors.bg }}),{{ colors.fg }} 40%,color-mix(in srgb,{{ colors.fg }} 60%,{{ colors.bg }}))}
+#gota{position:absolute;left:548px;top:995px;width:26px;height:90px;border-radius:0 0 11px 11px;background:{{ colors.fg }}}
+#poca{position:absolute;left:362px;top:988px;width:212px;height:26px;border-radius:50%;background:color-mix(in srgb,{{ colors.fg }} 80%,{{ colors.accent }})}
+</style></head><body><div id="__root">
+<div id="luz"></div><div id="texto">{{ oracao }}</div>
+<div id="cera"></div><div id="poca"></div><div id="gota"></div><div id="pavio"></div><div id="chama"></div>
+</div>
+<script>
+function fit(){const e=document.getElementById('texto');let s=72;e.style.fontSize=s+'px';
+  while(s>44&&(e.scrollWidth>e.clientWidth||e.scrollHeight>e.clientHeight))e.style.fontSize=--s+'px';}
+fit();document.fonts.ready.then(fit);
+const oe=x=>1-Math.pow(1-Math.min(1,Math.max(0,x)),3);
+window.onFrame=t=>{if(window.DURATION===undefined)return;
+  const a=oe(t/1.0);const c=document.getElementById('chama');
+  c.style.transform='scale('+a*(1+.05*Math.sin(t*9)+.03*Math.sin(t*23))+','+a*(1+.07*Math.sin(t*7.3))+') rotate('+(2*Math.sin(t*5.1))+'deg)';
+  document.getElementById('luz').style.opacity=a*(.85+.15*Math.sin(t*6.7));
+  const x=document.getElementById('texto');x.style.opacity=oe((t-.8)/1.2);};
+</script></body></html>

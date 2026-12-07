@@ -1,0 +1,192 @@
+{
+  "id": "psygospel-lampada-noite-01",
+  "name": "Lâmpada na noite",
+  "description": "Cena noturna: tudo escuro menos um facho de luz que sobe da lamparina no pé e se abre até o topo; a frase fica dentro do facho.",
+  "use_when": "Gancho de abertura ou frase forte sobre noites difíceis, insônia, depressão, sentir-se perdido; a luz chega mesmo no escuro.",
+  "tags": [
+    "gancho",
+    "noite",
+    "depressao",
+    "esperanca",
+    "luz",
+    "insonia",
+    "capa"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "frase": {
+      "type": "text",
+      "required": true,
+      "max_chars": 51,
+      "samples": {
+        "min": "3 a.m. again?",
+        "typical": "When your mind won't stop at 3 a.m.",
+        "max": "You are not too far gone for the light to reach you"
+      }
+    },
+    "apoio": {
+      "type": "text",
+      "required": false,
+      "max_chars": 38,
+      "samples": {
+        "min": "Psalm 119:105",
+        "typical": "Your word is a lamp to my feet",
+        "max": "Your word is a lamp to my feet. Ps 119"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "frase",
+      "lamparina",
+      "apoio"
+    ],
+    "feeling": "curiosidade",
+    "highlight": "chama acendendo e o cone de luz abrindo até a frase"
+  },
+  "background": {
+    "type": "html",
+    "html_file": "psygospel-lampada-noite-01.bg.html",
+    "data": {}
+  },
+  "elements": [
+    {
+      "id": "frase",
+      "type": "text_box",
+      "text": "{{slot.frase}}",
+      "font": "{{fonts.title}}",
+      "font_size": 100,
+      "min_font_size": 66,
+      "max_lines": 4,
+      "max_height": 520,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          260
+        ],
+        "width": 760
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 0.6,
+            "duration": "{{theme.dur_slow}}",
+            "ease": "{{theme.ease}}",
+            "tracks": {
+              "opacity": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ],
+              "scale": [
+                [
+                  0,
+                  0.94
+                ],
+                [
+                  1,
+                  1
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "apoio",
+      "type": "text_box",
+      "text": "{{slot.apoio}}",
+      "when": "apoio",
+      "font": "{{fonts.body}}",
+      "font_size": 44,
+      "min_font_size": 34,
+      "max_lines": 2,
+      "max_height": 150,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          830
+        ],
+        "width": 560
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 2.6,
+            "preset": "fade_in",
+            "duration": "{{theme.dur_normal}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "lamparina",
+      "type": "icon",
+      "name": "mdi:oil-lamp",
+      "color": "{{colors.fg}}",
+      "size": 300,
+      "placement": {
+        "anchor": [
+          "center",
+          1120
+        ]
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 0,
+            "duration": "{{theme.dur_slow}}",
+            "ease": "{{theme.ease}}",
+            "tracks": {
+              "opacity": [
+                [
+                  0,
+                  0
+                ],
+                [
+                  1,
+                  1
+                ]
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ],
+  "motion": {
+    "actions": [
+      {
+        "at": 0,
+        "duration": 6,
+        "ease": "{{theme.ease_move}}",
+        "tracks": {
+          "zoom": [
+            [
+              0,
+              1.0
+            ],
+            [
+              1,
+              1.03
+            ]
+          ]
+        }
+      }
+    ]
+  }
+}

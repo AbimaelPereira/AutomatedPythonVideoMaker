@@ -1,0 +1,96 @@
+{
+  "id": "hacker-log-acesso-01",
+  "name": "Log de acesso furado",
+  "description": "Registro de tentativas de login, todas bloqueadas, até a última linha que passa e acende com o local de onde entraram.",
+  "use_when": "Conta invadida, login suspeito, ataque que finalmente funcionou, falha de autenticação: mostrar a tentativa que passou.",
+  "tags": [
+    "log",
+    "login",
+    "invasao",
+    "conta",
+    "acesso",
+    "hacker"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "titulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 28,
+      "samples": {
+        "min": "Entraram",
+        "typical": "Tentaram 4 mil vezes",
+        "max": "Uma senha fraca abriu tudo"
+      }
+    },
+    "local": {
+      "type": "text",
+      "required": true,
+      "max_chars": 26,
+      "samples": {
+        "min": "Desconhecido",
+        "typical": "São Paulo, BR",
+        "max": "Moscou, Rússia - às 03h12"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "titulo",
+      "log"
+    ],
+    "feeling": "impacto",
+    "highlight": "última linha acendendo como acesso liberado"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "titulo",
+      "type": "text_box",
+      "text": "{{slot.titulo}}",
+      "font": "{{fonts.title}}",
+      "font_size": 120,
+      "min_font_size": 78,
+      "color": "{{colors.fg}}",
+      "max_lines": 2,
+      "max_height": 300,
+      "align": "left",
+      "placement": {
+        "anchor": [
+          "left",
+          150
+        ],
+        "width": 936
+      }
+    },
+    {
+      "id": "log",
+      "type": "html",
+      "html_file": "hacker-log-acesso-01.log.html",
+      "animated": true,
+      "data": {
+        "local": "{{slot.local}}",
+        "ease": "{{theme.ease}}",
+        "move": "{{theme.ease_move}}",
+        "df": "{{theme.dur_fast}}",
+        "dn": "{{theme.dur_normal}}",
+        "ds": "{{theme.dur_slow}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          500
+        ]
+      }
+    }
+  ]
+}

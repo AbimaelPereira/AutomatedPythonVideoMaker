@@ -1,0 +1,21 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+@font-face{font-family:T;src:url({{ asset(fonts.title) }})}
+html,body{margin:0;padding:0;background:transparent}
+#__root{width:720px;height:720px;position:relative}
+.r{position:absolute;border-radius:50%;left:50%;top:50%;transform:translate(-50%,-50%)}
+#r1{width:720px;height:720px;background:color-mix(in srgb,{{ colors.accent }} 16%,transparent)}
+#r2{width:600px;height:600px;background:color-mix(in srgb,{{ colors.accent }} 30%,transparent)}
+#r3{width:480px;height:480px;background:{{ colors.fg }};box-shadow:0 20px 50px color-mix(in srgb,{{ colors.fg }} 30%,transparent)}
+#r4{width:480px;height:480px;border:6px solid {{ colors.accent }};box-sizing:border-box;width:520px;height:520px;background:transparent}
+#txt{position:absolute;left:190px;top:210px;width:340px;height:300px;display:flex;align-items:center;justify-content:center;text-align:center;
+ font:84px/1.08 T;color:{{ colors.bg }};overflow-wrap:anywhere}
+</style></head><body><div id="__root">
+<div class="r" id="r1"></div><div class="r" id="r2"></div><div class="r" id="r3"></div><div class="r" id="r4"></div>
+<div id="txt">{{ inspira }}</div>
+</div>
+<script>
+function fit(){const e=document.getElementById('txt');e.style.overflowWrap='normal';let s=84;e.style.fontSize=s+'px';
+ while(s>36&&(e.scrollWidth>e.clientWidth||e.scrollHeight>e.clientHeight))e.style.fontSize=--s+'px';
+ if(e.scrollWidth>e.clientWidth)e.style.overflowWrap='anywhere';}
+fit();document.fonts.ready.then(fit);
+</script></body></html>

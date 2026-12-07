@@ -1,0 +1,126 @@
+{
+  "id": "psygospel-diario-perguntas-01",
+  "name": "Diário de perguntas",
+  "description": "Página de caderno pautado, levemente girada, com margem dourada e uma caneta; o título no topo da página e três perguntas de reflexão escritas nas linhas.",
+  "use_when": "Perguntas de autoexame ou de diário (journaling) para o espectador responder: depois de um ensinamento, antes de orar, para identificar uma emoção.",
+  "tags": [
+    "diario",
+    "reflexao",
+    "perguntas",
+    "autoconhecimento",
+    "oracao",
+    "lista"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 8000,
+  "subtitle": null,
+  "slots": {
+    "titulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 34,
+      "samples": {
+        "min": "Ask yourself",
+        "typical": "Before you pray tonight",
+        "max": "Three questions for an anxious day"
+      }
+    },
+    "p1": {
+      "type": "text",
+      "required": true,
+      "max_chars": 46,
+      "samples": {
+        "min": "What am I afraid of?",
+        "typical": "What am I trying to control right now?",
+        "max": "What story am I telling myself about this day?"
+      }
+    },
+    "p2": {
+      "type": "text",
+      "required": true,
+      "max_chars": 48,
+      "samples": {
+        "min": "Who did I forget?",
+        "typical": "Where did I feel God's peace today?",
+        "max": "Which thought keeps coming back, and is it true?"
+      }
+    },
+    "p3": {
+      "type": "text",
+      "required": true,
+      "max_chars": 48,
+      "samples": {
+        "min": "What can I release?",
+        "typical": "What do I need to hand over to Him?",
+        "max": "What would I do if I really trusted Him with it?"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "pagina",
+      "caneta"
+    ],
+    "feeling": "calma",
+    "highlight": "caneta escrevendo cada pergunta na linha, no ritmo da fala"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.surface}}"
+  },
+  "elements": [
+    {
+      "id": "pagina",
+      "type": "html",
+      "html_file": "psygospel-diario-perguntas-01.pagina.html",
+      "data": {
+        "titulo": "{{slot.titulo}}",
+        "p1": "{{slot.p1}}",
+        "p2": "{{slot.p2}}",
+        "p3": "{{slot.p3}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          160
+        ]
+      },
+      "animated": true
+    },
+    {
+      "id": "caneta",
+      "type": "icon",
+      "name": "ph:pen-nib-fill",
+      "color": "{{colors.fg}}",
+      "size": 200,
+      "allow_overlap": [
+        "pagina"
+      ],
+      "placement": {
+        "anchor": [
+          720,
+          1210
+        ]
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 0.2,
+            "preset": "rise",
+            "duration": "{{theme.dur_normal}}",
+            "ease": "{{theme.ease}}"
+          },
+          {
+            "at": 1.0,
+            "preset": "float",
+            "loop": true
+          }
+        ]
+      }
+    }
+  ]
+}

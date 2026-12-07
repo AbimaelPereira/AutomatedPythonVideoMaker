@@ -1,0 +1,141 @@
+{
+  "id": "psygospel-pensamento-riscado-01",
+  "name": "Pensamento riscado",
+  "description": "Cabeça de perfil com o pensamento ansioso escrito dentro dela, riscado em dourado; abaixo, a verdade que o substitui e de onde ela vem.",
+  "use_when": "Reestruturar um pensamento: mostrar a mentira/crença distorcida que a pessoa repete e a verdade bíblica ou psicológica que a troca.",
+  "tags": [
+    "ansiedade",
+    "mente",
+    "pensamento",
+    "crenca",
+    "verdade",
+    "terapia"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 7000,
+  "subtitle": null,
+  "slots": {
+    "pensamento": {
+      "type": "text",
+      "required": true,
+      "max_chars": 36,
+      "samples": {
+        "min": "I'm alone.",
+        "typical": "I have to fix everything myself",
+        "max": "If I rest, everything falls apart"
+      }
+    },
+    "verdade": {
+      "type": "text",
+      "required": true,
+      "max_chars": 60,
+      "samples": {
+        "min": "You are held.",
+        "typical": "Cast all your anxiety on Him, for He cares",
+        "max": "Come to me, all who are weary and burdened; I will give rest"
+      }
+    },
+    "fonte": {
+      "type": "text",
+      "required": true,
+      "max_chars": 22,
+      "long_word": false,
+      "samples": {
+        "min": "Ps 23",
+        "typical": "Matthew 11:28",
+        "max": "Isaiah 41:10-13 (ESV)"
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "mente",
+      "verdade",
+      "fonte"
+    ],
+    "feeling": "confianca",
+    "highlight": "o risco dourado cortando o pensamento"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "mente",
+      "type": "html",
+      "html_file": "psygospel-pensamento-riscado-01.mente.html",
+      "data": {
+        "pensamento": "{{slot.pensamento}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ]
+      },
+      "animated": true
+    },
+    {
+      "id": "verdade",
+      "type": "text_box",
+      "text": "{{slot.verdade}}",
+      "font": "{{fonts.title}}",
+      "font_size": 96,
+      "min_font_size": 64,
+      "max_lines": 4,
+      "max_height": 440,
+      "color": "{{colors.fg}}",
+      "placement": {
+        "anchor": [
+          "center",
+          810
+        ],
+        "width": 900
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 2.6,
+            "preset": "rise",
+            "duration": "{{theme.dur_normal}}",
+            "ease": "{{theme.ease}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "fonte",
+      "type": "text_box",
+      "text": "{{slot.fonte}}",
+      "font": "{{fonts.label}}",
+      "font_size": 38,
+      "min_font_size": 30,
+      "max_lines": 1,
+      "max_height": 90,
+      "padding": 20,
+      "color": "{{colors.on_accent}}",
+      "background_color": "{{colors.accent}}",
+      "radius": 45,
+      "placement": {
+        "anchor": [
+          "center",
+          1280
+        ]
+      },
+      "motion": {
+        "actions": [
+          {
+            "at": 3.8,
+            "preset": "fade_in",
+            "duration": "{{theme.dur_fast}}"
+          }
+        ]
+      }
+    }
+  ]
+}

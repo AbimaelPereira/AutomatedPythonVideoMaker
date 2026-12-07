@@ -1,0 +1,28 @@
+{
+  "id": "lojao-etiqueta-riscada-01",
+  "name": "Etiqueta riscada",
+  "description": "Etiqueta de loja pendurada por barbante: preço antigo riscado e o preço novo enorme, com a frase forte embaixo.",
+  "use_when": "Apresentar um achado com preço antes e depois; abertura de vídeo de oferta.",
+  "tags": ["oferta", "preco", "antes-depois", "etiqueta", "achadinho"],
+  "ratio": "9:16",
+  "kinds": ["image", "video"],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "produto": {"type": "text", "required": true, "max_chars": 28, "samples": {"min": "Fone", "typical": "Fone sem fio JBL", "max": "Air fryer Mondial 4 litros"}},
+    "antes": {"type": "text", "required": true, "max_chars": 11, "long_word": false, "samples": {"min": "R$ 90", "typical": "R$ 349,90", "max": "R$ 12.499,0"}},
+    "agora": {"type": "text", "required": true, "max_chars": 11, "long_word": false, "samples": {"min": "R$ 9", "typical": "R$ 159,90", "max": "R$ 8.999,00"}},
+    "frase": {"type": "text", "required": true, "max_chars": 56, "samples": {"min": "Caiu feio", "typical": "Menor preço que eu já vi nessa loja", "max": "Metade do preço da semana passada e com frete grátis"}}
+  },
+  "direction": {"reading_order": ["etiqueta", "frase"], "feeling": "impacto", "highlight": "o risco atravessando o preço antigo e o preço novo caindo no lugar"},
+  "background": {"type": "color", "color": "{{colors.bg}}"},
+  "elements": [
+    {"id": "etiqueta", "type": "html", "html_file": "lojao-etiqueta-riscada-01.etiqueta.html", "animated": true,
+     "data": {"dur": "{{theme.dur_normal}}", "produto": "{{slot.produto}}", "antes": "{{slot.antes}}", "agora": "{{slot.agora}}"},
+     "placement": {"anchor": ["center", 124]}},
+    {"id": "frase", "type": "text_box", "text": "{{slot.frase}}", "font": "{{fonts.title}}", "font_size": 64, "min_font_size": 44,
+     "max_lines": 3, "max_height": 250, "color": "{{colors.fg}}", "align": "center", "padding": 16,
+     "placement": {"anchor": ["center", 1186], "width": 900},
+     "motion": {"actions": [{"at": 1.4, "preset": "rise", "duration": "{{theme.dur_normal}}"}]}}
+  ]
+}

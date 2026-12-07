@@ -1,0 +1,96 @@
+{
+  "id": "hacker-documento-tarjado-01",
+  "name": "Documento tarjado",
+  "description": "Folha oficial coberta de tarjas pretas com carimbo de sigilo; só um trecho escapou da censura e aparece marcado.",
+  "use_when": "Documentos sigilosos, informação escondida pelo governo ou por empresas, relatórios censurados: revelar o único trecho que importa.",
+  "tags": [
+    "sigilo",
+    "confidencial",
+    "documento",
+    "censura",
+    "denuncia",
+    "governo"
+  ],
+  "ratio": "9:16",
+  "kinds": [
+    "image",
+    "video"
+  ],
+  "duration_ms": 6000,
+  "subtitle": null,
+  "slots": {
+    "titulo": {
+      "type": "text",
+      "required": true,
+      "max_chars": 34,
+      "samples": {
+        "min": "Sigilo",
+        "typical": "O que esconderam por 100 anos",
+        "max": "O trecho que o governo escondeu"
+      }
+    },
+    "trecho": {
+      "type": "text",
+      "required": true,
+      "max_chars": 80,
+      "samples": {
+        "min": "Ninguém foi punido.",
+        "typical": "Os dados de 40 milhões de brasileiros ficaram expostos por dois anos.",
+        "max": "O sistema ficou aberto por dois anos e ninguém avisou os 40 milhões de afetados."
+      }
+    }
+  },
+  "direction": {
+    "reading_order": [
+      "titulo",
+      "documento"
+    ],
+    "feeling": "curiosidade",
+    "highlight": "trecho revelado entre as tarjas"
+  },
+  "background": {
+    "type": "color",
+    "color": "{{colors.bg}}"
+  },
+  "elements": [
+    {
+      "id": "titulo",
+      "type": "text_box",
+      "text": "{{slot.titulo}}",
+      "font": "{{fonts.title}}",
+      "font_size": 104,
+      "min_font_size": 70,
+      "color": "{{colors.fg}}",
+      "max_lines": 2,
+      "max_height": 300,
+      "align": "center",
+      "placement": {
+        "anchor": [
+          "center",
+          150
+        ],
+        "width": 936
+      }
+    },
+    {
+      "id": "documento",
+      "type": "html",
+      "html_file": "hacker-documento-tarjado-01.folha.html",
+      "animated": true,
+      "data": {
+        "trecho": "{{slot.trecho}}",
+        "ease": "{{theme.ease}}",
+        "move": "{{theme.ease_move}}",
+        "df": "{{theme.dur_fast}}",
+        "dn": "{{theme.dur_normal}}",
+        "ds": "{{theme.dur_slow}}"
+      },
+      "placement": {
+        "anchor": [
+          "center",
+          490
+        ]
+      }
+    }
+  ]
+}
