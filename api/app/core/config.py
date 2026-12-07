@@ -54,8 +54,6 @@ class Settings(BaseSettings):
     APP_SECRET_KEY: str | None = None  # Fernet: tokens das contas no MySQL
     GOOGLE_OAUTH_CLIENT_ID: str | None = None
     GOOGLE_OAUTH_CLIENT_SECRET: str | None = None
-    META_APP_ID: str | None = None
-    META_APP_SECRET: str | None = None  # Instagram app secret (Instagram Login)
     PUBLISHER_URL: str | None = None
     PUBLISHER_API_KEY: str | None = None
     PUBLISHER_TOKEN_KEY: str | None = None  # base64 de 32 bytes; = segredo TOKEN_KEY do Worker

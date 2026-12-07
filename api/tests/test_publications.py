@@ -682,19 +682,15 @@ def test_cancelado_com_trava_vencida_no_upload_nao_envia(client, session, token,
     assert not fakes.publisher.named("create_post") and len(fakes.bucket.named("upload")) == 1
 
 
-def test_instagram_renova_token_e_expirado(client, session, token, cstorage, accs):
+def test_instagram_reenvia_token_e_expirado(client, session, token, cstorage, accs):
     a = accs["instagram"]
-    a.token_expires_at = state.utcnow() + timedelta(days=10)
-    a.token_refreshed_at = state.utcnow() - timedelta(days=2)
+    a.publisher_synced_at = None
     session.commit()
     uid = post(client, token, video({"instagram": {"media_type": "reels"}}))["uid"]
     run(session, cstorage, uid)
     session.refresh(a)
-    assert crypto.decrypt(a.access_token) == "fake-refreshed-token" and a.publisher_synced_at >= a.token_refreshed_at
-    sent = base64.b64decode(fakes.publisher.accounts[a.ig_user_id]["token_enc"])
-    assert len(sent) == 12 + len("fake-refreshed-token") + 16
-    run(session, cstorage, uid)
-    assert len(fakes.instagram.named("refresh")) == 1  # 1x/dia
+    assert a.publisher_synced_at and a.ig_user_id in fakes.publisher.accounts
+    assert not fakes.instagram.calls  # token sem expiração não é renovado
     a.token_expires_at = state.utcnow() - timedelta(seconds=1)
     session.commit()
     run(session, cstorage, uid)
@@ -704,8 +700,9 @@ def test_instagram_renova_token_e_expirado(client, session, token, cstorage, acc
 
 def test_conectar_contas(session, accs):
     brand = default_brand(session)
-    acc, warning = accounts.connect_instagram(session, brand, "curto")
-    assert warning is None and crypto.decrypt(acc.access_token) == "fake-long-token" and acc.publisher_synced_at
+    acc, warning = accounts.connect_instagram(session, brand, "EAA-teste", "17840000000000001")
+    assert warning is None and crypto.decrypt(acc.access_token) == "EAA-teste" and acc.publisher_synced_at
+    assert acc.token_expires_at is None and fakes.publisher.accounts[acc.ig_user_id]["expires_at"] is None
     assert acc.ig_user_id in fakes.publisher.accounts
     from app.core.google import Tokens
 
@@ -756,11 +753,11 @@ def test_youtube_http_resumivel():
 
 def test_instagram_http_nao_vaza_token():
     def handler(req):
-        assert req.url.host == "graph.instagram.com" and req.url.params["grant_type"] == "ig_refresh_token"
+        assert req.url.host == "graph.facebook.com" and req.url.path == "/v24.0/123"
         return httpx.Response(400, json={"error": {"message": "bad SEGREDO", "code": 190}})
 
     with pytest.raises(AuthRevoked) as e:
-        HttpInstagram(mock(handler)).refresh("SEGREDO")
+        HttpInstagram(mock(handler)).username("SEGREDO", "123")
     assert "SEGREDO" not in str(e.value)
 
 

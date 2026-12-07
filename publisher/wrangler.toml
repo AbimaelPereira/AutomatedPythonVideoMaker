@@ -6,7 +6,7 @@ compatibility_date = "2025-11-01"
 workers_dev = true  # rotas HTTP: a Graph baixa a mídia (/m/*) e a API chama o worker
 
 [vars]
-GRAPH_BASE = "https://graph.instagram.com/v24.0"
+GRAPH_BASE = "https://graph.facebook.com/v24.0"
 
 [triggers]
 crons = ["* * * * *"]
@@ -18,7 +18,7 @@ bucket_name = "general"
 [[d1_databases]]
 binding = "DB"
 database_name = "publisher"
-database_id = "00000000-0000-0000-0000-000000000000"  # trocar pelo id do `wrangler d1 create publisher`
+database_id = "7e1f26ec-b444-4171-99f4-c360ac6029fe"
 migrations_dir = "migrations"
 
 [observability]

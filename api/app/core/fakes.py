@@ -6,7 +6,6 @@ from pathlib import Path
 
 from app.core.external import ExternalError
 from app.core.google import SessionExpired, Tokens, UploadState
-from app.core.meta import LongToken
 
 
 class _Fake:
@@ -93,17 +92,9 @@ class FakeYouTube(_Fake):
 
 
 class FakeInstagram(_Fake):
-    def exchange(self, short_token):
-        self._call("exchange")
-        return LongToken("fake-long-token", 60 * 86400)
-
-    def refresh(self, access_token):
-        self._call("refresh")
-        return LongToken("fake-refreshed-token", 60 * 86400)
-
-    def me(self, access_token):
-        self._call("me")
-        return "17840000000000001", "conta_fake"
+    def username(self, access_token, ig_user_id):
+        self._call("username", ig_user_id)
+        return "conta_fake"
 
 
 class FakePublisher(_Fake):

@@ -226,8 +226,7 @@ CREATE TABLE posts (
 |---|---|---|
 | Google OAuth client (id/secret) | `api/.env`: `GOOGLE_OAUTH_CLIENT_ID`, `GOOGLE_OAUTH_CLIENT_SECRET` | Não |
 | Tokens YouTube por conta | `app_brand_account_youtube.access_token/refresh_token` cifrados | Não |
-| App Meta (id/secret) | `api/.env`: `META_APP_ID`, `META_APP_SECRET` | Não |
-| Token IG por conta (long-lived 60 dias) | `app_brand_account_instagram.access_token` cifrado | Sim, cifrado em D1 `accounts` |
+| Token IG por conta (login do Facebook, sem expiração) | `app_brand_account_instagram.access_token` cifrado | Sim, cifrado em D1 `accounts` |
 | Chave de cifra no MySQL | `api/.env`: `APP_SECRET_KEY` (Fernet) | Não |
 | Chave de cifra no D1 | `api/.env`: `PUBLISHER_TOKEN_KEY` = segredo `TOKEN_KEY` do Worker | Sim (secret) |
 | Acesso API → Worker | `api/.env`: `PUBLISHER_URL`, `PUBLISHER_API_KEY` = segredo do Worker | Sim (secret) |
@@ -235,14 +234,14 @@ CREATE TABLE posts (
 
 - `api/.env.example`: todas acima comentadas, sem valor; `FAKE_PUBLISHERS=0`, `PUBLISHER_WINDOW_DAYS=7`.
 - Renovação YouTube: worker local usa refresh_token quando `token_expires_at` < agora+5 min. `invalid_grant` → conta `is_active=0`, publicações `failed` com erro "reconectar conta".
-- Renovação IG: worker local, 1x/dia, renova se faltarem < 15 dias (`refresh_access_token`), grava e reenvia ao publisher (`PUT /accounts`). Expirado → publicações `failed` "reconectar conta".
+- IG: token do login do Facebook, sem renovação (`token_expires_at` null). Revogado só aparece como erro na publicação. Graph em `graph.facebook.com` (alterado em 2026-12-07).
 - Conectar conta (CLI em `api/app/cli.py`):
   - `uv run python -m app.cli youtube-connect --brand default` → abre o fluxo OAuth (loopback local, escopos `youtube.upload` + `youtube`), lê o canal, grava/atualiza a conta.
-  - `uv run python -m app.cli instagram-connect --brand default --token <curto>` → troca por long-lived, lê `ig_user_id`/username, grava e envia ao publisher.
+  - `uv run python -m app.cli instagram-connect --brand default --token <EAA> --ig-user-id <id>` → lê o username, grava e envia ao publisher.
   - `... accounts-list --brand default`.
 - Passos manuais do usuário:
   1. Google Cloud: OAuth client tipo "Desktop", YouTube Data API ativada, usuário de teste/app publicado; copiar id/secret para `api/.env`.
-  2. Meta: app com Instagram Graph (permissões `instagram_business_basic`, `instagram_business_content_publish`); gerar token curto; id/secret no `api/.env`.
+  2. Meta: app com API do Instagram (login do Facebook; `instagram_basic`, `instagram_content_publish`); gerar token sem expiração.
   3. Cloudflare: criar token R2 (leitura/escrita em `general`) → `api/.env`; `wrangler d1 create publisher`; `wrangler d1 migrations apply`; `wrangler secret put PUBLISHER_API_KEY` e `TOKEN_KEY`; lifecycle `ig/` 30 dias; `wrangler deploy`.
   4. Gerar `APP_SECRET_KEY`, `PUBLISHER_API_KEY`, `PUBLISHER_TOKEN_KEY` localmente e colocar em `api/.env`.
   5. Rodar os comandos `*-connect`.

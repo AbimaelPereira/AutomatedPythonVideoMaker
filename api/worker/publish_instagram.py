@@ -1,5 +1,5 @@
 """Instagram pelo worker local: sobe a mídia ao R2, agenda no `publisher/`, sincroniza resultados e
-mantém o token das contas (Instagram Login)."""
+envia o token das contas ao publisher."""
 
 import logging
 import secrets
@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.contents.models import Content, Scene
 from app.core import clients, crypto, ffmpeg
-from app.core.external import AuthRevoked, ExternalError
+from app.core.external import ExternalError
 from app.core.storage import LocalStorage
 from app.publications import accounts, remote, state
 from app.publications.models import InstagramAccount, InstagramPublication
@@ -21,8 +21,6 @@ from app.publications.state import utcnow
 log = logging.getLogger(__name__)
 
 LEASE = timedelta(minutes=30)  # um arquivo grande no R2
-RENEW_BEFORE = timedelta(days=15)
-RENEW_EVERY = timedelta(days=1)
 RETRY_ACCOUNT_S = 3600
 RESULTS_INTERVAL_S = 60
 
@@ -50,32 +48,16 @@ def _needs_push(a: InstagramAccount) -> bool:
 
 
 def maintain_accounts(session: Session) -> None:
-    """Expirado -> desativa; faltando < 15 dias -> renova (no máx. 1x/dia) e reenvia ao publisher."""
+    """Expirado -> desativa; token novo ou não enviado -> envia ao publisher (o token não é renovado)."""
     ids = session.scalars(select(InstagramAccount.id).where(InstagramAccount.is_active.is_(True),
                                                             InstagramAccount.access_token.is_not(None))).all()
     for account_id in ids:
         try:
             a = session.get(InstagramAccount, account_id)
-            now = utcnow()
-            if a.token_expires_at and a.token_expires_at <= now:
+            if a.token_expires_at and a.token_expires_at <= utcnow():
                 state.disconnect_account(session, "instagram", a, "token do Instagram expirado")
                 session.commit()
                 continue
-            expiring = a.token_expires_at is None or a.token_expires_at < now + RENEW_BEFORE
-            stale = a.token_refreshed_at is None or a.token_refreshed_at <= now - RENEW_EVERY
-            if expiring and stale and _due(f"renew:{a.id}", RETRY_ACCOUNT_S):
-                try:
-                    long = clients.instagram().refresh(crypto.decrypt(a.access_token))
-                except AuthRevoked as e:
-                    state.disconnect_account(session, "instagram", a, str(e))
-                    session.commit()
-                    continue
-                a.access_token = crypto.encrypt(long.access_token)
-                a.token_refreshed_at = utcnow()
-                a.token_expires_at = a.token_refreshed_at + timedelta(seconds=long.expires_in)
-                a.publisher_synced_at = None
-                session.commit()
-                _last.pop(f"push:{a.id}", None)
             if _needs_push(a) and clients.publisher_configured() and _due(f"push:{a.id}", RETRY_ACCOUNT_S):
                 accounts.push_to_publisher(session, a)
         except Exception:  # noqa: BLE001  (uma conta com problema não para o worker)

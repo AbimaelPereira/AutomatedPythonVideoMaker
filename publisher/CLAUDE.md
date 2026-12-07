@@ -21,7 +21,7 @@ Cloudflare Worker que publica no Instagram. Contrato: `docs/contracts/2026-12-03
 |---|---|
 | `src/api.js` | rotas HTTP |
 | `src/publish.js` | cron (container → status → media_publish) |
-| `src/graph.js` | cliente Graph (`GRAPH_BASE`, default `https://graph.instagram.com/v24.0`) |
+| `src/graph.js` | cliente Graph (`GRAPH_BASE`, default `https://graph.facebook.com/v24.0`) |
 | `src/crypto.js` | decifra `token_enc` |
 | `migrations/` | D1 |
 

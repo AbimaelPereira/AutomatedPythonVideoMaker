@@ -52,17 +52,16 @@ def push_to_publisher(session: Session, account: InstagramAccount) -> None:
     session.commit()
 
 
-def connect_instagram(session: Session, brand: Brand, short_token: str) -> tuple[InstagramAccount, str | None]:
+def connect_instagram(session: Session, brand: Brand, token: str, ig_user_id: str) -> tuple[InstagramAccount, str | None]:
     """(conta gravada, erro do envio ao publisher). Se o envio falhar o worker tenta de novo."""
-    api = clients.instagram()
-    long = api.exchange(short_token)
-    ig_user_id, username = api.me(long.access_token)
+    if not ig_user_id.isdigit():
+        raise ValueError("ig_user_id deve ser numérico")
+    username = clients.instagram().username(token, ig_user_id)
     account = _upsert(session, InstagramAccount, brand, "ig_user_id", ig_user_id)
-    now = utcnow()
     account.username = username[:255] or None
-    account.access_token = crypto.encrypt(long.access_token)
-    account.token_expires_at = now + timedelta(seconds=long.expires_in)
-    account.token_refreshed_at = now
+    account.access_token = crypto.encrypt(token)
+    account.token_expires_at = None  # token do login do Facebook sem expiração
+    account.token_refreshed_at = utcnow()
     account.publisher_synced_at = None
     session.commit()
     try:

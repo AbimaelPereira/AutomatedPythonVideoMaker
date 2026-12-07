@@ -1,4 +1,4 @@
-const PADRAO = "https://graph.instagram.com/v24.0";
+const PADRAO = "https://graph.facebook.com/v24.0";
 
 export class ErroGraph extends Error {
   constructor(mensagem, code) {

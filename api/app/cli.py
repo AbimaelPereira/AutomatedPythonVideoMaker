@@ -2,7 +2,7 @@
 
     uv run python -m app.cli create-token --email x@y.com --brand slug [--name worker]
     uv run python -m app.cli youtube-connect --brand slug
-    uv run python -m app.cli instagram-connect --brand slug --token <token curto>
+    uv run python -m app.cli instagram-connect --brand slug --token <token EAA> --ig-user-id <id>
     uv run python -m app.cli accounts-list --brand slug
 
 `create-token` cria usuário e vínculo com a marca se não existirem e imprime o token (uma única vez).
@@ -23,6 +23,7 @@ from sqlalchemy import select
 from app.brands.models import Brand
 from app.core import clients, google
 from app.core.db import SessionLocal
+from app.core.external import ExternalError
 from app.core.security import generate_token
 from app.publications import accounts
 from app.users.models import ApiToken, BrandUser, User
@@ -92,7 +93,8 @@ def main() -> None:
         c = sub.add_parser(name)
         c.add_argument("--brand", required=True)
         if name == "instagram-connect":
-            c.add_argument("--token", required=True, help="token curto do Instagram Login")
+            c.add_argument("--token", required=True, help="token do login do Facebook, sem expiração")
+            c.add_argument("--ig-user-id", required=True, help="id numérico da conta profissional")
     a = p.parse_args()
     if a.cmd == "create-token":
         print(create_token(a.email, a.brand, a.name))
@@ -104,13 +106,13 @@ def main() -> None:
                 acc = accounts.save_youtube(s, brand, oauth_loopback())
                 print(f"YouTube conectado: id={acc.id} canal={acc.channel_title} ({acc.channel_id})")
             elif a.cmd == "instagram-connect":
-                acc, warning = accounts.connect_instagram(s, brand, a.token)
+                acc, warning = accounts.connect_instagram(s, brand, a.token, a.ig_user_id)
                 print(f"Instagram conectado: id={acc.id} @{acc.username} ({acc.ig_user_id})")
                 if warning:
                     print(f"aviso: não enviado ao publisher (o worker tenta de novo): {warning}")
             else:
                 print("\n".join(accounts.describe(s, brand)) or "nenhuma conta")
-        except ValueError as e:
+        except (ValueError, ExternalError) as e:
             raise SystemExit(str(e))
 
 
