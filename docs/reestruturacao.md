@@ -51,6 +51,9 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - **Publicações**: YouTube e Instagram na API (`api/app/publications/`: criar, editar, cancelar, `approval`; worker com clientes fake nos testes). Tokens das contas criptografados (`api/app/core/crypto.py`). YouTube testado nos 4 canais.
 - **publisher/**: Cloudflare Worker (D1, R2, cron) que publica no Instagram, com testes. Publicado na Cloudflare e testado com um Reels real em 2026-12-07 (ver `docs/publicacao-instagram.md`).
 - **Modo imagem** no fluxo único: `prepare` → `render_image` → PNG pelo studio (conteúdos `image` renderizados no banco).
+- **Render paralelo**: worker com N threads (`WORKER_CONCURRENCY`, padrão 1), uma `Session` por thread; deadlock no MySQL tenta 3 vezes e depois devolve o job à fila. Contrato `docs/contracts/2026-12-07-render-paralelo-foco-disco.md`.
+- **Checagem de disco** (`api/worker/disk.py`): antes de render_video/transition/concat/mux; falta de espaço = job `failed` sem retry (`WORKER_MIN_FREE_MB`, padrão 500).
+- **Foco no rosto**: `background.visual.focus: "face"`; a API detecta no prepare (OpenCV Haar) e grava `focus {x,y}` no resolved; o studio recorta em volta do ponto. Sem rosto = centro.
 - **Tema da marca**: `GET/PUT /brand/theme` com validação.
 - **Templates 9:16** em `templates/` (~71), agentes `template-designer`/`template-animator` e skills.
 
@@ -59,11 +62,9 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - `opacity` animada não linear usa `geq` (custo em 1080p não medido).
 
 ## Próximos passos
-Ainda falta para substituir o legado (verificado no código em 2026-12-07):
+Ainda falta (verificado no código em 2026-12-07; o motor legado `_videomaker` foi removido em `d93277d`):
 1. **Endpoints isolados dos geradores**: os geradores existem (`api/app/generators/`), mas não há rota (só assets, brands, contents, publications).
-2. **Performance do render no `studio/`**: o principal do legado já está no studio (filtergraph ffmpeg, legendas ASS/libass, `xfade`, motion por expressão, concat e mux com `-c copy`, `render_ms`/`preview_ms` por cena). Falta: cenas em paralelo (worker roda 1 job por vez) e checagem de disco antes de render longo.
-3. **Recorte com foco no rosto** (`focus: "face"` do legado): não existe no fluxo novo.
-4. **Registro de chamadas de IA e de execuções de render** (`app_ai_generations`, `app_render_runs`): não criados.
+2. **Registro de chamadas de IA e de execuções de render** (`app_ai_generations`, `app_render_runs`): não criados.
 
 ## Como um conteúdo é produzido (visão aprovada pelo usuário)
 
