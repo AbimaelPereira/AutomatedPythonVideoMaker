@@ -75,7 +75,7 @@ async function preparar(env, graph, post) {
     const id = await criarContainer(env, graph, post);
     if (id) await salvar(env, post.id, { container_id: id, next_attempt_at: null, error: null });
   } catch (e) {
-    await falhar(env, post, e, { container_id: null, children_ids: null });
+    await falhar(env, post, e, { container_id: null });
   }
 }
 
@@ -122,7 +122,7 @@ async function publicar(env, graph, post) {
     const erro = new Error(`container ${st.status_code}: ${st.status || ""}`);
     // depois de tentar publicar nunca recria: encerra e pede conferência
     if (post.published_flag) return falhar(env, post, erro, {}, true);
-    return falhar(env, post, erro, { container_id: null, children_ids: null });
+    return falhar(env, post, erro, { container_id: null });
   }
   if (!(await salvar(env, post.id, { published_flag: 1 }))) return; // cancelado antes de publicar
   post.published_flag = 1;
@@ -130,6 +130,7 @@ async function publicar(env, graph, post) {
   try {
     midiaId = (await graph("POST", `${post.ig_user_id}/media_publish`, { creation_id: post.container_id })).id;
   } catch (e) {
+    e.message = `media_publish: ${e.message}`;
     return falhar(env, post, e); // mantém o container: a próxima execução confere o status
   }
   return concluir(env, graph, post, midiaId);
@@ -165,6 +166,9 @@ async function falhar(env, post, erro, campos = {}, definitivo = false) {
   const tentativas = post.attempts + 1;
   const fim = definitivo || tentativas >= MAX_TENTATIVAS;
   let msg = String(erro.message);
+  // preserva o erro do media_publish: as falhas seguintes sobrescreveriam a causa
+  const anterior = post.published_flag && /media_publish: [^|]*/.exec(post.error || "")?.[0].trim();
+  if (anterior && !msg.includes(anterior)) msg = `${msg} | ${anterior}`;
   if (fim && post.published_flag) msg = `conferir no Instagram antes de reenviar (pode ter publicado): ${msg}`;
   console.log(`${post.id}: erro ${tentativas}/${MAX_TENTATIVAS}: ${msg}`);
   await salvar(env, post.id, {

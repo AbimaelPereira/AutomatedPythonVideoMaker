@@ -187,6 +187,7 @@ describe("cron: sem post duplicado", () => {
     const p = await linha(env, "p1");
     expect(p.status).toBe("failed");
     expect(p.error).toMatch(/conferir no Instagram/);
+    expect(p.error).toMatch(/media_publish: instagram: timeout/);
     expect(g.criados()).toHaveLength(1);
     // DELETE não apaga: o resultado segue entregue até o ack
     expect((await chamar(env, "DELETE", "/posts/p1")).status).toBe(409);
