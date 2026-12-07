@@ -14,6 +14,7 @@ from app.contents.models import Content, Scene
 from app.contents.prepare import prepare_scene
 from app.core.config import settings
 from app.jobs.models import Job
+from worker.disk import ensure_free, need_files_bytes, need_render_bytes
 from worker.storage import LocalStorage
 from worker.studio import run_studio
 
@@ -105,6 +106,7 @@ def _transition_key(content: Content, a: Scene, b: Scene) -> str:
 
 def render_video(session, job, content, scene, storage) -> None:
     key = f"{_scene_dir(content, scene)}/output.mp4"
+    ensure_free(storage.root, need_render_bytes(scene.resolved))
     if settings.FAKE_STUDIO:
         scene.output_key = _fake(storage, key, job)
         scene.render_ms = 1
@@ -121,6 +123,7 @@ def render_transition(session, job, content, scene, storage) -> None:
     if nxt is None or _out_frames(scene) == 0:
         return
     key = _transition_key(content, scene, nxt)
+    ensure_free(storage.root, need_render_bytes(scene.resolved))  # duração da emenda ~ da cena A
     if settings.FAKE_STUDIO:
         _fake(storage, key, job)
         return
@@ -172,10 +175,13 @@ def render_audio(session, job, content, scene, storage) -> None:
 
 def concat_video(session, job, content, scene, storage) -> None:
     key = f"contents/{content.uid}/video.mp4"
+    scenes = _scenes(session, content)
+    inputs = [storage.path(s.output_key) for s in scenes if s.output_key]
+    inputs += [storage.path(_transition_key(content, a, b)) for a, b in zip(scenes, scenes[1:]) if _out_frames(a) > 0]
+    ensure_free(storage.root, need_files_bytes(inputs))
     if settings.FAKE_STUDIO:
         content.video_key = _fake(storage, key, job)
         return
-    scenes = _scenes(session, content)
     missing = [s.position for s in scenes if not s.output_key]
     if missing:
         raise RuntimeError(f"cenas sem output_key: {missing}")
@@ -201,6 +207,8 @@ def concat_video(session, job, content, scene, storage) -> None:
 
 def mux(session, job, content, scene, storage) -> None:
     key = f"contents/{content.uid}/output.mp4"
+    keys = [k for k in (content.video_key, content.audio_key) if k]
+    ensure_free(storage.root, need_files_bytes([storage.path(k) for k in keys]))
     if settings.FAKE_STUDIO:
         content.output_key = _fake(storage, key, job)
         return

@@ -101,6 +101,11 @@ class RBackgroundAudio(_S):
     tracks: list[str] | None = None
 
 
+class RFocus(_S):
+    x: float = Field(ge=0, le=1)  # centro do rosto, fração da largura da mídia original
+    y: float = Field(ge=0, le=1)
+
+
 class RSegment(_S):
     key: str = Field(min_length=1)
     kind: Literal["video", "image"]
@@ -109,6 +114,7 @@ class RSegment(_S):
     loop: bool = False
     width: int | None = Field(None, gt=0)
     height: int | None = Field(None, gt=0)
+    focus: RFocus | None = None
 
 
 class RBackgroundVisual(_S):
@@ -120,6 +126,7 @@ class RBackgroundVisual(_S):
     width: int | None = Field(None, gt=0)
     height: int | None = Field(None, gt=0)
     duration_ms: int | None = Field(None, gt=0)
+    focus: RFocus | None = None
 
     @model_validator(mode="after")
     def _shape(self):

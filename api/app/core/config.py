@@ -48,6 +48,11 @@ class Settings(BaseSettings):
     # `DEBUG_DUMP_INPUT=1`: grava a entrada (stdin) de cada chamada ao studio em `storage/_debug/` (só diagnóstico).
     DEBUG_DUMP_INPUT: bool = False
 
+    # Worker: threads de jobs (cada uma com sessão própria; `--concurrency` sobrescreve).
+    WORKER_CONCURRENCY: int = 1
+    # Disco: espaço livre mínimo (MB) além do estimado para o próximo render/concat/mux.
+    WORKER_MIN_FREE_MB: int = 500
+
     # Publicação (YouTube pelo worker local; Instagram pelo Cloudflare Worker `publisher/`).
     # `FAKE_PUBLISHERS=1`: Google, Meta, R2 e publisher trocados por fakes em memória (testes).
     FAKE_PUBLISHERS: bool = False

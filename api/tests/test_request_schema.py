@@ -166,3 +166,28 @@ def test_narracao_ou_duration(sc):
     d = fixture("short_scenes")
     d["scenes"][0] = sc
     ContentRequest.model_validate(d)
+
+
+def test_focus_fora_de_tipo_com_foto_422():
+    body = copy.deepcopy(fixture("short_scenes"))
+    body["scenes"][2]["background"] = {"visual": {"type": "color", "color": "#000000", "focus": "face"}}
+    with pytest.raises(ValidationError, match="`focus` não vale para type=color"):
+        ContentRequest.model_validate(body)
+
+
+@pytest.mark.parametrize("visual", [
+    {"type": "image", "source": "assets/images/1.png", "focus": "face"},
+    {"type": "image", "source": "assets/images/1.png", "focus": "center"},
+    {"type": "directory", "source": "assets/images", "focus": "face"},
+])
+def test_focus_valido_passa(visual):
+    body = copy.deepcopy(fixture("short_scenes"))
+    body["scenes"][2]["background"] = {"visual": visual}
+    ContentRequest.model_validate(body)
+
+
+def test_focus_valor_desconhecido_422():
+    body = copy.deepcopy(fixture("short_scenes"))
+    body["scenes"][2]["background"] = {"visual": {"type": "image", "source": "assets/images/1.png", "focus": "top"}}
+    with pytest.raises(ValidationError):
+        ContentRequest.model_validate(body)

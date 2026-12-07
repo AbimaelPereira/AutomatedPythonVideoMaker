@@ -323,3 +323,46 @@ def test_background_html_invalido_422(client, token, visual):
     b = fixture("short_scenes")
     b["scenes"] = [{"narration": "frase", "background": {"visual": visual}}]
     assert client.post("/contents", json=b, headers=auth(token)).status_code == 422
+
+
+def _face_body(b, focus="face"):
+    b = copy.deepcopy(b)
+    b["scenes"] = b["scenes"][2:3]  # cena com background image (assets/images/1.png)
+    b["scenes"][0]["background"] = {"visual": {"type": "image", "source": "assets/images/1.png", "focus": focus}}
+    return b
+
+
+def test_focus_face_com_rosto_grava_no_resolved(client, session, token, cstorage, monkeypatch):
+    from app.generators import face_focus
+
+    calls = []
+
+    def fake(path):
+        calls.append(path)
+        return {"x": 0.48, "y": 0.22}
+
+    monkeypatch.setattr(face_focus, "detect", fake)
+    _, scenes = _run(client, session, token, _face_body(fixture("short_scenes")))
+    vis = scenes[0].resolved["settings"]["background"]["visual"]
+    assert vis["focus"] == {"x": 0.48, "y": 0.22}
+    assert calls and calls[0].name == "1.png"
+
+
+def test_focus_face_sem_rosto_nao_grava_focus(client, session, token, cstorage, monkeypatch):
+    from app.generators import face_focus
+
+    monkeypatch.setattr(face_focus, "detect", lambda path: None)
+    _, scenes = _run(client, session, token, _face_body(fixture("short_scenes")))
+    vis = scenes[0].resolved["settings"]["background"]["visual"]
+    assert "focus" not in vis
+
+
+def test_sem_focus_nao_detecta(client, session, token, cstorage, monkeypatch):
+    from app.generators import face_focus
+
+    def boom(path):
+        raise AssertionError("não deve detectar sem focus=face")
+
+    monkeypatch.setattr(face_focus, "detect", boom)
+    _, scenes = _run(client, session, token, _face_body(fixture("short_scenes"), focus="center"))
+    assert "focus" not in scenes[0].resolved["settings"]["background"]["visual"]

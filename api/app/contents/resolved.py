@@ -6,7 +6,17 @@ O motor lê só isto: nenhuma decisão (merge, geração, escolha de mídia) fic
 
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, Tag, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Discriminator,
+    Field,
+    SerializerFunctionWrapHandler,
+    Tag,
+    field_validator,
+    model_serializer,
+    model_validator,
+)
 
 from app.contents.catalogs import EASINGS, MOTION_MAX_KEYS, MOTION_PROPS, SCENE_MOTION_TYPES
 from app.contents.schemas import (
@@ -117,6 +127,19 @@ class RAudio(_S):
     music_crossfade_ms: int = Field(ge=0)
 
 
+class RFocus(_S):
+    x: float = Field(ge=0, le=1)  # centro do rosto, fração da largura da mídia original
+    y: float = Field(ge=0, le=1)
+
+
+def _omit_null_focus(self, handler: SerializerFunctionWrapHandler) -> dict[str, Any]:
+    """`focus` ausente (sem rosto / focus != face) sai do JSON, não como null."""
+    data = handler(self)
+    if isinstance(data, dict) and data.get("focus") is None:
+        data.pop("focus", None)
+    return data
+
+
 class RSegment(_S):
     key: str = Field(min_length=1)
     kind: Literal["video", "image"]
@@ -125,6 +148,9 @@ class RSegment(_S):
     loop: bool = False  # arquivo curto repetido até duration_ms
     width: int = Field(gt=0)
     height: int = Field(gt=0)
+    focus: RFocus | None = None  # directory: foco do próprio arquivo (só com focus=face e rosto achado)
+
+    _omit_focus = model_serializer(mode="wrap")(_omit_null_focus)
 
 
 def segments_total(segments: list[RSegment]) -> int:
@@ -145,6 +171,9 @@ class RBackgroundVisual(_S):
     width: int | None = Field(None, gt=0)
     height: int | None = Field(None, gt=0)
     duration_ms: int | None = Field(None, gt=0)
+    focus: RFocus | None = None  # só com focus=face e rosto detectado; ausente = crop central
+
+    _omit_focus = model_serializer(mode="wrap")(_omit_null_focus)
 
     @model_validator(mode="after")
     def _shape(self):

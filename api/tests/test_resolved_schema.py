@@ -92,3 +92,29 @@ def test_video_invalido(mutate):
 def test_imagem_invalida(mutate):
     with pytest.raises(ValidationError):
         ResolvedImageScene.model_validate(_bad(IMAGE, mutate))
+
+
+def test_focus_fora_do_intervalo_erro():
+    d = copy.deepcopy(VIDEO)
+    d["settings"]["background"]["visual"] = {"type": "image", "key": "assets/images/1.png", "width": 1080,
+                                             "height": 1920, "focus": {"x": 1.2, "y": 0.5}}
+    with pytest.raises(ValidationError):
+        ResolvedVideoScene.model_validate(d)
+
+
+def test_focus_ausente_ok():
+    d = copy.deepcopy(VIDEO)
+    d["settings"]["background"]["visual"] = {"type": "image", "key": "assets/images/1.png", "width": 1080,
+                                             "height": 1920}
+    ResolvedVideoScene.model_validate(d)
+
+
+def test_focus_em_segmento_de_directory():
+    d = copy.deepcopy(VIDEO)
+    seg = {"key": "assets/videos/a.mp4", "kind": "video", "start_ms": 0, "duration_ms": 5230,
+           "loop": False, "width": 1080, "height": 1920, "focus": {"x": 0.5, "y": 2}}
+    d["settings"]["background"]["visual"] = {"type": "directory", "source": "assets/videos", "segments": [seg]}
+    with pytest.raises(ValidationError):
+        ResolvedVideoScene.model_validate(d)
+    seg["focus"] = {"x": 0.5, "y": 0.25}
+    ResolvedVideoScene.model_validate(d)

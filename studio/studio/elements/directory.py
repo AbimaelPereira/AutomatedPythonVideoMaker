@@ -2,7 +2,7 @@
 
 from ..context import ElementCtx, ElementOut
 from ..layout import place_element
-from ..segments import Seg, segments_chain
+from ..segments import Seg, focus_tuple, segments_chain
 from .video import tail_chain
 
 
@@ -14,7 +14,8 @@ def build(el, ec: ElementCtx) -> ElementOut:
     env = ec.env
     first = el.segments[0]
     rect = place_element(el.placement, (first.width or env.W, first.height or env.H), env.safe)
-    segs = [Seg(s.key, s.kind, s.start_ms, s.duration_ms, s.loop) for s in el.segments]
+    segs = [Seg(s.key, s.kind, s.start_ms, s.duration_ms, s.loop, focus_tuple(s.focus))
+            for s in el.segments]
     inputs: list[list[str]] = []
 
     def add_input(args: list[str]) -> int:

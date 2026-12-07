@@ -194,6 +194,9 @@ def _check_parent_ref(asset: str | None, index: int | None) -> None:
         raise ValueError("`index` é obrigatório com asset=element e só vale nele")
 
 
+FOCUS_TYPES = {"image", "video", "ai", "remote_asset", "directory"}
+
+
 class BackgroundVisual(Strict):
     type: Literal["color", "image", "video", "directory", "remote_asset", "ai", "parent", "html"]
     color: str | None = None
@@ -214,11 +217,14 @@ class BackgroundVisual(Strict):
     asset: ParentAsset | None = None  # parent
     index: int | None = Field(None, ge=0)  # parent, asset=element
     at: float | None = Field(None, ge=0)  # parent, quando o asset é vídeo
+    focus: Literal["center", "face"] | None = None  # crop: None = center; face = rosto detectado no prepare
 
     @model_validator(mode="after")
     def _by_type(self):
         if self.fill is not None and self.type != "directory":
             raise ValueError("`fill` só vale para type=directory")
+        if self.focus is not None and self.type not in FOCUS_TYPES:
+            raise ValueError(f"`focus` não vale para type={self.type}")
         need = {"color": "color", "image": "source", "video": "source", "directory": "source",
                 "remote_asset": "slug", "ai": "prompt", "parent": "scene", "html": None}[self.type]
         if need and getattr(self, need) is None:

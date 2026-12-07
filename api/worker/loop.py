@@ -1,5 +1,8 @@
+import threading
+from collections.abc import Callable
 from datetime import datetime
 
+from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 import app.brands.models  # noqa: F401  (metadata completo p/ FKs)
@@ -9,14 +12,37 @@ from app.contents.parent_ref import ParentNotReady
 from app.contents.status import refresh_status
 from app.jobs.models import Job
 from app.jobs.plan import MAX_RETRIES, ready_jobs
+from worker.disk import DiskSpaceError
 from worker.executors import execute
 from worker.publications import tick
 from worker.storage import LocalStorage
 from worker.studio import StudioError
 
+DEADLOCK_TRIES = 3
+MYSQL_DEADLOCK = 1213
+
+
+def _is_deadlock(e: OperationalError) -> bool:
+    return e.orig is not None and bool(e.orig.args) and e.orig.args[0] == MYSQL_DEADLOCK
+
+
+def _retry_deadlock(session: Session, fn: Callable):
+    """Roda `fn`; deadlock do MySQL (1213) -> rollback e tenta de novo (até DEADLOCK_TRIES)."""
+    for attempt in range(DEADLOCK_TRIES):
+        try:
+            return fn()
+        except OperationalError as e:
+            if not _is_deadlock(e) or attempt == DEADLOCK_TRIES - 1:
+                raise
+            session.rollback()
+
 
 def claim(session: Session, content_id: int | None = None) -> Job | None:
-    """Pega o 1º job pronto: pending -> running, attempts+1, commit."""
+    """Pega o 1º job pronto: pending -> running, attempts+1, commit. Deadlock do MySQL -> tenta de novo."""
+    return _retry_deadlock(session, lambda: _claim_once(session, content_id))
+
+
+def _claim_once(session: Session, content_id: int | None) -> Job | None:
     ready = ready_jobs(session, limit=1, content_id=content_id)
     if not ready:
         session.rollback()
@@ -31,12 +57,8 @@ def claim(session: Session, content_id: int | None = None) -> Job | None:
     return job
 
 
-def run_one(session: Session, storage: LocalStorage | None = None, content_id: int | None = None) -> bool:
-    job = claim(session, content_id)
-    if job is None:
-        return False
-    storage = storage or LocalStorage()
-    job_id, content_id = job.id, job.content_id
+def _execute_and_settle(session: Session, job_id: int, content_id: int, storage: LocalStorage) -> None:
+    job = session.get(Job, job_id)
     content = session.get(Content, content_id)
     scene = session.get(Scene, job.scene_id) if job.scene_id else None
     try:
@@ -44,6 +66,11 @@ def run_one(session: Session, storage: LocalStorage | None = None, content_id: i
         job.status = "done"
         job.error = None
         job.finished_at = datetime.now()
+    except OperationalError as e:
+        if _is_deadlock(e):
+            raise  # run_one repete o job
+        _fail(session, job_id, content_id, e)
+        return
     except ParentNotReady:  # thumb esperando o pai: volta a pending sem contar tentativa
         session.rollback()
         job = session.get(Job, job_id)
@@ -52,22 +79,50 @@ def run_one(session: Session, storage: LocalStorage | None = None, content_id: i
         job.started_at = None
         content = session.get(Content, content_id)
     except Exception as e:  # noqa: BLE001
-        session.rollback()
-        job = session.get(Job, job_id)
-        if isinstance(e, StudioError):
-            job.error = str(e)  # "studio <cmd> exit <code>: <message>"
-            if not e.retryable:
-                job.attempts = MAX_RETRIES + 1
-        else:
-            job.error = f"{type(e).__name__}: {e}"
-        if job.attempts <= MAX_RETRIES:
-            job.status = "pending"  # retry automático
-        else:
-            job.status = "failed"
-            job.finished_at = datetime.now()
-        content = session.get(Content, content_id)
+        _fail(session, job_id, content_id, e)
+        return
     refresh_status(session, content)
     session.commit()
+
+
+def _fail(session: Session, job_id: int, content_id: int, e: Exception) -> None:
+    session.rollback()
+    job = session.get(Job, job_id)
+    if isinstance(e, StudioError):
+        job.error = str(e)  # "studio <cmd> exit <code>: <message>"
+        if not e.retryable:
+            job.attempts = MAX_RETRIES + 1
+    elif isinstance(e, DiskSpaceError):
+        job.error = str(e)  # sem retry: não adianta tentar de novo sem espaço
+        job.attempts = MAX_RETRIES + 1
+    else:
+        job.error = f"{type(e).__name__}: {e}"
+    if job.attempts <= MAX_RETRIES:
+        job.status = "pending"  # retry automático
+    else:
+        job.status = "failed"
+        job.finished_at = datetime.now()
+    content = session.get(Content, content_id)
+    refresh_status(session, content)
+    session.commit()
+
+
+def run_one(session: Session, storage: LocalStorage | None = None, content_id: int | None = None) -> bool:
+    job = claim(session, content_id)
+    if job is None:
+        return False
+    storage = storage or LocalStorage()
+    job_id, content_id = job.id, job.content_id
+    for attempt in range(DEADLOCK_TRIES):
+        try:
+            _execute_and_settle(session, job_id, content_id, storage)
+            return True
+        except OperationalError as e:
+            if not _is_deadlock(e):
+                raise
+            session.rollback()  # job segue `running` no banco (claim já commitou): roda de novo
+            if attempt == DEADLOCK_TRIES - 1:
+                _fail(session, job_id, content_id, e)  # esgotou: falha normal (retry ou failed), sem propagar
     return True
 
 
@@ -80,7 +135,59 @@ def drain(
     return n
 
 
-def step(session: Session, storage: LocalStorage | None = None) -> tuple[bool, bool]:
-    """Uma volta do worker: no máximo um job e depois as publicações. -> (rodou job, enviou publicação)."""
+def step(session: Session, storage: LocalStorage | None = None, publish: bool = True) -> tuple[bool, bool]:
+    """Uma volta do worker: no máximo um job e, se `publish`, depois as publicações. -> (rodou job, enviou publicação)."""
     ran = run_one(session, storage)
-    return ran, tick(session, storage)
+    return ran, (tick(session, storage) if publish else False)
+
+
+def serve(
+    concurrency: int,
+    session_factory,
+    once: bool,
+    interval: float,
+    step_fn=step,
+    storage: LocalStorage | None = None,
+) -> int:
+    """N threads; cada uma abre sua sessão e repete step_fn; thread 0 faz tick. Retorna jobs executados.
+
+    `once`: a thread sai na 1ª volta ociosa, desde que nenhuma outra esteja rodando um job
+    (um job que termina pode liberar outros; a última thread a ficar ociosa esvazia a fila)."""
+    counts = [0] * concurrency
+    active = [0]  # threads dentro de step_fn
+    lock = threading.Lock()
+    stop = threading.Event()
+    errors: list[BaseException] = []
+
+    def loop(i: int) -> None:
+        try:
+            with session_factory() as session:
+                while not stop.is_set():
+                    with lock:
+                        active[0] += 1
+                    try:
+                        ran, published = step_fn(session, storage, i == 0)
+                    finally:
+                        with lock:
+                            active[0] -= 1
+                    counts[i] += int(ran)
+                    if ran or published:
+                        continue
+                    if once:
+                        with lock:
+                            others = active[0]
+                        if others == 0:
+                            break
+                    stop.wait(interval)
+        except BaseException as e:  # noqa: BLE001  (re-lançado na thread principal)
+            errors.append(e)
+            stop.set()
+
+    threads = [threading.Thread(target=loop, args=(i,), name=f"worker-{i}") for i in range(concurrency)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    if errors:
+        raise errors[0]
+    return sum(counts)

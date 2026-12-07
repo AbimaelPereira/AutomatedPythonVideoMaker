@@ -24,7 +24,7 @@ from app.contents.models import Chapter, Content, Scene
 from app.contents.resolved import RESOLVED_VERSION, element_target_ms, resolved_keys, validate_resolved
 from app.contents.settings import effective
 from app.core.storage import LocalStorage
-from app.generators import ai_image, ai_video, animated, dedupe, graphics, media_probe, pick, remote_asset, tts
+from app.generators import ai_image, ai_video, animated, dedupe, face_focus, graphics, media_probe, pick, remote_asset, tts
 from app.remote_assets.service import SqlRemoteAssets
 
 log = logging.getLogger(__name__)
@@ -308,6 +308,24 @@ def _media_fields(meta: dict, key: str) -> tuple[str, dict]:
     return mtype, {"width": meta["width"], "height": meta["height"], "duration_ms": dur}
 
 
+def _apply_face_focus(storage: LocalStorage, visual: dict) -> None:
+    """`focus: face`: ponto do rosto por arquivo (cache por chave). Sem rosto, o campo fica ausente (crop central)."""
+    cache: dict[str, dict | None] = {}
+
+    def point(key: str) -> dict | None:
+        if key not in cache:
+            cache[key] = face_focus.detect(storage.local_path(key))
+        return cache[key]
+
+    if visual["type"] == "directory":
+        for seg in visual["segments"]:
+            if f := point(seg["key"]):
+                seg["focus"] = f
+    elif visual["type"] in ("image", "video", "ai", "remote_asset"):
+        if f := point(visual["key"]):
+            visual["focus"] = f
+
+
 # ---------- prepare ----------
 
 
@@ -436,6 +454,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
                     key = pick.pick_file(key, seed=f"{content.uid}|s{scene.position}|bg", exts=pick.IMAGE_EXT)
                     vtype = "image"
                 r_bg_visual = {"type": vtype, "key": key, **_probe_asset(storage, key)}
+        if v.get("focus") == "face" and r_bg_visual is not None:
+            _apply_face_focus(storage, r_bg_visual)
 
     r_settings: dict[str, Any] = {
         "placement": settings["placement"],

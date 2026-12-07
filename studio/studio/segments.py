@@ -7,6 +7,7 @@ filter_complex que cortam/loopam/escalam (cover) cada segmento e os concatenam n
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
+from typing import Any
 
 from . import ass as assmod
 from .context import Ctx
@@ -22,6 +23,23 @@ class Seg:
     start_ms: int
     duration_ms: int
     loop: bool
+    focus: tuple[float, float] | None = None  # centro do rosto (fração de w/h); None = centro
+
+
+def focus_tuple(f: Any) -> tuple[float, float] | None:
+    return None if f is None else (f.x, f.y)
+
+
+def crop_filter(size: tuple[int, int], focus: tuple[float, float] | None) -> str:
+    """`scale` cover + `crop` WxH; com `focus`, o recorte passa no ponto (clipado às bordas)."""
+    W, H = size
+    scale = f"scale={W}:{H}:force_original_aspect_ratio=increase"
+    if focus is None:
+        return f"{scale},crop={W}:{H},setsar=1"
+    fx, fy = focus
+    x = f"clip({fx:g}*in_w-{W}/2,0,in_w-{W})"
+    y = f"clip({fy:g}*in_h-{H}/2,0,in_h-{H})"
+    return f"{scale},crop={W}:{H}:x='{x}':y='{y}',setsar=1"
 
 
 def bg_segments(r, ctx: Ctx, dur_ms: int) -> list[Seg] | str:
@@ -33,11 +51,12 @@ def bg_segments(r, ctx: Ctx, dur_ms: int) -> list[Seg] | str:
         rr, gg, bb, _ = assmod.parse_color(vis.color)
         return f"0x{rr:02X}{gg:02X}{bb:02X}"
     if vis.type == "directory":
-        return [Seg(s.key, s.kind, s.start_ms, s.duration_ms, s.loop) for s in vis.segments]
+        return [Seg(s.key, s.kind, s.start_ms, s.duration_ms, s.loop, focus_tuple(s.focus))
+                for s in vis.segments]
     p = ffprobe_file(resolve_key(ctx.storage_root, vis.key), ctx.ffprobe)
     if p.kind == "image":
-        return [Seg(vis.key, "image", 0, dur_ms, False)]
-    return [Seg(vis.key, "video", 0, dur_ms, p.duration_ms < dur_ms)]
+        return [Seg(vis.key, "image", 0, dur_ms, False, focus_tuple(vis.focus))]
+    return [Seg(vis.key, "video", 0, dur_ms, p.duration_ms < dur_ms, focus_tuple(vis.focus))]
 
 
 def segments_chain(
@@ -52,12 +71,12 @@ def segments_chain(
     """Trechos de filter_complex que produzem `[out_label]` (WxH, `fps`) concatenando `segs`.
     `add_input(args) -> índice` registra cada `-i`."""
     W, H = size
-    cover = f"scale={W}:{H}:force_original_aspect_ratio=increase,crop={W}:{H},setsar=1"
     chains: list[str] = []
     labels = []
     for k, s in enumerate(segs):
         path = resolve_key(ctx.storage_root, s.key)
         d = sec(s.duration_ms)
+        cover = crop_filter((W, H), s.focus)
         if s.kind == "image":
             i = add_input(["-loop", "1", "-framerate", str(fps), "-t", d, "-i", path])
             chains.append(
