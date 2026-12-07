@@ -10,7 +10,7 @@ Separar responsabilidades que hoje estão misturadas no motor legado (`_videomak
 - **API nova**, criada do zero pelo usuário (não é adaptar a `api/` atual): tudo que é IA (imagem, vídeo, texto, TTS, transcrição), downloads, remote assets e uploads (YouTube, Instagram, R2, futuramente Pinterest).
 - **Banco** no lugar dos JSONs espalhados (channels_config, caches, manifest etc.).
 
-## Estado atual (2026-11-30)
+## Estado atual (2026-12-07)
 
 Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a ponta** (testes E2E reais com o studio).
 
@@ -44,14 +44,26 @@ Meta: o pedido entra na API e sai o MP4 (ou PNG) final. **Funciona de ponta a po
 - **Studio** (`22ec253`): intro/outro/transição fecham no número exato de quadros (ffmpeg 4.4 perdia o último).
 - QA aprovado. Testes: `api/` 540 (inclui 2 E2E `-m studio`), `studio/` 238.
 
+### Feito entre 2026-12-01 e 2026-12-07
+- **Studio**: entrada por stdin (`--input -`), transições whip/zoom/diagonal, `text_reveal`, highlight com wipe (resolved v5), elemento `progress_bar`, blur de elemento; limites de texto (`max_lines`/`max_height`/`min_font_size`, erro `text_overflow`, comando `layout`).
+- **Preview de 3 quadros** (`preview_keys` nas cenas).
+- **Thumbnail filha**: conteúdo com `parent_id`.
+- **Publicações**: YouTube e Instagram na API (`api/app/publications/`: criar, editar, cancelar, `approval`; worker com clientes fake nos testes). Tokens das contas criptografados (`api/app/core/crypto.py`). YouTube testado nos 4 canais.
+- **publisher/**: Cloudflare Worker (D1, R2, cron) que publica no Instagram, com testes. Deploy e teste real no Instagram: não confirmados.
+- **Tema da marca**: `GET/PUT /brand/theme` com validação.
+- **Templates 9:16** em `templates/` (~71), agentes `template-designer`/`template-animator` e skills.
+
 ### Problemas abertos
 - Resolved antigo: a API não revalida o resolved gravado. v3 ainda renderiza (o studio aceita 3 e 4); v1/v2 viram job `failed` no studio. Para atualizar: `PUT /contents/{uid}/scenes/{n}` com `{"force": true}` em cada cena.
 - `opacity` animada não linear usa `geq` (custo em 1080p não medido).
 
 ## Próximos passos
-1. **Endpoints isolados dos geradores** (gerar só uma imagem, um vídeo ou uma narração).
-2. **Uploads/publicações** (usuário vai explicar), registro de IA e as pendências abaixo.
-3. Performance do render em vídeos longos.
+Ainda falta para substituir o legado (verificado no código em 2026-12-07):
+1. **Endpoints isolados dos geradores**: os geradores existem (`api/app/generators/`), mas não há rota (só assets, brands, contents, publications).
+2. **Performance do render no `studio/`**: o trabalho de performance feito foi só no `_videomaker`.
+3. **Modo imagem**: redesenhar dentro do fluxo único (continua o caminho antigo em `contents/service.py`).
+4. **Registro de chamadas de IA e de execuções de render** (`app_ai_generations`, `app_render_runs`): não criados.
+5. **Instagram**: confirmar deploy do publisher e teste real.
 
 ## Como um conteúdo é produzido (visão aprovada pelo usuário)
 
@@ -217,18 +229,14 @@ Efeitos adiados (digitação com cursor, cursor do mouse): `docs/futuras-impleme
 ## Pendente (ainda não revisado nem aprovado)
 
 ### Banco
-- Tabela(s) de **uploads/publicações** (YouTube, Instagram, R2, Pinterest): título, descrição e tags por plataforma, status, id externo, URL.
 - Armazenamento do **R2/object storage**: não é conta da marca; decidir se é tabela própria ou só `.env`.
-- **Criptografia de tokens** nas tabelas de conta (chave no `.env`?).
 - Marca com mais de um canal/conta por plataforma: hoje 1:N, sem `UNIQUE (brand_id)`.
 - Registro de **chamadas de IA** (provedor, modelo, parâmetros, custo, cache por hash): proposto como `app_ai_generations`, não revisado.
 - Registro de **execuções de render** para medir gargalos: proposto como `app_render_runs`, não revisado.
 - `video_key` no capítulo (mp4 por capítulo com áudio de fundo mixado; final = concat dos capítulos).
 
-- Thumbnail (ideia, não decidida): conteúdo `type=image` com `parent_id` apontando para o vídeo; precisa compartilhar os assets do prepare com o conteúdo pai.
 
 ### Arquitetura
-- O usuário vai explicar como devem funcionar os **uploads**.
 - Estrutura dos demais endpoints da API nova (a lista anterior foi parcialmente rejeitada).
 - Modo imagem: o usuário acha a implementação atual gambiarra; redesenhar dentro do fluxo único.
 - **Performance do render**: entender os gargalos (vídeos com capítulos ficam lentos) e acelerar sem perder qualidade.
