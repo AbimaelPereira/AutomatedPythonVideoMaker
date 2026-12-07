@@ -27,13 +27,13 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 - `/feature <descrição>`: `planner` → `db-migration` → `api-dev` + `studio-dev` (worktree) → `qa`. Ver `.claude/skills/feature/SKILL.md`.
 - Agentes em `.claude/agents/`; contratos entre módulos em `docs/contracts/`.
 - Em worktree: `bash .claude/scripts/worktree-setup.sh` (liga venvs, `.env`, assets do repo principal).
-- `.claude/settings.json`: bloqueia só leitura de `_videomaker/tokens/` e `api/tokens/`.
+- `.claude/settings.json`: bloqueia só leitura de `api/tokens/`.
 
 ## Segredos (não commitar)
 
-`api/.env`, `_videomaker/.env`, `_videomaker/tokens/`, `database/flyway.user.toml`, `database/backups/`.
+`api/.env`, `database/flyway.user.toml`, `database/backups/`.
 
 ## Testes
 
 - Todo teste (pytest, manual, fixtures) usa a marca `default` (`app_brands.slug='default'`, seed em `database/migrations/V202611281000__seed_brand_default.sql`). Não criar outras marcas para teste.
-- `_videomaker/` é o motor legado: não usar nem referenciar em código, contratos ou testes. `channels_config/` foi descartado.
+- O motor legado `_videomaker/` foi removido (está no histórico do Git). `channels_config/` foi descartado.

@@ -31,7 +31,6 @@ web/.next/
 Thumbs.db
 
 # Assets binários locais
-_videomaker/assets/sem-fundo/
 
 # Planejamento local
 .claude/PLANEJAMENTO.MD
@@ -44,7 +43,6 @@ stock_footage_downloader/download.log
 
 # cache do vite (dev server)
 web/.vite/
-_videomaker/channels_config/
 
 # Flyway (credenciais)
 database/flyway.user.toml
@@ -56,10 +54,5 @@ storage/*
 .venv-whisper
 /.claude/projects
 /.claude/worktrees
-/_videomaker/assets/sem-fundo
-/_videomaker/libs/Whisper/venv-whisper
-/_videomaker/tests/_work
-/_videomaker/tests/baseline
-/_videomaker/tests/fixtures/assets
 /database/backups
 templates/out/
