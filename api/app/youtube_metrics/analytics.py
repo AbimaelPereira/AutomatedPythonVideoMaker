@@ -109,7 +109,13 @@ def collect(api: YouTube, token: str, video_id: str, published: date, today: dat
             params["sort"] = spec["sort"]
         if "limit" in spec:
             params["maxResults"] = spec["limit"]
-        rows = _rows(api.analytics_report(token, params), spec["rename"])
+        try:
+            rows = _rows(api.analytics_report(token, params), spec["rename"])
+        except ExternalError as e:
+            if e.status in (401, 403):
+                raise
+            breakdowns[name] = None  # o YouTube às vezes falha num detalhamento (ex.: 500): perde só ele
+            continue
         breakdowns[name] = rows[: spec.get("limit", len(rows))]
     data["breakdowns"] = breakdowns
     return data

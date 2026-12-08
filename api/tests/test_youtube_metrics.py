@@ -195,6 +195,18 @@ def test_403_no_monetario_grava_video_sem_receita(client, token, session, world)
     assert st.views is not None and st.estimated_revenue is None and st.sync_error is None
 
 
+def test_erro_num_detalhamento_perde_so_ele(client, token, session, world):
+    p = make_pub(session, world, "vSub")
+    fakes.youtube.durations = {"vSub": 100}
+    fakes.youtube.fail_dimensions["subscribedStatus"] = ExternalError("youtube: HTTP 500: erro interno", 500)
+    run = start_sync(client, token)
+    run_all(session)
+    assert run_row(session, run["uid"]).status == "done"
+    st = session.scalar(select(YoutubePublicationStats).where(YoutubePublicationStats.publication_id == p.id))
+    assert st.sync_error is None and st.views is not None
+    assert st.breakdowns["subscribed_status"] is None and st.breakdowns["devices"] is not None
+
+
 def test_monetario_preenchido_grava_valor_como_veio(client, token, session, world):
     p = make_pub(session, world, "vR")
     fakes.youtube.durations = {"vR": 100}
