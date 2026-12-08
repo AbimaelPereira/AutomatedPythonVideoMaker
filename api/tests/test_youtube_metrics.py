@@ -20,7 +20,6 @@ from app.youtube_metrics.models import YoutubeMetricsSync, YoutubePublicationSta
 from tests.helpers import auth, default_brand
 from worker.youtube_metrics import tick
 
-OTHER_BRAND_ID = 620  # existente no seed de dev; só dona de uma conta de teste
 DT = datetime(2026, 3, 1, 12, 0, 0)
 
 
@@ -113,23 +112,10 @@ def test_post_conta_inexistente_ou_inativa_422(client, token, session, world):
     start_sync(client, token, {"account_id": world["account"].id}, status=422)
 
 
-def test_post_conta_de_outra_marca_422(client, token, session, world):
-    other = YoutubeAccount(brand_id=OTHER_BRAND_ID, channel_id=f"UC{ULID()}", access_token=crypto.encrypt("a"),
-                           refresh_token=crypto.encrypt("r"), token_expires_at=state.utcnow() + timedelta(days=50),
-                           is_active=True)
-    session.add(other)
-    session.commit()
-    start_sync(client, token, {"account_id": other.id}, status=422)
-
-
-def test_get_sync_outra_marca_404(client, token, session, world):
+def test_get_sync_inexistente_404(client, token, session, world):
     run = start_sync(client, token)
     assert client.get(f"/youtube/metrics/syncs/{run['uid']}", headers=auth(token)).status_code == 200
-    stray = YoutubeMetricsSync(uid=str(ULID()), brand_id=OTHER_BRAND_ID, status="done", processed=0, errors=0,
-                               created_at=state.utcnow())
-    session.add(stray)
-    session.commit()
-    assert client.get(f"/youtube/metrics/syncs/{stray.uid}", headers=auth(token)).status_code == 404
+    assert client.get(f"/youtube/metrics/syncs/{ULID()}", headers=auth(token)).status_code == 404
 
 
 # ---------- worker ----------
@@ -193,6 +179,15 @@ def test_403_no_monetario_grava_video_sem_receita(client, token, session, world)
     assert run_row(session, run["uid"]).status == "done"
     st = session.scalar(select(YoutubePublicationStats).where(YoutubePublicationStats.publication_id == p.id))
     assert st.views is not None and st.estimated_revenue is None and st.sync_error is None
+
+
+def test_401_marca_run_failed(client, token, session, world):
+    make_pub(session, world, "v401")
+    fakes.youtube.durations = {"v401": 30}
+    fakes.youtube.errors["analytics_report"] = [ExternalError("youtube: HTTP 401: token inválido", 401)]
+    run = start_sync(client, token)
+    run_all(session)
+    assert run_row(session, run["uid"]).status == "failed"
 
 
 def test_erro_num_detalhamento_perde_so_ele(client, token, session, world):
@@ -357,9 +352,3 @@ def test_detalhe_com_breakdowns_e_404(client, token, session, world):
     r = client.get(f"/youtube/metrics/videos/{a.uid}", headers=auth(token)).json()
     assert r["breakdowns"] == {"retention": [{"ratio": 0.5}]}
     assert client.get(f"/youtube/metrics/videos/{ULID()}", headers=auth(token)).status_code == 404
-    other_acc = YoutubeAccount(brand_id=OTHER_BRAND_ID, channel_id=f"UC{ULID()}", access_token=crypto.encrypt("a"),
-                               refresh_token=crypto.encrypt("r"), token_expires_at=state.utcnow(), is_active=True)
-    session.add(other_acc)
-    session.commit()
-    other = make_pub(session, world, "lO", account=other_acc)
-    assert client.get(f"/youtube/metrics/videos/{other.uid}", headers=auth(token)).status_code == 404

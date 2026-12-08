@@ -98,7 +98,7 @@ def _process(session: Session, run: YoutubeMetricsSync, batch: list[YoutubePubli
             except AuthRevoked:
                 raise
             except ExternalError as e:
-                if e.status == 403:  # sem escopo de Analytics: a conta inteira falha
+                if e.status in (401, 403):  # token inválido ou sem escopo de Analytics: a conta inteira falha
                     raise
                 _save_error(session, p, e)
                 errors += 1

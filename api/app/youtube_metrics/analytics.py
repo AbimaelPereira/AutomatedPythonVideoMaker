@@ -93,7 +93,9 @@ def collect(api: YouTube, token: str, video_id: str, published: date, today: dat
     try:
         money = api.analytics_report(token, {**win, "metrics": ",".join(MONETARY_METRICS),
                                              "filters": _filter(video_id)})
-    except ExternalError:
+    except ExternalError as e:
+        if e.status == 401:
+            raise
         money = None  # sem escopo monetário ou erro pontual: grava as base e os campos monetários como NULL
     data: dict[str, Any] = {
         "duration_s": duration_s,
