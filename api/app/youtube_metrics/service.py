@@ -7,6 +7,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 from ulid import ULID
 
+from app.brands.models import Brand
 from app.contents.models import Content
 from app.core.auth import Principal
 from app.publications.models import YoutubeAccount, YoutubePublication
@@ -26,6 +27,8 @@ def _422(msg: str) -> HTTPException:
 
 def create_sync(session: Session, principal: Principal, body: SyncCreate) -> SyncOut:
     brand_id = principal.brand.id
+    # serializa POSTs da mesma marca: trava a linha da marca antes do check do run ativo
+    session.execute(select(Brand.id).where(Brand.id == brand_id).with_for_update()).one()
     if body.account_id is not None:
         found = session.scalar(select(YoutubeAccount.id).where(
             YoutubeAccount.id == body.account_id, YoutubeAccount.brand_id == brand_id,
@@ -33,7 +36,8 @@ def create_sync(session: Session, principal: Principal, body: SyncCreate) -> Syn
         if found is None:
             raise _422(f"youtube: conta {body.account_id} não existe, está inativa ou é de outra marca")
     if session.scalar(select(YoutubeMetricsSync.id).where(
-            YoutubeMetricsSync.brand_id == brand_id, YoutubeMetricsSync.status.in_(ACTIVE)).limit(1)) is not None:
+            YoutubeMetricsSync.brand_id == brand_id, YoutubeMetricsSync.status.in_(ACTIVE))
+            .limit(1).with_for_update()) is not None:
         raise HTTPException(409, "Já existe uma sincronização de métricas em andamento para a marca")
     run = YoutubeMetricsSync(uid=str(ULID()), brand_id=brand_id, account_id=body.account_id, status="pending",
                              processed=0, errors=0, created_at=utcnow())

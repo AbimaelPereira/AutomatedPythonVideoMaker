@@ -170,6 +170,29 @@ def test_monetario_vazio_grava_null(client, token, session, world):
     assert s.views == 5 and s.synced_at is not None and s.sync_error is None
 
 
+def test_erro_no_monetario_grava_base_e_null(client, token, session, world):
+    p = make_pub(session, world, "vMe")
+    fakes.youtube.durations = {"vMe": 100}
+    fakes.youtube.totals["vMe"] = analytics_totals(7)
+    fakes.youtube.errors["analytics_monetary"] = [ExternalError("youtube: HTTP 500: erro interno", 500)]
+    run = start_sync(client, token)
+    run_all(session)
+    s = stats(session, p)
+    assert s.views == 7 and s.synced_at is not None and s.sync_error is None
+    assert s.estimated_revenue is None and s.monetized_playbacks is None
+    done = run_row(session, run["uid"])
+    assert done.status == "done" and done.errors == 0
+
+
+def test_403_no_monetario_marca_run_failed(client, token, session, world):
+    make_pub(session, world, "vMe403")
+    fakes.youtube.durations = {"vMe403": 100}
+    fakes.youtube.errors["analytics_monetary"] = [ExternalError("youtube: HTTP 403: sem escopo", 403)]
+    run = start_sync(client, token)
+    run_all(session)
+    assert run_row(session, run["uid"]).status == "failed"
+
+
 def test_monetario_preenchido_grava_valor_como_veio(client, token, session, world):
     p = make_pub(session, world, "vR")
     fakes.youtube.durations = {"vR": 100}

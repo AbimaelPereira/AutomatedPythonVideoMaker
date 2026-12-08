@@ -113,6 +113,8 @@ class FakeYouTube(_Fake):
             headers = dims.split(",") + metrics
             data = [[r.get(h) for h in headers] for r in rows][: int(params.get("maxResults", len(rows)))]
         elif "estimatedRevenue" in metrics:
+            if self.errors.get("analytics_monetary"):
+                raise self.errors["analytics_monetary"].pop(0)
             headers = metrics
             data = [[self.monetary[vid].get(m) for m in metrics]] if vid in self.monetary else []
         else:

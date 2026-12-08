@@ -7,6 +7,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Any
 
+from app.core.external import ExternalError
 from app.core.google import YouTube
 
 SHORT_MAX_S = 180
@@ -89,13 +90,18 @@ def collect(api: YouTube, token: str, video_id: str, published: date, today: dat
     win = window(published, today)
     base = api.analytics_report(token, {**win, "metrics": ",".join(BASE_METRICS),
                                         "filters": _filter(video_id)})
-    money = api.analytics_report(token, {**win, "metrics": ",".join(MONETARY_METRICS),
-                                         "filters": _filter(video_id)})
+    try:
+        money = api.analytics_report(token, {**win, "metrics": ",".join(MONETARY_METRICS),
+                                             "filters": _filter(video_id)})
+    except ExternalError as e:
+        if e.status == 403:  # sem escopo monetário: a conta inteira falha (quem chama decide)
+            raise
+        money = None  # erro pontual no monetário: grava as base e os campos monetários como NULL
     data: dict[str, Any] = {
         "duration_s": duration_s,
         "format": "short" if duration_s <= SHORT_MAX_S else "long",
         **_scalar(base, BASE_METRICS),
-        **_scalar(money, MONETARY_METRICS),
+        **(_scalar(money, MONETARY_METRICS) if money is not None else dict.fromkeys(MONETARY_METRICS.values())),
     }
     breakdowns = {}
     for name, spec in BREAKDOWNS.items():
