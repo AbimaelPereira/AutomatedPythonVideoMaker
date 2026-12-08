@@ -69,6 +69,8 @@ class YouTube(Protocol):
     def add_to_playlist(self, access_token: str, playlist_id: str, video_id: str) -> None: ...
     def get_video(self, access_token: str, video_id: str) -> dict | None: ...
     def video_details(self, access_token: str, ids: list[str]) -> dict[str, dict]: ...
+    def recent_upload_ids(self, access_token: str, limit: int) -> list[str]: ...
+    def videos_info(self, access_token: str, ids: list[str]) -> list[dict]: ...
     def analytics_report(self, access_token: str, params: dict) -> dict: ...
 
 
@@ -179,6 +181,27 @@ class HttpYouTube:
                              params={"part": "contentDetails,statistics", "id": ",".join(batch)}).json().get("items") or []
             for it in items:
                 out[it["id"]] = {"duration_s": parse_duration(it.get("contentDetails", {}).get("duration", ""))}
+        return out
+
+    def recent_upload_ids(self, access_token: str, limit: int) -> list[str]:
+        """Ids dos últimos `limit` vídeos do canal autorizado (`mine`), mais novo primeiro. Uma página só."""
+        channels = self._ok("GET", f"{API}/channels", access_token,
+                            params={"part": "contentDetails", "mine": "true"}).json().get("items") or []
+        if not channels:
+            raise ExternalError("youtube: a conta autorizada não tem canal")
+        uploads = channels[0]["contentDetails"]["relatedPlaylists"]["uploads"]
+        items = self._ok("GET", f"{API}/playlistItems", access_token,
+                         params={"part": "contentDetails", "playlistId": uploads,
+                                 "maxResults": min(limit, VIDEOS_PER_REQUEST)}).json().get("items") or []
+        return [it["contentDetails"]["videoId"] for it in items][:limit]
+
+    def videos_info(self, access_token: str, ids: list[str]) -> list[dict]:
+        """Resources `videos` (snippet, status, contentDetails) dos ids; lotes de 50; ids ausentes somem."""
+        out: list[dict] = []
+        for i in range(0, len(ids), VIDEOS_PER_REQUEST):
+            batch = ids[i:i + VIDEOS_PER_REQUEST]
+            out += self._ok("GET", f"{API}/videos", access_token,
+                            params={"part": "snippet,status,contentDetails", "id": ",".join(batch)}).json().get("items") or []
         return out
 
     def analytics_report(self, access_token: str, params: dict) -> dict:

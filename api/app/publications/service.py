@@ -153,7 +153,8 @@ def _uids(session: Session, ids: set[int]) -> dict[int, str]:
 def _out(session: Session, p):
     uids = _uids(session, {i for i in (p.content_id, p.thumbnail_content_id) if i})
     cls = YoutubeOut if p.network == "youtube" else InstagramOut
-    extra = {"network": p.network, "content_uid": uids[p.content_id], "thumbnail_uid": uids.get(p.thumbnail_content_id)}
+    extra = {"network": p.network, "content_uid": uids.get(p.content_id),
+             "thumbnail_uid": uids.get(p.thumbnail_content_id)}
     return cls(**{f: extra[f] if f in extra else getattr(p, f) for f in cls.model_fields})
 
 

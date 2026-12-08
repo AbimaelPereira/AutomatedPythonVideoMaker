@@ -68,6 +68,8 @@ class YoutubePublication(_PublicationColumns, Base):
     __tablename__ = "app_brand_account_youtube_publications"
     network = "youtube"
 
+    content_id: Mapped[int | None] = mapped_column(ForeignKey("app_contents.id"))  # NULL = importado
+    source: Mapped[str] = mapped_column(String(10), server_default=text("'api'"))  # api | imported
     account_id: Mapped[int] = mapped_column(ForeignKey("app_brand_account_youtube.id"))
     title: Mapped[str] = mapped_column(String(100))
     description: Mapped[str | None] = mapped_column(Text)

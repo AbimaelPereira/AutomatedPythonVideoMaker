@@ -44,6 +44,8 @@ def _claim(session: Session, network: str, content_id: int | None):
     queued = and_(model.status == "queued", or_(model.next_attempt_at.is_(None), model.next_attempt_at <= now))
     resumable = and_(model.status == "uploading", or_(model.next_attempt_at.is_(None), model.next_attempt_at <= now))
     q = _only(select(model).where(or_(queued, resumable)), model, content_id)
+    if model is YoutubePublication:  # importado (source='imported') nunca é enviado
+        q = q.where(model.source == "api")
     if model is InstagramPublication:
         horizon = now + timedelta(days=settings.PUBLISHER_WINDOW_DAYS)
         q = q.where(or_(model.scheduled_at.is_(None), model.scheduled_at <= horizon))
@@ -94,7 +96,7 @@ def _send_one(session: Session, storage: LocalStorage, network: str, content_id:
 def _check_youtube(session: Session, content_id: int | None) -> None:
     m = YoutubePublication
     now = utcnow()
-    q = select(m.id).where(m.status == "scheduled", m.scheduled_at <= now,
+    q = select(m.id).where(m.source == "api", m.status == "scheduled", m.scheduled_at <= now,
                            or_(m.last_synced_at.is_(None), m.last_synced_at <= now - publish_youtube.CHECK_INTERVAL))
     for pub_id in session.scalars(_only(q, m, content_id).limit(20)).all():
         try:

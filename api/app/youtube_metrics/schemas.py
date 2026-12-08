@@ -57,7 +57,8 @@ class Metrics(BaseModel):
 
 class VideoOut(BaseModel):
     uid: str
-    content_uid: str
+    content_uid: str | None  # NULL = importado
+    source: str  # api | imported
     account_id: int
     title: str
     external_id: str | None

@@ -15,6 +15,7 @@ from app.core.external import AuthRevoked, ExternalError
 from app.publications.models import YoutubeAccount, YoutubePublication
 from app.publications.state import RECONNECT, utcnow
 from app.youtube_metrics.analytics import collect
+from app.youtube_metrics.imports import import_recent
 from app.youtube_metrics.models import YoutubeMetricsSync, YoutubePublicationStats
 from worker import publish_youtube
 
@@ -40,6 +41,19 @@ def _eligible(run: YoutubeMetricsSync, *cols):
     if run.account_id is not None:
         q = q.where(YoutubePublication.account_id == run.account_id)
     return q
+
+
+def _accounts(session: Session, run: YoutubeMetricsSync) -> list[YoutubeAccount]:
+    q = select(YoutubeAccount).where(YoutubeAccount.brand_id == run.brand_id, YoutubeAccount.is_active.is_(True))
+    if run.account_id is not None:
+        q = q.where(YoutubeAccount.id == run.account_id)
+    return list(session.scalars(q.order_by(YoutubeAccount.id)).all())
+
+
+def _import(session: Session, run: YoutubeMetricsSync) -> None:
+    """Antes das publicações do run: traz os últimos vídeos de cada conta que a API não publicou."""
+    for account in _accounts(session, run):
+        import_recent(session, account, publish_youtube.access_token(session, account))
 
 
 def _stats_row(session: Session, pub: YoutubePublication) -> YoutubePublicationStats:
@@ -120,7 +134,8 @@ def tick(session: Session) -> bool:
         if run.status == "pending":
             run.status = "running"
             run.started_at = utcnow()
-        if run.total is None:
+        if run.total is None:  # primeira volta do run
+            _import(session, run)
             run.total = session.scalar(select(func.count()).select_from(_eligible(run, YoutubePublication.id).subquery()))
         cursor = run.last_publication_id or 0
         batch = session.scalars(_eligible(run, YoutubePublication).where(YoutubePublication.id > cursor)

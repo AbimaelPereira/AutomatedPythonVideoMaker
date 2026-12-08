@@ -64,19 +64,19 @@ def _scope(cols, brand_id: int):
     """Publicações YouTube `published` da marca, com conteúdo e stats (LEFT: pode nunca ter sincronizado)."""
     return (select(*cols).select_from(YoutubePublication)
             .join(YoutubeAccount, YoutubeAccount.id == YoutubePublication.account_id)
-            .join(Content, Content.id == YoutubePublication.content_id)
+            .outerjoin(Content, Content.id == YoutubePublication.content_id)
             .outerjoin(YoutubePublicationStats, YoutubePublicationStats.publication_id == YoutubePublication.id)
             .where(YoutubeAccount.brand_id == brand_id, YoutubePublication.status == "published",
                    YoutubePublication.external_id.is_not(None)))
 
 
-def _video_out(pub: YoutubePublication, content_uid: str, stats: YoutubePublicationStats | None) -> VideoOut:
+def _video_out(pub: YoutubePublication, content_uid: str | None, stats: YoutubePublicationStats | None) -> VideoOut:
     def val(name):
         v = getattr(stats, name, None) if stats else None
         return float(v) if hasattr(v, "as_tuple") else v
 
     return VideoOut(
-        uid=pub.uid, content_uid=content_uid, account_id=pub.account_id, title=pub.title,
+        uid=pub.uid, content_uid=content_uid, source=pub.source, account_id=pub.account_id, title=pub.title,
         external_id=pub.external_id, external_url=pub.external_url, published_at=pub.published_at,
         format=stats.format if stats else None, duration_s=stats.duration_s if stats else None,
         metrics=Metrics(**{f: val(f) for f in METRIC_FIELDS}),

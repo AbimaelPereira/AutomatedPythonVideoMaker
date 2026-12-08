@@ -131,7 +131,7 @@ class _PublicationOut(BaseModel):
     uid: str
     network: str
     account_id: int
-    content_uid: str
+    content_uid: str | None  # NULL = vídeo importado (YouTube, source=imported)
     thumbnail_uid: str | None
     status: str
     approval: str

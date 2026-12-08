@@ -15,8 +15,11 @@ Pedido: `docs/content-request.md`. Schema do `resolved`: `api/app/contents/resol
 | `POST`/`GET`/`PATCH` | `/contents/{uid}/publications[...]`, `/contents/{uid}/release` | Publicações YouTube/Instagram: ver "Thumb e publicação" em `docs/content-request.md`. |
 | `POST` | `/youtube/metrics/syncs` | Cria run de sincronização de métricas (`{account_id}` ou null = todas as contas ativas). 201 `SyncOut`; 422 conta inválida; 409 já há run `pending\|running` da marca. Worker processa (`worker/youtube_metrics.py`). |
 | `GET` | `/youtube/metrics/syncs/{uid}` | Status do run (`total`, `processed`, `errors`, `error`). Outra marca -> 404. |
-| `GET` | `/youtube/metrics/videos` | Publicações YouTube `published` da marca com métricas. Filtros `channel`, `format` (short/long), `published_from/to`; `order_by` (published_at ou métrica da whitelist, senão 422), `order`, `limit` (1..200), `offset`. NULL por último. `{items, total, limit, offset}`. |
+| `GET` | `/youtube/metrics/videos` | Publicações YouTube `published` da marca com métricas (`source` `api`/`imported`; importados têm `content_uid` null). Filtros `channel`, `format` (short/long), `published_from/to`; `order_by` (published_at ou métrica da whitelist, senão 422), `order`, `limit` (1..200), `offset`. NULL por último. `{items, total, limit, offset}`. |
 | `GET` | `/youtube/metrics/videos/{pub_uid}` | Um vídeo + `breakdowns` (retention, traffic_sources, search_terms, countries, age_gender, devices, playback_locations, subscribed_status, sharing_services). 404 se não é da marca. |
+
+- Importação de vídeos (métricas do YouTube): na 1ª volta de cada run, para cada conta ativa do escopo, lê os últimos 50 vídeos do canal (`channels.list mine` → uploads → `playlistItems`, uma página) e cria publicação `source='imported'`, `status='published'`, `content_id` NULL, para os `videoId` que não existem na conta (`UNIQUE account_id+external_id`). Vídeos já conhecidos não mudam. Idempotente. Código: `api/app/youtube_metrics/imports.py`.
+- Publicações `imported` nunca são enviadas: o publisher (`worker/publications.py`) só reserva `source='api'`. Listagens de conteúdo não as incluem (não têm conteúdo).
 
 ## Jobs
 

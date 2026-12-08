@@ -40,6 +40,9 @@ class FakeYouTube(_Fake):
         self.monetary: dict[str, dict] = {}  # consulta monetária: {metrica: valor}; ausente = rows []
         self.breakdowns: dict[str, dict[str, list[dict]]] = {}  # {video_id: {dimensions: [linha {nome: valor}]}}
         self.fail_videos: dict[str, Exception] = {}  # analytics de um vídeo falha com esta exceção
+        # importação (últimos vídeos do canal): ids do mais novo ao mais antigo; resources por id
+        self.upload_ids: list[str] = []
+        self.infos: dict[str, dict] = {}
 
     def refresh(self, refresh_token):
         self._call("refresh", refresh_token)
@@ -100,6 +103,14 @@ class FakeYouTube(_Fake):
     def video_details(self, access_token, ids):
         self._call("video_details", list(ids))
         return {i: {"duration_s": self.durations[i]} for i in ids if i in self.durations}
+
+    def recent_upload_ids(self, access_token, limit):
+        self._call("recent_upload_ids", limit)
+        return list(self.upload_ids[:limit])
+
+    def videos_info(self, access_token, ids):
+        self._call("videos_info", list(ids))
+        return [self.infos[i] for i in ids if i in self.infos]
 
     def analytics_report(self, access_token, params):
         self._call("analytics_report", dict(params))
