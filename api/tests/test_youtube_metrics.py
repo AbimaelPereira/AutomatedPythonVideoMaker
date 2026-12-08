@@ -184,13 +184,15 @@ def test_erro_no_monetario_grava_base_e_null(client, token, session, world):
     assert done.status == "done" and done.errors == 0
 
 
-def test_403_no_monetario_marca_run_failed(client, token, session, world):
-    make_pub(session, world, "vMe403")
+def test_403_no_monetario_grava_video_sem_receita(client, token, session, world):
+    p = make_pub(session, world, "vMe403")
     fakes.youtube.durations = {"vMe403": 100}
     fakes.youtube.errors["analytics_monetary"] = [ExternalError("youtube: HTTP 403: sem escopo", 403)]
     run = start_sync(client, token)
     run_all(session)
-    assert run_row(session, run["uid"]).status == "failed"
+    assert run_row(session, run["uid"]).status == "done"
+    st = session.scalar(select(YoutubePublicationStats).where(YoutubePublicationStats.publication_id == p.id))
+    assert st.views is not None and st.estimated_revenue is None and st.sync_error is None
 
 
 def test_monetario_preenchido_grava_valor_como_veio(client, token, session, world):
