@@ -13,6 +13,10 @@ Pedido: `docs/content-request.md`. Schema do `resolved`: `api/app/contents/resol
 | `POST` | `/contents/{uid}/approve` | Sem body. Só `preview_mode=approve`: grava `approved_at` nas cenas pendentes, libera `render_video`. 200 `ContentStatus`; 409 se não usa aprovação, nada a aprovar ou preview de alguma cena ainda não `done` (nada é aprovado). |
 | `GET` | `/assets` | Lista chaves de asset. |
 | `POST`/`GET`/`PATCH` | `/contents/{uid}/publications[...]`, `/contents/{uid}/release` | Publicações YouTube/Instagram: ver "Thumb e publicação" em `docs/content-request.md`. |
+| `POST` | `/youtube/metrics/syncs` | Cria run de sincronização de métricas (`{account_id}` ou null = todas as contas ativas). 201 `SyncOut`; 422 conta inválida; 409 já há run `pending\|running` da marca. Worker processa (`worker/youtube_metrics.py`). |
+| `GET` | `/youtube/metrics/syncs/{uid}` | Status do run (`total`, `processed`, `errors`, `error`). Outra marca -> 404. |
+| `GET` | `/youtube/metrics/videos` | Publicações YouTube `published` da marca com métricas. Filtros `channel`, `format` (short/long), `published_from/to`; `order_by` (published_at ou métrica da whitelist, senão 422), `order`, `limit` (1..200), `offset`. NULL por último. `{items, total, limit, offset}`. |
+| `GET` | `/youtube/metrics/videos/{pub_uid}` | Um vídeo + `breakdowns` (retention, traffic_sources, search_terms, countries, age_gender, devices, playback_locations, subscribed_status, sharing_services). 404 se não é da marca. |
 
 ## Jobs
 

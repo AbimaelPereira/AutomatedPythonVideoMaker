@@ -1,6 +1,7 @@
 """Cliente YouTube/Google OAuth (httpx puro). Upload resumível: a sessão é criada uma vez e retomada;
 o vídeo só existe quando o último byte é aceito, então retomar a mesma sessão nunca duplica."""
 
+import re
 from dataclasses import dataclass
 from typing import Any, Protocol
 from urllib.parse import urlencode
@@ -14,7 +15,26 @@ AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth"
 TOKEN_URL = "https://oauth2.googleapis.com/token"
 API = "https://www.googleapis.com/youtube/v3"
 UPLOAD = "https://www.googleapis.com/upload/youtube/v3"
-SCOPES = ("https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube")
+ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
+SCOPES = (
+    "https://www.googleapis.com/auth/youtube",
+    "https://www.googleapis.com/auth/youtube.upload",
+    "https://www.googleapis.com/auth/youtube.force-ssl",
+    "https://www.googleapis.com/auth/youtube.readonly",
+    "https://www.googleapis.com/auth/yt-analytics.readonly",
+    "https://www.googleapis.com/auth/yt-analytics-monetary.readonly",
+)
+VIDEOS_PER_REQUEST = 50
+_DURATION = re.compile(r"^P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$")
+
+
+def parse_duration(iso: str) -> int:
+    """ISO 8601 do `contentDetails.duration` (ex.: PT1M30S) -> segundos."""
+    m = _DURATION.match(iso or "")
+    if not m:
+        raise ExternalError("youtube: duração inválida")
+    d, h, mi, s = (int(g or 0) for g in m.groups())
+    return d * 86400 + h * 3600 + mi * 60 + s
 
 
 class SessionExpired(ExternalError):
@@ -48,6 +68,8 @@ class YouTube(Protocol):
     def set_thumbnail(self, access_token: str, video_id: str, jpeg: bytes) -> None: ...
     def add_to_playlist(self, access_token: str, playlist_id: str, video_id: str) -> None: ...
     def get_video(self, access_token: str, video_id: str) -> dict | None: ...
+    def video_details(self, access_token: str, ids: list[str]) -> dict[str, dict]: ...
+    def analytics_report(self, access_token: str, params: dict) -> dict: ...
 
 
 def auth_url(redirect_uri: str, state: str, challenge: str) -> str:
@@ -147,3 +169,17 @@ class HttpYouTube:
         items = self._ok("GET", f"{API}/videos", access_token,
                          params={"part": "status", "id": video_id}).json().get("items") or []
         return items[0] if items else None
+
+    def video_details(self, access_token: str, ids: list[str]) -> dict[str, dict]:
+        """`{id: {"duration_s": int}}`; ids que a Data API não devolve ficam de fora. Lotes de 50."""
+        out: dict[str, dict] = {}
+        for i in range(0, len(ids), VIDEOS_PER_REQUEST):
+            batch = ids[i:i + VIDEOS_PER_REQUEST]
+            items = self._ok("GET", f"{API}/videos", access_token,
+                             params={"part": "contentDetails,statistics", "id": ",".join(batch)}).json().get("items") or []
+            for it in items:
+                out[it["id"]] = {"duration_s": parse_duration(it.get("contentDetails", {}).get("duration", ""))}
+        return out
+
+    def analytics_report(self, access_token: str, params: dict) -> dict:
+        return self._ok("GET", ANALYTICS, access_token, params={"ids": "channel==MINE", **params}).json()

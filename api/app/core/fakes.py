@@ -2,6 +2,7 @@
 
 `errors[nome_do_método]` = lista de exceções lançadas, uma por chamada."""
 
+import re
 from pathlib import Path
 
 from app.core.external import ExternalError
@@ -33,6 +34,12 @@ class FakeYouTube(_Fake):
         self.thumbnails: dict[str, bytes] = {}
         self.playlists: dict[str, list[str]] = {}
         self.lose_final_response = 0  # aceita o último byte e falha a resposta
+        # métricas (`analytics_report`): dados por video_id; nomes da API (camelCase)
+        self.durations: dict[str, int] = {}  # video_details; id ausente = não encontrado na Data API
+        self.totals: dict[str, dict] = {}  # consulta base: {metrica: valor}; ausente = zeros
+        self.monetary: dict[str, dict] = {}  # consulta monetária: {metrica: valor}; ausente = rows []
+        self.breakdowns: dict[str, dict[str, list[dict]]] = {}  # {video_id: {dimensions: [linha {nome: valor}]}}
+        self.fail_videos: dict[str, Exception] = {}  # analytics de um vídeo falha com esta exceção
 
     def refresh(self, refresh_token):
         self._call("refresh", refresh_token)
@@ -89,6 +96,29 @@ class FakeYouTube(_Fake):
     def get_video(self, access_token, video_id):
         self._call("get_video", video_id)
         return self.videos.get(video_id)
+
+    def video_details(self, access_token, ids):
+        self._call("video_details", list(ids))
+        return {i: {"duration_s": self.durations[i]} for i in ids if i in self.durations}
+
+    def analytics_report(self, access_token, params):
+        self._call("analytics_report", dict(params))
+        vid = re.search(r"video==([^;]+)", params.get("filters", "")).group(1)
+        if vid in self.fail_videos:
+            raise self.fail_videos[vid]
+        metrics = params.get("metrics", "").split(",")
+        dims = params.get("dimensions", "")
+        if dims:
+            rows = self.breakdowns.get(vid, {}).get(dims, [])
+            headers = dims.split(",") + metrics
+            data = [[r.get(h) for h in headers] for r in rows][: int(params.get("maxResults", len(rows)))]
+        elif "estimatedRevenue" in metrics:
+            headers = metrics
+            data = [[self.monetary[vid].get(m) for m in metrics]] if vid in self.monetary else []
+        else:
+            headers = metrics
+            data = [[self.totals.get(vid, {}).get(m, 0) for m in metrics]]
+        return {"columnHeaders": [{"name": h} for h in headers], "rows": data}
 
 
 class FakeInstagram(_Fake):

@@ -1,3 +1,4 @@
+import logging
 import threading
 from collections.abc import Callable
 from datetime import datetime
@@ -17,6 +18,9 @@ from worker.executors import execute
 from worker.publications import tick
 from worker.storage import LocalStorage
 from worker.studio import StudioError
+from worker.youtube_metrics import tick as sync_metrics
+
+log = logging.getLogger(__name__)
 
 DEADLOCK_TRIES = 3
 MYSQL_DEADLOCK = 1213
@@ -136,9 +140,19 @@ def drain(
 
 
 def step(session: Session, storage: LocalStorage | None = None, publish: bool = True) -> tuple[bool, bool]:
-    """Uma volta do worker: no máximo um job e, se `publish`, depois as publicações. -> (rodou job, enviou publicação)."""
+    """Uma volta do worker: no máximo um job e, se `publish`, depois as publicações e as métricas do YouTube.
+    -> (rodou job, enviou publicação ou processou métricas). Falha de métricas nunca derruba o render."""
     ran = run_one(session, storage)
-    return ran, (tick(session, storage) if publish else False)
+    if not publish:
+        return ran, False
+    sent = tick(session, storage)
+    try:
+        synced = sync_metrics(session)
+    except Exception:  # noqa: BLE001
+        session.rollback()
+        log.exception("métricas do YouTube: falha na volta")
+        synced = False
+    return ran, sent or synced
 
 
 def serve(
