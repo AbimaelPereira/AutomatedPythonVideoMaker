@@ -159,8 +159,13 @@ def test_serve_com_3_threads_renderiza_e_mux_depois_dos_renders(committed, monke
     tok, uids = committed
     monkeypatch.setattr(settings, "FAKE_STUDIO", True)
     uid = _commit_content(tok, uids)
+    with SessionLocal() as s:
+        cid = s.scalar(select(Content.id).where(Content.uid == uid))
 
-    assert serve(3, SessionLocal, once=True, interval=0.01, storage=LocalStorage()) == 9  # short_scenes
+    def step_fn(session, storage, publish):  # só jobs deste conteúdo (não pegar jobs reais do banco)
+        return run_one(session, storage, content_id=cid), False
+
+    assert serve(3, SessionLocal, once=True, interval=0.01, step_fn=step_fn, storage=LocalStorage()) == 9
     with SessionLocal() as s:
         c = s.scalar(select(Content).where(Content.uid == uid))
         assert c.status == "rendered"
