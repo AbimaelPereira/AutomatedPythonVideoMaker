@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     WORKER_CONCURRENCY: int = 1
     # Disco: espaço livre mínimo (MB) além do estimado para o próximo render/concat/mux.
     WORKER_MIN_FREE_MB: int = 500
+    # Limpeza: apaga storage/contents/<uid> sem alteração há mais de N horas (0 = desliga).
+    CLEANUP_MAX_AGE_H: int = 24
+    CLEANUP_INTERVAL_MIN: int = 60
 
     # Publicação (YouTube pelo worker local; Instagram pelo Cloudflare Worker `publisher/`).
     # `FAKE_PUBLISHERS=1`: Google, Meta, R2 e publisher trocados por fakes em memória (testes).

@@ -34,6 +34,7 @@ Pedido entra na API → arquivos prontos no storage → MP4 (vídeo) ou PNG (ima
 - Dependências em `api/app/jobs/plan.py`. Worker: `FOR UPDATE SKIP LOCKED`, `WORKER_CONCURRENCY` threads, retry 2×.
 - Refazer cena N: recria `prepare`/`render_video` de N, transições vizinhas, `render_audio`, `concat_video`, `mux`. Cenas seguintes não mudam.
 - Antes de render/concat/mux o worker checa disco (`WORKER_MIN_FREE_MB`, padrão 500); sem espaço = `failed` sem retry.
+- Limpeza (`worker/cleanup.py`, a cada `CLEANUP_INTERVAL_MIN`): apaga `contents/<uid>` sem alteração há `CLEANUP_MAX_AGE_H` (24h), exceto com job pendente/rodando (dele ou de thumb filha) ou publicação não concluída; zera as chaves no banco.
 
 ## Status (derivados dos jobs)
 

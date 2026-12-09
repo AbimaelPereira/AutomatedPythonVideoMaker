@@ -12,6 +12,7 @@ os.environ["FAKE_PUBLISHERS"] = "1"  # Google/Meta/R2/publisher falsos
 os.environ["APP_SECRET_KEY"] = "dGVzdGUtdGVzdGUtdGVzdGUtdGVzdGUtdGVzdGUtMTI="  # chaves só de teste
 os.environ["PUBLISHER_TOKEN_KEY"] = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
 os.environ["PUBLISHER_WINDOW_DAYS"] = "7"
+os.environ["CLEANUP_MAX_AGE_H"] = "0"  # limpeza do storage desligada (test_cleanup chama purge direto)
 os.environ["MYSQL_DBNAME"] = re.search(r'schemas\s*=\s*\[\s*"([^"]+)"', _toml).group(1)
 
 import pytest  # noqa: E402

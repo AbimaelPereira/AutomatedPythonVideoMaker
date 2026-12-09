@@ -13,6 +13,7 @@ from app.contents.parent_ref import ParentNotReady
 from app.contents.status import refresh_status
 from app.jobs.models import Job
 from app.jobs.plan import MAX_RETRIES, ready_jobs
+from worker.cleanup import tick as cleanup
 from worker.disk import DiskSpaceError
 from worker.executors import execute
 from worker.publications import tick
@@ -152,6 +153,11 @@ def step(session: Session, storage: LocalStorage | None = None, publish: bool = 
         session.rollback()
         log.exception("métricas do YouTube: falha na volta")
         synced = False
+    try:
+        cleanup(session, storage)
+    except Exception:  # noqa: BLE001
+        session.rollback()
+        log.exception("limpeza do storage: falha na volta")
     return ran, sent or synced
 
 

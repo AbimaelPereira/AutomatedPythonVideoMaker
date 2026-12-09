@@ -1,0 +1,91 @@
+"""Limpeza do storage: apaga `contents/<uid>` sem alteração há mais de CLEANUP_MAX_AGE_H horas.
+
+Pula conteúdo com job pendente/rodando (dele ou de um filho, ex.: thumb que lê os frames do pai)
+ou com publicação ainda não concluída. Ao apagar, zera as chaves no banco (o registro fica;
+as chaves não apontam mais para arquivos)."""
+
+import logging
+import os
+import time
+from pathlib import Path
+
+from sqlalchemy import or_, select, update
+from sqlalchemy.orm import Session
+
+from app.contents.models import Content, Scene
+from app.core.config import settings
+from app.core.storage import LocalStorage
+from app.jobs.models import Job
+from app.publications.models import MODELS
+
+log = logging.getLogger(__name__)
+
+PUB_DONE = ("published", "failed", "canceled")
+JOB_ACTIVE = ("pending", "running")
+
+_last_run = [0.0]
+
+
+def _newest_mtime(d: Path) -> float:
+    newest = d.stat().st_mtime
+    for root, dirs, files in os.walk(d):
+        for name in dirs + files:
+            try:
+                newest = max(newest, os.lstat(os.path.join(root, name)).st_mtime)
+            except FileNotFoundError:
+                pass
+    return newest
+
+
+def _busy(session: Session, content: Content) -> bool:
+    ids = [content.id] + list(session.scalars(select(Content.id).where(Content.parent_id == content.id)))
+    if session.scalar(select(Job.id).where(Job.content_id.in_(ids), Job.status.in_(JOB_ACTIVE)).limit(1)):
+        return True
+    for model in MODELS.values():
+        q = select(model.id).where(
+            or_(model.content_id == content.id, model.thumbnail_content_id == content.id),
+            model.status.not_in(PUB_DONE),
+        )
+        if session.scalar(q.limit(1)):
+            return True
+    return False
+
+
+def _clear_keys(session: Session, content: Content) -> None:
+    content.video_key = content.audio_key = content.output_key = None
+    session.execute(
+        update(Scene).where(Scene.content_id == content.id).values(preview_key=None, preview_keys=None, output_key=None)
+    )
+
+
+def purge(session: Session, storage: LocalStorage | None = None, now: float | None = None) -> list[str]:
+    """Apaga as pastas vencidas. -> uids apagados."""
+    storage = storage or LocalStorage()
+    base = storage.root / "contents"
+    if not base.is_dir():
+        return []
+    limit = (now or time.time()) - settings.CLEANUP_MAX_AGE_H * 3600
+    removed = []
+    for d in sorted(base.iterdir()):
+        if not d.is_dir() or _newest_mtime(d) > limit:
+            continue
+        content = session.scalar(select(Content).where(Content.uid == d.name))
+        if content is not None:
+            if _busy(session, content):
+                continue
+            _clear_keys(session, content)
+        storage.delete_tree(f"contents/{d.name}")
+        session.commit()
+        removed.append(d.name)
+    session.rollback()
+    if removed:
+        log.info("limpeza do storage: %d conteúdo(s) apagado(s)", len(removed))
+    return removed
+
+
+def tick(session: Session, storage: LocalStorage | None = None) -> None:
+    """Roda `purge` no máximo a cada CLEANUP_INTERVAL_MIN minutos. CLEANUP_MAX_AGE_H <= 0 desliga."""
+    if settings.CLEANUP_MAX_AGE_H <= 0 or time.time() - _last_run[0] < settings.CLEANUP_INTERVAL_MIN * 60:
+        return
+    _last_run[0] = time.time()
+    purge(session, storage)
