@@ -91,6 +91,7 @@ def build_scene_graph(
     # quadro em t (mesmo grafo; trim mantém o PTS absoluto)
     if mode == "frame":
         T0 = 0 if not is_video else max(0, min(t_ms if t_ms is not None else dur_ms // 2, dur_ms - 1))
+        env.t_ms = T0
         if T0 > 0:
             chains.append(f"[{cur}]trim=start={_sec(T0)}[bgt]")
             cur = "bgt"

@@ -10,6 +10,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .errors import InvalidInput, Unsupported
+from .geo.spec import MapScene
 
 Percent = Annotated[str, Field(pattern=r"^(100(\.0+)?|[1-9]?[0-9](\.[0-9]+)?)%$")]
 Px = Annotated[int, Field(ge=0)]
@@ -435,6 +436,11 @@ class _DirFields(_S):
     segments: list[RSegment] = Field(min_length=1)
 
 
+class _MapFields(_S):
+    type: Literal["map"]
+    map: MapScene
+
+
 class ResolvedMediaElement(_MediaFields, _Timing, _ElBase):
     pass
 
@@ -460,6 +466,14 @@ class ResolvedHighlight(_HighlightFields, _Timing, _ElBase):
 
 
 class ResolvedProgressBar(_ProgressBarFields, _Timing, _ElBase):
+    pass
+
+
+class ResolvedMap(_MapFields, _Timing, _ElBase):
+    pass
+
+
+class ResolvedImageMap(_MapFields, _ElBase):
     pass
 
 
@@ -491,7 +505,7 @@ class ResolvedVideoSceneBody(_S):
     visual_elements: list[
         Annotated[
             ResolvedMediaElement | ResolvedTextBox | ResolvedDirectoryElement | ResolvedCounter
-            | ResolvedTextReveal | ResolvedHighlight | ResolvedProgressBar,
+            | ResolvedTextReveal | ResolvedHighlight | ResolvedProgressBar | ResolvedMap,
             Field(discriminator="type"),
         ]
     ]
@@ -506,7 +520,7 @@ class ResolvedImageSceneBody(_S):
     visual_elements: list[
         Annotated[
             ResolvedImageMediaElement | ResolvedImageTextBox | ResolvedImageDirectoryElement | ResolvedImageCounter
-            | ResolvedImageHighlight,
+            | ResolvedImageHighlight | ResolvedImageMap,
             Field(discriminator="type"),
         ]
     ]

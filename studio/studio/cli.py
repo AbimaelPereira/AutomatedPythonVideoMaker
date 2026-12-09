@@ -133,6 +133,32 @@ def cmd_render_scene(a, work_dir: str) -> dict:
     return res
 
 
+def cmd_map(a, work_dir: str) -> dict:
+    """Mapa avulso (sem resolved): `MapSpec` -> mp4, ou PNG com `--t`."""
+    from pydantic import ValidationError
+
+    from .geo.spec import MapSpec
+
+    try:
+        spec = MapSpec.model_validate(_read_json(a.input))
+    except ValidationError as e:
+        errs = "; ".join(f"{'.'.join(str(p) for p in err['loc'])}: {err['msg']}" for err in e.errors()[:6])
+        raise InvalidInput(f"mapa inválido: {errs}") from e
+    out = os.path.abspath(a.out)
+    os.makedirs(os.path.dirname(out), exist_ok=True)
+    if a.t is not None:
+        import cv2
+
+        from .geo.video import render_frame
+
+        cv2.imwrite(out, render_frame(spec, a.storage_root, a.t))
+        return {"out": out}
+    from .geo.video import render_video
+
+    res = render_video(spec, a.storage_root, out, ffmpeg=a.ffmpeg, crf=a.crf, preset=a.preset)
+    return {**res, "probe": _probe_dict(out, a.ffprobe)}
+
+
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--work-dir")
@@ -172,6 +198,13 @@ def build_parser() -> argparse.ArgumentParser:
     cc.add_argument("--input", required=True)
     cc.add_argument("--storage-root", required=True)
     cc.add_argument("--out", required=True)
+    mp = sp.add_parser("map", parents=[common])
+    mp.add_argument("--input", required=True)
+    mp.add_argument("--storage-root", required=True)
+    mp.add_argument("--out", required=True)
+    mp.add_argument("--t", type=float, help="só um quadro (PNG) nesse instante, em segundos")
+    mp.add_argument("--crf", type=int, default=18)
+    mp.add_argument("--preset", default="veryfast")
     mx = sp.add_parser("mux", parents=[common])
     mx.add_argument("--video", required=True)
     mx.add_argument("--audio", required=True)
@@ -197,7 +230,8 @@ def main(argv: list[str] | None = None) -> int:
     try:
         res = {"validate": cmd_validate, "frame": cmd_frame, "layout": cmd_layout,
                "render-scene": cmd_render_scene,
-               "render-transition": cmd_render_transition, "render-audio": cmd_render_audio, "concat": cmd_concat, "mux": cmd_mux}[a.command](a, work_dir)
+               "render-transition": cmd_render_transition, "render-audio": cmd_render_audio, "concat": cmd_concat, "mux": cmd_mux,
+               "map": cmd_map}[a.command](a, work_dir)
         _emit({"ok": True, "command": a.command, **res, "elapsed_ms": round((time.monotonic() - t0) * 1000)})
         return 0
     except StudioError as e:

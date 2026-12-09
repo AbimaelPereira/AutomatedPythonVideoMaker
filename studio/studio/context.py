@@ -28,6 +28,7 @@ class SceneEnv:
     dur_ms: int  # duração da cena
     safe: Rect  # área segura
     is_video: bool
+    t_ms: int | None = None  # só mode="frame": instante pedido (ms da cena)
 
     @property
     def D(self) -> float:  # duração em segundos

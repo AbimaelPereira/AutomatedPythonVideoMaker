@@ -3,7 +3,7 @@
 Motor de render (arquitetura em `docs/arquitetura.md`). Só compõe e renderiza: recebe o `resolved` + arquivos já prontos no storage e grava arquivos. Sem IA, rede, banco nem import de `api/`.
 
 ## Stack
-- Python 3.12 via `uv`; pydantic v2 (schema do resolved, `extra="forbid"`), Pillow (só medir fonte), FFmpeg/ffprobe do PATH (local: 4.4.2) por subprocess.
+- Python 3.12 via `uv`; pydantic v2 (schema do resolved, `extra="forbid"`), Pillow (só medir fonte), FFmpeg/ffprobe do PATH (local: 4.4.2) por subprocess. numpy + OpenCV (headless) só no elemento `map` (import tardio).
 - CLI instalável: `studio` (`studio.cli:main`). stdout = uma linha JSON; stderr = log. Códigos: 0 ok, 1 interno, 2 invalid_input, 3 missing_file, 4 ffmpeg_failed, 5 unsupported.
 
 ## Comandos
@@ -13,6 +13,7 @@ Motor de render (arquitetura em `docs/arquitetura.md`). Só compõe e renderiza:
 - `uv run studio layout --input r.json --storage-root <dir> [--t-ms N] [--kind video|image]` (relatório de layout; não roda ffmpeg).
 - Em worktree, `studio/.venv` é link para o repo principal (editable aponta para lá): rode com `UV_PROJECT_ENVIRONMENT=<pasta temporária> uv run pytest`.
 - `--input -` lê JSON de stdin em todos os subcomandos (vazio/inválido -> 2); `timestamps_key` obsoleto (aceito e ignorado).
+- `uv run studio map --input m.json --storage-root <dir> --out x.mp4 [--t S]` (mapa avulso; `--t` = PNG).
 - Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`), S2 (`render-scene --input r.json --storage-root <dir> --out x.mp4 [--transition-frames T]`), S3 (`render-audio`), S4 (`concat --input c.json --storage-root <dir> --out v.mp4`, `mux --video v.mp4 --audio a.m4a --out o.mp4`). V1 do studio completa. Transições: `render-transition --input t.json --storage-root <dir> --out x.mp4`.
 
 ## Estrutura (`studio/studio/`)
@@ -65,3 +66,7 @@ Motor de render (arquitetura em `docs/arquitetura.md`). Só compõe e renderiza:
   - Canvas = trilho + texto: `right`/`left` reservam `gap` + largura de "100%"; `above` reserva linha + `gap` (texto centralizado no trilho); `inside` à direita do preenchimento (margem `gap`), ou logo depois dele se não couber. `placement.width` = trilho (% da safe area; default 100%), encurtado se trilho + texto passar da safe area; `anchor` posiciona o canvas.
   - `schema.py`: `radius` obrigatório (resolvido); `from > to` / faixas -> 2; `start_t > D` -> 2; easing fora do catálogo -> 5; não existe em cena de imagem (-> 2). Fixture `progress_bar_percent`; testes `test_progress_bar.py`.
   - Blur de elemento (`fx/motion.py`): só com sigma > 0, `pad` transparente de `m = ceil(3*sigma)` antes do `gblur`; o canvas cresce 2m e o `vrect` desloca o overlay em -m (centro não muda). O blur é pré-multiplicado (`premultiply`/`unpremultiply inplace` em gbrap); sem isso o preto da margem escurece a borda.
+- Mapa (`elements/map.py` + `geo/`; contrato em `docs/mapa.md`):
+  - `geo/spec.py` `MapScene` (no resolved, só pydantic) / `MapSpec` (+ tamanho/fps/duração); `geo/pack.py` lê `assets/geo/world.npz` (gerado por `tools/geo_pack.py`, fora do Git) e resolve ids (ISO A3/A2, ISO 3166-2, `BR-*`, nome pt sem acento; desconhecido -> 2).
+  - `geo/camera.py`: keyframes com `fit`/`lat,lon`/`zoom` -> (centro unitário, distância D); slerp, zoom em log, `hop`. `geo/globe.py`: projeção perspectiva, pontos atrás do horizonte presos ao limbo (contornos cortados ali), culling por anel via `reduceat`, linhas AA de 1 px em passes (espessura > 1 com AA no OpenCV é ~10x mais lenta), luz/halo em 1/4 da resolução. `geo/video.py`: 2+ threads -> rawvideo no stdin do ffmpeg.
+  - Elemento: vídeo = mp4 da janela (`ultrafast`, crf 14) + `video.tail_chain`; `frame`/imagem = PNG único (`SceneEnv.t_ms`, setado no `graph.py` em `mode="frame"`; imagem usa `MapScene.settle_t()`). Testes `tests/test_map.py` (pacote sintético).

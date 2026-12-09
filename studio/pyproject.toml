@@ -3,7 +3,7 @@ name = "studio"
 version = "0.1.0"
 description = "Motor de render: compõe e renderiza cenas a partir do resolved (FFmpeg)"
 requires-python = ">=3.12"
-dependencies = ["pydantic>=2.6", "pillow>=10"]
+dependencies = ["pydantic>=2.6", "pillow>=10", "numpy>=1.26", "opencv-python-headless>=4.9"]
 
 [project.scripts]
 studio = "studio.cli:main"
