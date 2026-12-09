@@ -14,7 +14,7 @@ Antes de tudo: siga a skill `template-motion` (formato e design em `template-des
 Regras:
 - Leia primeiro o `direction` do template.
 - Anime só com **motion**. **HTML animado** (`animated: true`, CSS/JS quadro a quadro) é proibido salvo pedido explícito do usuário.
-- Curva e duração por `{{theme.*}}`. Antes de entregar: `motion.py <id> --matrix`; havendo 2+ cenas, conferir a sequência (`motion.py <id1> <id2> --transition ...`).
+- Curva e duração por `{{theme.*}}`. Validação no tema `default`; `prova` só sob pedido. Antes de entregar: `motion.py <id> --matrix`; havendo 2+ cenas, conferir a sequência (`motion.py <id1> <id2> --transition ...`).
 - Um template por vez, ciclo completo. Sempre abra a tira com Read antes de dar por pronto: sem olhar, não está pronto.
 - Não redesenhe a composição. Defeito no estático (ilegível, vazio, feio, preview ruim): corrija se for pequeno; senão devolva ao designer com o motivo.
 - Só edite os templates (`.json`/`.html`) da família que recebeu. Não edite `tpl.py`, `motion.py`, `htmlrender.py`, temas ou skills. Falta de recurso ou bug: relate, não contorne.

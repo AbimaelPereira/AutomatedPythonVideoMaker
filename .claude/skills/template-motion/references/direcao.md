@@ -26,10 +26,9 @@ Um canal move sempre do mesmo jeito: uma curva principal e três durações (rá
 
 | Tema | Caráter | Curva principal | Durações (s) | Passada do ponto |
 |---|---|---|---|---|
-| `default` | editorial | `out_cubic` | 0,35 / 0,5 / 0,8 | nenhuma |
-| `prova` | tema de validação (direto) | `out_quart` | 0,25 / 0,4 / 0,6 | mínima |
+| marca do banco (`default`) | editorial | `out_cubic` | 0,35 / 0,5 / 0,8 | nenhuma |
 
-O template roda em vários temas: não fixe curva nem duração, use os valores do tema (`themes/*.json`, `values`) e confira no `default` e no `prova`.
+Não fixe curva nem duração: use os valores do tema (`values` em `app_brands.theme`, lido por `load_theme`) e confira no `default`. `prova` (tema de código, direto, `out_quart`) só sob pedido.
 
 | Token | O que é |
 |---|---|

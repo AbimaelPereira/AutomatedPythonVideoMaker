@@ -2,7 +2,7 @@
 
 ## Arquivos
 - `templates/library/<9x16>/<id>.json`: um template. `id` = nome do arquivo, `<tipo>-<variacao>-NN`.
-- `templates/themes/<tema>.json`: identidade visual. Arquivos de teste; não criam marca no banco.
+- Tema: `app_brands.theme` no banco (somente leitura). `prova` é dict em código (`tpl.py`).
 - `templates/catalog.json`: gerado por `tpl.py catalog`; não editar.
 - HTML: `templates/library/<9x16>/<id>.<parte>.html`.
 - Proporções: 9:16 agora; 16:9 depois (pasta, `CANVAS` e `SAFE` em `tpl.py`).
@@ -34,6 +34,11 @@ Mesmos campos do pedido da API (`docs/content-request.md`), mais:
 | `when` | nome de slot opcional: sem o slot, o elemento some |
 | `allow_overlap` | ids que este elemento pode cobrir (ex.: marca-texto atrás do título) |
 | `bleed` | decorativo que pode sair da área segura |
+| `optional` | `true`: pode ser desligado por ajuste `off`. Sem o campo, não é desligável |
+| `swap` | `{"color": ["fg", "accent", "alert", "warn"]}`: papéis que aceitam `paper`. O `color` do elemento é `{{colors.<papel>}}` com papel em `swap.color` |
+
+- `swap`: papéis permitidos são `fg`, `accent`, `alert`, `warn`. `on_accent` e `muted` não entram. `lint` reprova `swap` fora disso.
+- `optional` e `swap` não mudam os campos antigos (`when`, `allow_overlap`, `bleed`, `only`, `direction`).
 
 - Tipos: `text_box`, `highlight`, `image`, `icon`, `html`; só vídeo: `text_reveal`, `progress_bar`.
 - Texto exige `font`, `font_size`, `min_font_size` (>= 30), `color`, `max_lines`, `max_height`, `placement`.
@@ -94,5 +99,25 @@ p{font:90px T;color:{{ colors.fg }};overflow-wrap:anywhere}
  "extras": []}                                  // camadas de marca, só na faixa y 0..120
 ```
 - Template puro = aplicar com `--pure`.
-- Só 2 temas: `default` (marca, claro) e `prova` (validação: cores berrantes, uma por papel, fonte larga; nunca publicar). Não criar outros sem pedido.
-- Canal novo = tema novo; depois rodar `check --all`, porque fonte diferente muda a largura do texto.
+- Tema = marca do banco. `load_theme(slug)` é a única leitura. Marca sem tema: erro.
+- `prova` (código; cores berrantes, nunca publicar) só sob pedido.
+- Validação: só a marca `default`. Não criar marca no banco.
+
+## Ajustes (`--ajustes ajustes.json`, quem aplica)
+```json
+{
+  "paper": {"titulo": "alert"},
+  "off": ["selo"],
+  "add": [
+    {"id": "foto2", "type": "remote_asset", "slug": "<slug>", "aspect": "1:1", "focus": "face", "placement": {"anchor": ["center", 400]}},
+    {"id": "foto3", "type": "image", "source": "assets/images/x.jpg", "aspect": "4:5", "placement": {"anchor": ["center", 900]}},
+    {"id": "ico", "type": "icon", "name": "ph:fire-fill", "color": "{{colors.accent}}", "size": 180, "placement": {"anchor": ["center", 200]}}
+  ]
+}
+```
+- `paper`: `<el_id>` precisa ter `swap` com o papel; senão erro (exit 2).
+- `off`: `<el_id>` precisa ser `optional`; senão erro.
+- `add`: tipos `remote_asset`, `image`, `icon`. `id` único, sem repetir id do template. Outros tipos: fora (exit 2).
+- Ordem: template -> `paper` -> `off` -> `add` -> pedido.
+- Pedido final é validado: layout, geometria, colisão e schema da API. Erro: stderr `erro: ...`, exit 2.
+- `--pure` continua valendo.

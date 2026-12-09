@@ -23,11 +23,11 @@ Segunda fase: o estático já está aprovado; aqui só entra movimento. Formato 
 4. `uv run --project studio python templates/motion.py <id> --theme <tema>` -> **olhar a tira** com Read. `--times 1.2,1.25,1.3` para dissecar um trecho.
 5. Corrigir; no máximo 4 rodadas. Depois, `motion.py <id> --matrix` (texto `max` em 3 s e 12 s) sem erros.
 6. `check <id>` APROVADO e `sheet <id>` igual à composição aprovada (a animação não muda o quadro final).
-7. Conferir os dois temas: `default` (claro) e `prova` (escuro).
+7. Conferir no tema `default` (marca do banco). `prova` só sob pedido.
 
 ## Comandos (`uv run --project studio python templates/motion.py`)
 - `<id> --variant typical|min|max|long_word|caps --duration 12`: uma combinação; a saída leva o sufixo (`strip_<tema>_max_12s.png`).
-- `<id> --matrix`: texto `max`, 3 s e 12 s, tema `default` (2 renders); apaga os vídeos se não houver erro. Outra variante ou tema só se houver suspeita (`--variant`, `--theme prova`).
+- `<id> --matrix`: texto `max`, 3 s e 12 s, tema `default` (2 renders); apaga os vídeos se não houver erro. Outra variante só se houver suspeita (`--variant`). Tema `prova` (`--theme prova`) só sob pedido.
 - `<id1> <id2> [...] --transition whip_left --transition-duration 0.4 [--flash 1] [--duration 3]`: prévia em sequência, sem áudio, em `templates/out/reel/`.
 - Colisão no trajeto (`check` e `motion.py`): erro = sobreposição visível >= 0,2 s ou fora da área segura >= 0,5 s; alerta = a partir de 0,1 s. Sobreposição proposital: `allow_overlap`.
 - Não vê: interior de HTML animado, transparência de html/caixa de largura fixa (pode alertar à toa), zoom interno, blur, fundo e emendas. A tira continua obrigatória.
