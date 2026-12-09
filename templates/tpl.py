@@ -310,10 +310,17 @@ def ajustar(tpl: dict, ajustes: dict) -> dict:
     return t
 
 
-def layout_copy(sb: "Sandbox", tpl: dict, content: dict) -> tuple[dict, dict]:
-    """Cópia para medir layout sem o storage real: imagens viram amostras do mesmo aspect."""
-    vcontent = {n: (sb.image(tpl["slots"][n]["aspect"], "mid") if tpl["slots"][n]["type"] == "image" else v)
-                for n, v in content.items()}
+def storage_has(key) -> bool:
+    """Arquivo existe em storage/ do repo (chave relativa, sem sair da pasta)."""
+    if not isinstance(key, str) or not key or key.startswith("/") or ".." in Path(key).parts:
+        return False
+    return (REPO / "storage" / key).is_file()
+
+
+def layout_copy(sb: "Sandbox", tpl: dict) -> dict:
+    """Template para medir layout sem o storage real. Usado por check e request (mesmo caminho).
+    `remote_asset` vira imagem de amostra do aspect (slug conferido antes, em `check`/`validate_request`);
+    `image` com source literal confere o arquivo no storage e vira amostra. Source `{{slot.x}}` fica com o conteúdo."""
     vt = copy.deepcopy(tpl)
     out = []
     for e in vt["elements"]:
@@ -322,23 +329,38 @@ def layout_copy(sb: "Sandbox", tpl: dict, content: dict) -> tuple[dict, dict]:
                 raise TemplateError(f"{e.get('id')}: remote_asset exige aspect")
             e = {k: v for k, v in e.items() if k not in ("slug", "focus", "aspect")} | {
                 "type": "image", "source": sb.image(e["aspect"], "mid")}
-        elif e["type"] == "image" and "aspect" in e:
+        elif e["type"] == "image" and "{{" not in str(e.get("source", "")):
+            if not storage_has(e.get("source")):
+                raise TemplateError(f"{e.get('id')}: source não encontrado no storage: {e.get('source')}")
+            if "aspect" not in e:
+                raise TemplateError(f"{e.get('id')}: image com source exige aspect")
             e = {k: v for k, v in e.items() if k not in ("focus", "aspect")} | {"source": sb.image(e["aspect"], "mid")}
         out.append(e)
     vt["elements"] = out
-    return vt, vcontent
+    return vt
+
+
+def remote_slugs_missing(tpl: dict) -> list[str]:
+    """Slugs `remote_asset` do template sem mídia válida em app_remote_assets_midia (banco)."""
+    slugs = [e["slug"] for e in tpl["elements"] if e["type"] == "remote_asset" and "slug" in e]
+    return api_run(REMOTE_CODE, slugs) if slugs else []
 
 
 def validate_request(tpl: dict, theme: dict, content: dict, kind: str, brand: bool, req: dict) -> None:
-    """Pedido final: slugs no banco, layout com amostras, colisão e schema da API. Falha = TemplateError."""
-    slugs = [e["slug"] for e in tpl["elements"] if e["type"] == "remote_asset" and "slug" in e]
-    if slugs:
-        missing = api_run(REMOTE_CODE, slugs)
-        if missing:
-            raise TemplateError(f"remote_asset sem mídia válida em app_remote_assets_midia: {', '.join(missing)}")
+    """Pedido final: slugs no banco, arquivos de imagem no storage, layout com amostras, colisão e schema da API.
+    Falha = TemplateError."""
+    missing = remote_slugs_missing(tpl)
+    if missing:
+        raise TemplateError(f"remote_asset sem mídia válida em app_remote_assets_midia: {', '.join(missing)}")
+    for name, slot in tpl["slots"].items():
+        if slot["type"] == "image" and name in content and not storage_has(content[name]):
+            raise TemplateError(f"slot {name}: arquivo não encontrado no storage: {content[name]}")
     sb = Sandbox()
     try:
-        vt, vc = layout_copy(sb, tpl, content)
+        vt = layout_copy(sb, tpl)
+        # imagens do conteúdo: amostra do aspect do slot (o storage real não é lido no layout)
+        vc = {n: (sb.image(tpl["slots"][n]["aspect"], "mid") if tpl["slots"][n]["type"] == "image" else v)
+              for n, v in content.items()}
         resolved, meta = resolved_of(sb, vt, theme, vc, kind, brand)
         report = studio(sb, resolved, "layout")
         errs, _ = geometry(report, meta, "typical")
@@ -853,6 +875,7 @@ def check_one(tpl: dict, sb: Sandbox, kind: str, theme: dict, vname: str, with_c
     base = "typical" if adjusted else vname  # forma muda; conteúdo fica no típico
     try:
         vt = ajustar(tpl, variant_ajustes(tpl, vname)) if adjusted else tpl
+        vt = layout_copy(sb, vt)  # mesmo caminho do request: remote_asset e image literal viram amostra
         resolved, meta = resolved_of(sb, vt, theme, variants(sb, tpl)[base], kind)
         report = studio(sb, resolved, "layout")
         e, w = geometry(report, meta, base)
@@ -873,6 +896,8 @@ def check(tid: str, with_contrast: bool = True, quick: bool = False) -> tuple[li
         errs.append("`id` diferente do nome do arquivo")
     if errs:
         return errs, []
+    if missing := remote_slugs_missing(tpl):
+        errs.append(f"remote_asset sem mídia válida em app_remote_assets_midia: {', '.join(missing)}")
     found: dict[str, list[str]] = {}
     warned: dict[str, list[str]] = {}
     moved: dict[str, dict[str, list[str]]] = {"erro": {}, "alerta": {}}
