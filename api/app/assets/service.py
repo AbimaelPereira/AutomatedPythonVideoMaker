@@ -21,7 +21,7 @@ def list_assets(kind: AssetKind | None = None, q: str | None = None) -> list[Ass
         if not base.is_dir():
             continue
         for f in sorted(base.rglob("*")):
-            if not f.is_file() or f.name.startswith("."):
+            if not f.is_file() or f.name.startswith(".") or ".crop_" in f.name:
                 continue
             key = f.relative_to(settings.STORAGE_DIR).as_posix()
             if needle and needle not in key.lower():

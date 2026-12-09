@@ -13,6 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.assets.service import resolve_key
 from app.contents import counter as counter_mod
+from app.contents import crop as crop_mod
 from app.contents import motion as motion_mod
 from app.contents import parent_ref
 from app.contents.defaults import (
@@ -306,6 +307,13 @@ def _media_fields(meta: dict, key: str) -> tuple[str, dict]:
     mtype = meta.get("type") or ("video" if meta.get("duration_ms") else _kind_of_key(key))
     dur = meta.get("duration_ms") if mtype == "video" else None
     return mtype, {"width": meta["width"], "height": meta["height"], "duration_ms": dur}
+
+
+def _crop_element(storage: LocalStorage, el: dict, key: str) -> dict | None:
+    """`aspect` do elemento: `{key, width, height}` do recorte. Sem `aspect` = None (usa o original)."""
+    if not el.get("aspect"):
+        return None
+    return crop_mod.ensure(storage, key, el["aspect"], el.get("focus") or "center")
 
 
 def _apply_face_focus(storage: LocalStorage, visual: dict) -> None:
@@ -616,9 +624,10 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
                              "font_size": el.get("font_size") or sub["font_size"],
                              "color": el.get("color") or sub["color"], **tb, **_text_limits(el), **base})
         elif t == "image":
-            elements.append({"type": "image", "source_type": "image", "key": el["source"],
-                             **{k: v for k, v in _probe_asset(storage, el["source"]).items() if k != "duration_ms"},
-                             **base})
+            key = el["source"]
+            size = _crop_element(storage, el, key) or _probe_asset(storage, key)
+            elements.append({"type": "image", "source_type": "image", "key": size.get("key", key),
+                             "width": size["width"], "height": size["height"], **base})
         elif t == "directory" and not is_image:
             target = element_target_ms(base["start"], base["end"], duration_ms)
             if target <= 0:
@@ -640,6 +649,11 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         else:  # ai, remote_asset, html estático, icon
             meta, key = material(slot)
             mtype, f = _media_fields(meta, key)
+            if el.get("aspect"):  # ai imagem / remote_asset imagem (o schema barra os demais tipos)
+                if mtype == "video":
+                    raise ValueError(f"scene {scene.position}: visual_elements[{i}] `aspect` só vale para imagem")
+                f = _crop_element(storage, el, key) or f
+                key = f.get("key", key)
             elements.append({"type": mtype, "source_type": "image" if t == "image" else t, "key": key,
                              "width": f["width"], "height": f["height"], **base})
 

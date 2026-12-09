@@ -643,7 +643,23 @@ class VisualIcon(_VisualBase):
     size: int | None = Field(None, gt=0)
 
 
-class VisualImage(_VisualBase):
+Aspect = Annotated[str, Field(pattern=r"^[1-9]\d*:[1-9]\d*$")]  # "W:H"
+
+
+class _CropBase(_VisualBase):
+    """Recorte por proporção (image, ai imagem, remote_asset). `focus` exige `aspect`."""
+
+    aspect: Aspect | None = None
+    focus: Literal["center", "face"] | None = None
+
+    @model_validator(mode="after")
+    def _crop_scope(self):
+        if self.focus is not None and self.aspect is None:
+            raise ValueError("`focus` exige `aspect`")
+        return self
+
+
+class VisualImage(_CropBase):
     type: Literal["image"]
     source: AssetKey
 
@@ -654,12 +670,12 @@ class VisualDirectory(_VisualBase):
     fill: Fill | None = None
 
 
-class VisualRemoteAsset(_VisualBase):
+class VisualRemoteAsset(_CropBase):
     type: Literal["remote_asset"]
     slug: str = Field(min_length=1)
 
 
-class VisualAi(_VisualBase):
+class VisualAi(_CropBase):
     type: Literal["ai"]
     prompt: str
     content_type: AiContentType = "image"
@@ -669,6 +685,8 @@ class VisualAi(_VisualBase):
     @model_validator(mode="after")
     def _provider(self):
         _check_ai(self.provider, self.content_type)
+        if self.aspect is not None and self.content_type != "image":
+            raise ValueError("`aspect` só vale para ai com content_type=image")
         return self
 
 
