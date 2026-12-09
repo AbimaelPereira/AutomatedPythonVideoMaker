@@ -169,23 +169,23 @@ def run_matrix(a) -> int:
     durations = [a.duration] if a.duration else list(MATRIX_DURATIONS)
     summary: dict[tuple[str, str], list[str]] = {}
     total = 0
-    for theme in a.theme.split(","):
-        for dur in durations:
-            for v in names:
-                where = f"{theme}/{v}/{dur:g}s"
-                total += 1
-                try:
-                    r = inspect(a.ids[0], theme, v, dur, None)
-                except tpl.TemplateError as ex:
-                    level = "alerta" if v == "caps" else "erro"
-                    summary.setdefault((level, str(ex)), []).append(where)
-                    print(f"falhou {where}")
-                    continue
-                videos.append(r["mp4"])
-                print(f"ok     {where}  {len(r['errors'])} erros, {len(r['warnings'])} alertas  {r['strip']}")
-                for level, msgs in (("erro", r["errors"]), ("alerta", r["warnings"])):
-                    for msg, detail in msgs:
-                        summary.setdefault((level, msg), []).append(where + (f", {detail}" if detail else ""))
+    theme = a.theme  # um tema por chamada (do banco; `prova` de código)
+    for dur in durations:
+        for v in names:
+            where = f"{theme}/{v}/{dur:g}s"
+            total += 1
+            try:
+                r = inspect(a.ids[0], theme, v, dur, None)
+            except tpl.TemplateError as ex:
+                level = "alerta" if v == "caps" else "erro"
+                summary.setdefault((level, str(ex)), []).append(where)
+                print(f"falhou {where}")
+                continue
+            videos.append(r["mp4"])
+            print(f"ok     {where}  {len(r['errors'])} erros, {len(r['warnings'])} alertas  {r['strip']}")
+            for level, msgs in (("erro", r["errors"]), ("alerta", r["warnings"])):
+                for msg, detail in msgs:
+                    summary.setdefault((level, msg), []).append(where + (f", {detail}" if detail else ""))
     errors = sum(1 for level, _ in summary if level == "erro")
     print(f"resumo: {total} combinações, {errors} erros, {len(summary) - errors} alertas distintos")
     for (level, msg), where in sorted(summary.items(), key=lambda x: x[0][0] != "erro"):
