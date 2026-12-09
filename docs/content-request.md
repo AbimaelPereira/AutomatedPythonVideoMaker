@@ -152,6 +152,7 @@ Legenda: `subtitle.style` = `classic`|`karaoke` (default `classic`), `subtitle.m
 - Erro: 422 com `loc` do campo (ex.: `["chapters",0,"scenes",1,"background","visual","source"]`) e `msg: "asset not found"`.
 - `type: "remote_asset"` / `ai`: sem chave (resolvido no prepare); só valida forma.
 - `remote_asset`: `{ "type": "remote_asset", "slug": "..." }` (`query` foi removido -> 422). Slug inexistente ou sem mídia válida (`is_invalid=0`) em `app_remote_assets_midia` -> 422 no POST (`loc` termina em `slug`). Vale em `background.visual` e `visual_elements`.
+- Recorte de elemento (`visual_elements` `image`, `remote_asset`, `ai` imagem): `aspect` (`"4:5"`, `"1:1"`...) recorta em cover; `focus`: `center` (default) | `face` (exige `aspect`). O prepare grava o recorte em chave própria (`...crop_<aspect>_<focus>`, oculta no `GET /assets`) e o `resolved` usa essa chave com width/height recortados. `aspect` em `ai` vídeo -> 422.
 - `ai`: `{ "type": "ai", "prompt": "...", "content_type": "image"|"video" (default image), "provider": "...", "params": {...} }`. Provedores: imagem `pollinations` (default) | `gemini` | `modelscope`; vídeo `pollinations` | `gemini`. `content_type: video` é proibido em `type=image`.
 - `html` também vale em `background.visual` (quadro inteiro: `html`|`template`, `data`, `animated`, `sync`, `fps`); estático vira `image` no `resolved`, animado vira `video` opaco. A raiz `#__root`/`body` deve ter o tamanho do quadro.
 - No HTML, `{{ asset('assets/...') }}` devolve o arquivo do storage (fonte, foto) como data URI.

@@ -131,4 +131,5 @@ Código em `app/brands/`.
 
 - `GET /brand/theme` -> `{"theme": ... | null}`; `PUT /brand/theme` (corpo `BrandTheme`) grava sem `id`, com os tokens sem resolver.
 - `theme.py`: `BrandTheme` (forma e contraste) + `check_theme` (fontes e logos no storage; extras com tokens resolvidos e validados como elemento do pedido). Contraste e tokens ficam ali até existir `templates/apply.py`.
+- Papéis opcionais: `colors.alert`, `colors.warn` (contraste validado contra `bg` e `surface`) e `fonts.mono`. Ausentes, os tokens caem em `accent` e na fonte `body`.
 - Extras: `placement.anchor[1]` obrigatório, em px (0..120); `max_height`, se houver, em px. `subtitle.max_words` 1..12.
