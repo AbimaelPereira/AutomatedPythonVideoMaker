@@ -1,12 +1,14 @@
 """Ferramentas de template de cena. Uso: uv run --project studio python templates/tpl.py <cmd>
 
-check [id ...|--all] [--quick]  valida (estrutura, geometria x textos x temas, movimento, contraste, schema da API)
-sheet <id> [--theme T ...|--all-themes] [--boxes]
-                                folha de contato PNG em templates/out/<id>/sheet.png (padrão: só default)
+check [id ...|--all] [--quick]  valida no tema default (estrutura, geometria x textos, movimento, contraste, schema da API)
+sheet <id> [--theme T] [--boxes]
+                                folha de contato PNG em templates/out/<id>/sheet.png (padrão: default)
 video <id> [--theme T] [--variant V] [--duration S]
                                 mp4 de prova em templates/out/<id>/<tema>[_<variante>[_<S>s]].mp4
-request <id> --theme T --content c.json [--kind K]   gera o corpo do POST /contents
+request <id> --theme T --content c.json [--kind K] [--ajustes a.json] [--pure]
+                                gera o corpo do POST /contents; valida o pedido final
 catalog                         regrava templates/catalog.json
+Temas vêm de app_brands.theme (load_theme); `prova` é de código.
 """
 
 import argparse
@@ -31,7 +33,6 @@ import movement  # noqa: E402
 ROOT = Path(__file__).resolve().parent
 REPO = ROOT.parent
 LIB = ROOT / "library"
-THEMES = ROOT / "themes"
 OUT = ROOT / "out"
 STUDIO = str(Path(sys.executable).parent / "studio")
 
@@ -54,7 +55,52 @@ WORKERS = min(4, os.cpu_count() or 1)
 # `direction.feeling`: chaves da tabela "Sentimento -> movimento" de template-motion/references/direcao.md
 FEELINGS = ("impacto", "urgencia", "confianca", "curiosidade", "calma", "tristeza", "conquista")
 TOKEN = re.compile(r"\{\{\s*([a-z]+)\.([a-z0-9_]+)\s*\}\}")
-META = ("id", "allow_overlap", "bleed", "when", "html_file", "only")
+META = ("id", "allow_overlap", "bleed", "when", "html_file", "only", "optional", "swap")
+SWAP_PAPERS = ("fg", "accent", "alert", "warn")  # papéis que `swap` pode trocar (BrandTheme: bg/surface)
+ADD_TYPES = {"remote_asset": ("slug", "aspect"), "image": ("source", "aspect"), "icon": ("name", "color", "size")}
+AJUSTES = ("paper", "off", "add")
+# tema `prova` (validação de movimento): fixo em código; demais temas vêm do banco
+PROVA_THEME = {
+    "colors": {"bg": "#101070", "surface": "#000000", "fg": "#FFFFFF", "muted": "#00FFFF", "accent": "#FF40FF",
+               "on_accent": "#000000"},
+    "fonts": {"title": "assets/fonts/Montserrat/Montserrat-ExtraBold.ttf",
+              "body": "assets/fonts/Poppins/Poppins-Medium.ttf", "label": "assets/fonts/Poppins/Poppins-Bold.ttf"},
+    "values": {"ease": "out_quart", "ease_exit": "in_quart", "ease_move": "in_out_quart",
+               "dur_fast": 0.25, "dur_normal": 0.4, "dur_slow": 0.6, "handle": "@canal"},
+    "subtitle": {"font": "assets/fonts/Poppins/Poppins-Medium.ttf", "font_size": 58, "color": "#FFFFFF",
+                 "highlight_color": "#00FF00", "stroke_color": "#101010", "stroke_width": 4, "style": "classic",
+                 "max_words": 3},
+    "extras": [{"id": "brand_handle", "type": "text_box", "text": "@canal", "font": "{{fonts.label}}",
+                "font_size": 34, "min_font_size": 30, "max_lines": 1, "max_height": 100,
+                "color": "{{colors.muted}}", "padding": 12, "placement": {"anchor": ["center", 20]}}],
+}
+# valida no python da api (BrandTheme + token_scope, como app/brands/theme.py); com "raw" não lê o banco
+THEME_CODE = """import json,sys
+from pydantic import ValidationError
+from app.brands.theme import BrandTheme, token_scope
+req=json.load(sys.stdin)
+raw=req.get("raw")
+if raw is None:
+    from sqlalchemy import select
+    from app.core.db import SessionLocal
+    from app.brands.models import Brand
+    with SessionLocal() as s:
+        raw=s.execute(select(Brand.theme).where(Brand.slug==req["slug"], Brand.is_active.is_(True))).scalar()
+    if raw is None:
+        print(json.dumps({"error": "marca sem tema: "+req["slug"]})); sys.exit(0)
+try:
+    t=BrandTheme.model_validate(raw)
+except ValidationError as e:
+    print(json.dumps({"error": "tema inválido: "+str(e)[:400]})); sys.exit(0)
+print(json.dumps({"theme": raw, "scope": token_scope(t)}))
+"""
+REMOTE_CODE = """import json,sys
+from app.core.db import SessionLocal
+from app.remote_assets.service import slug_has_media
+slugs=json.load(sys.stdin)
+with SessionLocal() as s:
+    print(json.dumps([x for x in slugs if not slug_has_media(s, x)]))
+"""
 
 
 class TemplateError(Exception):
@@ -99,12 +145,22 @@ def fill_html(node: dict, tpl: dict, content: dict, scope: dict) -> dict:
     return out
 
 
-def themes() -> list[dict]:
-    return [load_json(p) for p in sorted(THEMES.glob("*.json"))]
+def api_run(code: str, payload) -> object:
+    """Roda `code` no python da api (usa o venv dela). stdout: última linha em JSON."""
+    p = subprocess.run(["uv", "run", "--quiet", "--project", str(REPO / "api"), "python", "-c", code], cwd=REPO / "api",
+                       input=json.dumps(payload), capture_output=True, text=True)
+    if p.returncode != 0:
+        raise TemplateError(f"não foi possível falar com a API: {p.stderr[-400:]}")
+    return json.loads(p.stdout.strip().splitlines()[-1])
 
 
-def theme_of(tid: str) -> dict:
-    return load_json(THEMES / f"{tid}.json")
+def load_theme(slug: str) -> dict:
+    """Única porta de leitura de tema. `prova`: de código. Demais: `app_brands.theme` da marca ativa.
+    Retorna o dict do tema com `id` e `_scope` (tokens, como `token_scope` da api)."""
+    out = api_run(THEME_CODE, {"raw": PROVA_THEME} if slug == "prova" else {"slug": slug})
+    if "error" in out:
+        raise TemplateError(out["error"])
+    return out["theme"] | {"id": slug, "_scope": out["scope"]}
 
 
 def fill(value, scope: dict):
@@ -126,10 +182,8 @@ def fill(value, scope: dict):
 
 
 def scope_of(theme: dict, content: dict) -> dict:
-    """Papéis opcionais espelham `app/brands/theme.py:token_scope` (alert/warn -> accent, mono -> body)."""
-    colors = theme["colors"] | {k: theme["colors"].get(k) or theme["colors"]["accent"] for k in ("alert", "warn")}
-    fonts = theme["fonts"] | {"mono": theme["fonts"].get("mono") or theme["fonts"]["body"]}
-    return {"slot": content, "colors": colors, "fonts": fonts, "theme": theme.get("values", {})}
+    """Tokens do tema calculados pela api (`token_scope`, em `load_theme`)."""
+    return {"slot": content} | theme["_scope"]
 
 
 def scene_parts(tpl: dict, theme: dict, content: dict, brand: bool = True):
@@ -190,6 +244,113 @@ def build_request(tpl: dict, theme: dict, content: dict, kind: str, brand: bool 
                 node.pop(k, None)
     return {"title": tpl["name"], "type": kind, "output": {"ratio": tpl["ratio"], "quality": "high"},
             "settings": settings, "scenes": [scene]}
+
+
+# ---------- ajustes: forma (papel, opcional, acréscimo) ----------
+
+def paper_options(tpl: dict) -> list[str]:
+    used = {p for e in tpl["elements"] for p in e.get("swap", {}).get("color", [])}
+    return [p for p in SWAP_PAPERS if p in used]
+
+
+def variant_ajustes(tpl: dict, vname: str) -> dict:
+    """Ajustes de cada variante de check: `paper:<opção>` (todas as partes que aceitam, juntas) e `no_optional`."""
+    if vname.startswith("paper:"):
+        opt = vname[len("paper:"):]
+        return {"paper": {e["id"]: opt for e in tpl["elements"] if opt in e.get("swap", {}).get("color", [])}}
+    if vname == "no_optional":
+        return {"off": [e["id"] for e in tpl["elements"] if e.get("optional")]}
+    return {}
+
+
+def adjust_variants(tpl: dict) -> list[str]:
+    names = [f"paper:{p}" for p in paper_options(tpl)]
+    if any(e.get("optional") for e in tpl["elements"]):
+        names.append("no_optional")
+    return names
+
+
+def ajustar(tpl: dict, ajustes: dict) -> dict:
+    """Template com os ajustes aplicados, na ordem paper -> off -> add. Inválido = TemplateError."""
+    if not isinstance(ajustes, dict):
+        raise TemplateError("ajustes: precisa ser um objeto JSON")
+    unknown = set(ajustes) - set(AJUSTES)
+    if unknown:
+        raise TemplateError(f"ajustes: campo desconhecido: {', '.join(sorted(unknown))} (há: {', '.join(AJUSTES)})")
+    paper, off, add = ajustes.get("paper") or {}, ajustes.get("off") or [], ajustes.get("add") or []
+    if not isinstance(paper, dict) or not isinstance(off, list) or not isinstance(add, list):
+        raise TemplateError("ajustes: paper é objeto; off e add são listas")
+    t = copy.deepcopy(tpl)
+    els = {e["id"]: e for e in t["elements"]}
+    for eid, papel in paper.items():
+        if eid not in els:
+            raise TemplateError(f"paper: elemento desconhecido: {eid}")
+        aceita = els[eid].get("swap", {}).get("color", [])
+        if papel not in aceita:
+            raise TemplateError(f"paper: {eid} não aceita o papel {papel} (aceita: {', '.join(aceita) or 'nenhum'})")
+        els[eid]["color"] = "{{colors.%s}}" % papel
+    for eid in off:
+        if eid not in els:
+            raise TemplateError(f"off: elemento desconhecido: {eid}")
+        if not els[eid].get("optional"):
+            raise TemplateError(f"off: {eid} não é optional")
+    t["elements"] = [e for e in t["elements"] if e["id"] not in off]
+    ids = {e["id"] for e in tpl["elements"]}
+    for item in add:
+        if not isinstance(item, dict) or item.get("type") not in ADD_TYPES:
+            raise TemplateError(f"add: type não aceito (aceita: {', '.join(ADD_TYPES)})")
+        eid = item.get("id")
+        if not isinstance(eid, str) or not eid or eid in ids:
+            raise TemplateError(f"add: `id` ausente ou repetido: {eid}")
+        falta = [k for k in ("placement", *ADD_TYPES[item["type"]]) if k not in item]
+        if falta:
+            raise TemplateError(f"add {eid}: falta {', '.join(falta)}")
+        ids.add(eid)
+        t["elements"].append(copy.deepcopy(item))
+    return t
+
+
+def layout_copy(sb: "Sandbox", tpl: dict, content: dict) -> tuple[dict, dict]:
+    """Cópia para medir layout sem o storage real: imagens viram amostras do mesmo aspect."""
+    vcontent = {n: (sb.image(tpl["slots"][n]["aspect"], "mid") if tpl["slots"][n]["type"] == "image" else v)
+                for n, v in content.items()}
+    vt = copy.deepcopy(tpl)
+    out = []
+    for e in vt["elements"]:
+        if e["type"] == "remote_asset":
+            if "aspect" not in e:
+                raise TemplateError(f"{e.get('id')}: remote_asset exige aspect")
+            e = {k: v for k, v in e.items() if k not in ("slug", "focus", "aspect")} | {
+                "type": "image", "source": sb.image(e["aspect"], "mid")}
+        elif e["type"] == "image" and "aspect" in e:
+            e = {k: v for k, v in e.items() if k not in ("focus", "aspect")} | {"source": sb.image(e["aspect"], "mid")}
+        out.append(e)
+    vt["elements"] = out
+    return vt, vcontent
+
+
+def validate_request(tpl: dict, theme: dict, content: dict, kind: str, brand: bool, req: dict) -> None:
+    """Pedido final: slugs no banco, layout com amostras, colisão e schema da API. Falha = TemplateError."""
+    slugs = [e["slug"] for e in tpl["elements"] if e["type"] == "remote_asset" and "slug" in e]
+    if slugs:
+        missing = api_run(REMOTE_CODE, slugs)
+        if missing:
+            raise TemplateError(f"remote_asset sem mídia válida em app_remote_assets_midia: {', '.join(missing)}")
+    sb = Sandbox()
+    try:
+        vt, vc = layout_copy(sb, tpl, content)
+        resolved, meta = resolved_of(sb, vt, theme, vc, kind, brand)
+        report = studio(sb, resolved, "layout")
+        errs, _ = geometry(report, meta, "typical")
+        me, _ = movement.collisions(resolved, report, meta)
+    finally:
+        sb.close()
+    problems = errs + [f"{k} ({v})" for k, v in me.items()]
+    if problems:
+        raise TemplateError("pedido final: " + "; ".join(problems))
+    schema = api_schema([("request", req)])
+    if schema:
+        raise TemplateError("pedido final: " + "; ".join(schema))
 
 
 # ---------- resolved local (teste) ----------
@@ -347,6 +508,8 @@ def resolved_of(sb: Sandbox, tpl: dict, theme: dict, content: dict, kind: str, b
             el["font"] = sb.font(el["font"])
         if t == "image":
             key = el.pop("source")
+            el.pop("aspect", None)  # o recorte já está na chave (prepare); o resolved não leva aspect/focus
+            el.pop("focus", None)
             with Image.open(sb.root / key) as im:
                 el |= {"source_type": "image", "key": key, "width": im.width, "height": im.height}
         if t == "counter":
@@ -516,9 +679,28 @@ def lint(tpl: dict) -> list[str]:
                     errs.append(f"{e.get('id')}: texto exige `{k}`")
             if e.get("min_font_size", MIN_FONT) < MIN_FONT:
                 errs.append(f"{e.get('id')}: min_font_size < {MIN_FONT} fica ilegível no celular")
+    for e in tpl["elements"]:
+        if "optional" in e and not isinstance(e["optional"], bool):
+            errs.append(f"{e.get('id')}: `optional` é true/false")
+        if "swap" in e:
+            errs += lint_swap(e)
     if "direction" in tpl:
         errs += lint_direction(tpl["direction"], ids)
     return errs
+
+
+def lint_swap(e: dict) -> list[str]:
+    """`swap.color`: papéis que a forma aceita trocar; `color` do elemento é o token de um deles."""
+    sw, where = e["swap"], e.get("id")
+    if not isinstance(sw, dict) or set(sw) != {"color"}:
+        return [f"{where}: swap aceita só a chave `color`"]
+    papers = sw["color"]
+    if not isinstance(papers, list) or not papers or not all(p in SWAP_PAPERS for p in papers):
+        return [f"{where}: swap.color aceita só {', '.join(SWAP_PAPERS)}"]
+    m = re.fullmatch(r"\{\{\s*colors\.([a-z_]+)\s*\}\}", str(e.get("color", "")))
+    if not m or m.group(1) not in papers:
+        return [f"{where}: swap exige color = {{{{colors.<papel>}}}} com papel em swap.color"]
+    return []
 
 
 def lint_direction(d, ids: list) -> list[str]:
@@ -667,12 +849,15 @@ def api_schema(requests: list[tuple[str, dict]]) -> list[str]:
 def check_one(tpl: dict, sb: Sandbox, kind: str, theme: dict, vname: str, with_contrast: bool) -> tuple:
     """(erros, alertas, erros de trajeto, alertas de trajeto) de uma combinação."""
     me, mw = {}, {}
+    adjusted = vname.startswith("paper:") or vname == "no_optional"
+    base = "typical" if adjusted else vname  # forma muda; conteúdo fica no típico
     try:
-        resolved, meta = resolved_of(sb, tpl, theme, variants(sb, tpl)[vname], kind)
+        vt = ajustar(tpl, variant_ajustes(tpl, vname)) if adjusted else tpl
+        resolved, meta = resolved_of(sb, vt, theme, variants(sb, tpl)[base], kind)
         report = studio(sb, resolved, "layout")
-        e, w = geometry(report, meta, vname)
+        e, w = geometry(report, meta, base)
         me, mw = movement.collisions(resolved, report, meta)
-        if with_contrast and vname in ("typical", "max", "img_light", "img_dark"):
+        if with_contrast and (vname in ("typical", "max", "img_light", "img_dark") or vname.startswith("paper:")):
             e += contrast(sb, resolved, report, meta)
     except TemplateError as ex:
         e, w = [str(ex)], []
@@ -702,9 +887,11 @@ def check(tid: str, with_contrast: bool = True, quick: bool = False) -> tuple[li
         return local.sb
 
     try:
+        theme = load_theme("default")
         vs = variants(sandbox(), tpl)
         names = [n for n in vs if not quick or n in QUICK_VARIANTS]
-        jobs = [(kind, theme, n) for kind in tpl["kinds"] for theme in themes() for n in names]
+        adjusts = [] if quick else adjust_variants(tpl)  # `paper:*` e `no_optional` só fora do `--quick`
+        jobs = [(kind, theme, n) for kind in tpl["kinds"] for n in names + adjusts]
         with ThreadPoolExecutor(WORKERS) as pool:
             results = pool.map(lambda j: check_one(tpl, sandbox(), *j, with_contrast), jobs)
             for (kind, theme, vname), (e, w, me, mw) in zip(jobs, results):
@@ -717,11 +904,12 @@ def check(tid: str, with_contrast: bool = True, quick: bool = False) -> tuple[li
                 for msg in w:
                     warned.setdefault(msg, []).append(where)
         for kind in tpl["kinds"]:
-            for theme in themes():  # os valores de movimento mudam por tema
+            for n in ["typical"] + adjusts:
                 try:
-                    requests.append((f"{kind}/{theme['id']}", build_request(tpl, theme, vs["typical"], kind)))
+                    vt = ajustar(tpl, variant_ajustes(tpl, n)) if n in adjusts else tpl
+                    requests.append((f"{kind}/{theme['id']}/{n}", build_request(vt, theme, vs["typical"], kind)))
                 except TemplateError as ex:
-                    found.setdefault(str(ex), []).append(f"{kind}/{theme['id']}")
+                    found.setdefault(str(ex), []).append(f"{kind}/{theme['id']}/{n}")
     finally:
         for sb in sandboxes:
             sb.close()
@@ -736,39 +924,38 @@ def check(tid: str, with_contrast: bool = True, quick: bool = False) -> tuple[li
 
 # ---------- saídas visuais ----------
 
-def sheet(tid: str, boxes: bool, theme_ids: list[str] | None = None) -> Path:
+def sheet(tid: str, boxes: bool, theme_id: str = "default") -> Path:
     tpl = load_template(tid)
+    theme = load_theme(theme_id)
     kind = tpl["kinds"][-1] if "video" not in tpl["kinds"] else "video"
     sb = Sandbox()
     tw, th = 270, 480
     cols = ["typical", "max", "min"] + (["only_required"] if any(
         not s.get("required", True) for s in tpl["slots"].values()) else [])
-    all_themes = themes() if theme_ids is None else [theme_of(t) for t in theme_ids]
-    canvas = Image.new("RGB", (len(cols) * (tw + 12) + 12, len(all_themes) * (th + 30) + 12), (60, 60, 60))
+    canvas = Image.new("RGB", (len(cols) * (tw + 12) + 12, th + 30 + 12), (60, 60, 60))
     d = ImageDraw.Draw(canvas)
     label = ImageFont.load_default()
     try:
         vs = variants(sb, tpl)
-        for row, theme in enumerate(all_themes):
-            for col, vname in enumerate(cols):
-                x, y = 12 + col * (tw + 12), 12 + row * (th + 30)
-                d.text((x, y), f"{theme['id']} / {vname}", fill=(255, 255, 255), font=label)
-                try:
-                    resolved, _ = resolved_of(sb, tpl, theme, vs[vname], kind)
-                    png = sb.root / "f.png"
-                    args = ["--t-ms", str(int(resolved["scene"]["duration_ms"] * 0.85))] if kind == "video" else []
-                    # frame é estrito: texto que não cabe aparece como quadro de erro
-                    studio(sb, resolved, "frame", "--out", str(png), "--scale", "0.25", *args)
-                    with Image.open(png) as im:
-                        canvas.paste(im.convert("RGB").resize((tw, th)), (x, y + 16))
-                    if boxes:
-                        report = studio(sb, resolved, "layout")
-                        for r in [report["safe"]] + [e["rect"] for e in report["elements"]]:
-                            d.rectangle((x + r["x"] // 4, y + 16 + r["y"] // 4, x + (r["x"] + r["w"]) // 4,
-                                         y + 16 + (r["y"] + r["h"]) // 4), outline=(0, 255, 120))
-                except TemplateError as ex:
-                    d.rectangle((x, y + 16, x + tw, y + 16 + th), fill=(120, 20, 20))
-                    d.multiline_text((x + 6, y + 24), "\n".join(re.findall(".{1,40}", str(ex))), font=label)
+        for col, vname in enumerate(cols):
+            x, y = 12 + col * (tw + 12), 12
+            d.text((x, y), f"{theme['id']} / {vname}", fill=(255, 255, 255), font=label)
+            try:
+                resolved, _ = resolved_of(sb, tpl, theme, vs[vname], kind)
+                png = sb.root / "f.png"
+                args = ["--t-ms", str(int(resolved["scene"]["duration_ms"] * 0.85))] if kind == "video" else []
+                # frame é estrito: texto que não cabe aparece como quadro de erro
+                studio(sb, resolved, "frame", "--out", str(png), "--scale", "0.25", *args)
+                with Image.open(png) as im:
+                    canvas.paste(im.convert("RGB").resize((tw, th)), (x, y + 16))
+                if boxes:
+                    report = studio(sb, resolved, "layout")
+                    for r in [report["safe"]] + [e["rect"] for e in report["elements"]]:
+                        d.rectangle((x + r["x"] // 4, y + 16 + r["y"] // 4, x + (r["x"] + r["w"]) // 4,
+                                     y + 16 + (r["y"] + r["h"]) // 4), outline=(0, 255, 120))
+            except TemplateError as ex:
+                d.rectangle((x, y + 16, x + tw, y + 16 + th), fill=(120, 20, 20))
+                d.multiline_text((x + 6, y + 24), "\n".join(re.findall(".{1,40}", str(ex))), font=label)
     finally:
         sb.close()
     out = OUT / tid / ("sheet_boxes.png" if boxes else "sheet.png")
@@ -794,7 +981,7 @@ def video_scene(sb: Sandbox, tid: str, theme_id: str, variant: str = "typical", 
     vs = variants(sb, tpl)
     if variant not in vs:
         raise TemplateError(f"variante desconhecida: {variant} (há: {', '.join(vs)})")
-    resolved, meta = resolved_of(sb, tpl, theme_of(theme_id), vs[variant], "video", animate=True,
+    resolved, meta = resolved_of(sb, tpl, load_theme(theme_id), vs[variant], "video", animate=True,
                                  duration_ms=None if duration is None else round(duration * 1000))
     resolved["output"]["quality"] = "low"
     return tpl, resolved, meta
@@ -821,8 +1008,7 @@ def catalog() -> Path:
                       | ({"example": s["samples"]["typical"]} if s["type"] == "text" else {})
                       for n, s in t["slots"].items()}})
     out = ROOT / "catalog.json"
-    out.write_text(json.dumps({"themes": [t["id"] for t in themes()], "templates": entries},
-                              ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    out.write_text(json.dumps({"templates": entries}, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     return out
 
 
@@ -837,8 +1023,7 @@ def main(argv=None) -> int:
     s = sub.add_parser("sheet")
     s.add_argument("id")
     s.add_argument("--boxes", action="store_true")
-    s.add_argument("--theme", action="append", help="repetível, máx. 3; padrão: default")
-    s.add_argument("--all-themes", action="store_true", help="todos os temas (só quando pedido)")
+    s.add_argument("--theme", default="default")
     v = sub.add_parser("video")
     v.add_argument("id")
     v.add_argument("--theme", default="default")
@@ -850,6 +1035,7 @@ def main(argv=None) -> int:
     r.add_argument("--content", required=True)
     r.add_argument("--kind")
     r.add_argument("--pure", action="store_true", help="sem as camadas de marca do tema")
+    r.add_argument("--ajustes", help="JSON com paper, off e add (troca de forma; ver contrato 3.3)")
     sub.add_parser("catalog")
     a = ap.parse_args(argv)
     try:
@@ -861,23 +1047,26 @@ def main(argv=None) -> int:
             for tid in ids:
                 errs, warns = check(tid, not a.no_contrast, a.quick)
                 failed += bool(errs)
-                print(f"{'REPROVADO' if errs else 'OK (rápido)' if a.quick else 'APROVADO'} {tid} ({len(errs)} erros, {len(warns)} alertas)")
+                print(f"{'REPROVADO' if errs else 'OK (rápido)' if a.quick else 'APROVADO'} {tid} "
+                      f"(tema default; {len(errs)} erros, {len(warns)} alertas)")
                 for m in errs:
                     print(f"  erro   {m}")
                 for m in warns:
                     print(f"  alerta {m}")
             return 1 if failed else 0
         if a.cmd == "sheet":
-            ts = None if a.all_themes else (a.theme or ["default"])
-            if ts and len(ts) > 3:
-                raise TemplateError("máx. 3 temas na folha; use --all-themes se pedido")
-            print(sheet(a.id, a.boxes, ts))
+            print(sheet(a.id, a.boxes, a.theme))
         elif a.cmd == "video":
             print(video(a.id, a.theme, a.variant, a.duration))
         elif a.cmd == "request":
             tpl = load_template(a.id)
-            req = build_request(tpl, theme_of(a.theme), load_json(Path(a.content)), a.kind or tpl["kinds"][0],
-                                not a.pure)
+            kind = a.kind or tpl["kinds"][0]
+            theme = load_theme(a.theme)
+            content = load_json(Path(a.content))
+            ajustes = load_json(Path(a.ajustes)) if a.ajustes else {}
+            tpl = ajustar(tpl, ajustes)
+            req = build_request(tpl, theme, content, kind, not a.pure)
+            validate_request(tpl, theme, content, kind, not a.pure, req)
             print(json.dumps(req, ensure_ascii=False, indent=2))
         else:
             print(catalog())
