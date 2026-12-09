@@ -7,7 +7,7 @@ import zlib
 
 import pytest
 
-from app.brands.theme import BrandTheme, check_theme, contrast_ratio
+from app.brands.theme import BrandTheme, check_theme, contrast_ratio, token_scope
 from app.core.config import settings
 from tests.helpers import REAL_ASSETS, auth, default_brand
 
@@ -220,3 +220,53 @@ def test_put_malformed_values_are_422(client, session, token, storage, old, new)
 def test_contrast_ratio():
     assert contrast_ratio("#000000", "#FFFFFF") == pytest.approx(21)
     assert contrast_ratio("#777777", "#777777") == pytest.approx(1)
+
+
+# ---------- papéis opcionais alert/warn e fonts.mono ----------
+
+
+def test_optional_roles_absent_fall_back_to_accent_and_body():
+    scope = token_scope(BrandTheme.model_validate(THEME))
+    assert scope["colors"]["alert"] == THEME["colors"]["accent"]
+    assert scope["colors"]["warn"] == THEME["colors"]["accent"]
+    assert scope["fonts"]["mono"] == THEME["fonts"]["body"]
+
+
+def test_optional_roles_present_are_used(storage):
+    body = theme({"colors.alert": "#B00020", "colors.warn": "#8A4B00", "fonts.mono": THEME["fonts"]["label"]})
+    parsed = BrandTheme.model_validate(body)
+    assert check_theme(parsed, "default") == []
+    scope = token_scope(parsed)
+    assert scope["colors"]["alert"] == "#B00020"
+    assert scope["colors"]["warn"] == "#8A4B00"
+    assert scope["fonts"]["mono"] == THEME["fonts"]["label"]
+
+
+def test_optional_roles_null_is_accepted():
+    parsed = BrandTheme.model_validate(theme({"colors.alert": None, "fonts.mono": None}))
+    assert token_scope(parsed)["colors"]["alert"] == THEME["colors"]["accent"]
+    assert token_scope(parsed)["fonts"]["mono"] == THEME["fonts"]["body"]
+
+
+@pytest.mark.parametrize("changes,field", [
+    ({"colors.alert": "#777777"}, "colors.alert"),  # contraste baixo contra bg
+    ({"colors.warn": "#E8E6DD"}, "colors.warn"),  # quase igual ao surface
+    ({"colors.alert": "#FFF"}, "colors.alert"),  # formato inválido
+    ({"fonts.mono": "assets/fonts/Nada/Nada.ttf"}, "fonts.mono"),  # arquivo inexistente
+    ({"fonts.mono": "assets/images/x.ttf"}, "fonts.mono"),  # fora de assets/fonts/
+])
+def test_optional_roles_invalid(client, session, token, storage, changes, field):
+    before = copy.deepcopy(default_brand(session).theme)
+    r = put(client, token, theme(changes))
+    assert r.status_code == 422, r.text
+    locs = [".".join(map(str, e["loc"])) for e in r.json()["detail"]]
+    assert any(loc == f"body.{field}" for loc in locs), r.json()
+    assert get(client, token) == before
+
+
+def test_optional_roles_roundtrip_keeps_absent(client, token, storage):
+    r = put(client, token, theme({"colors.alert": "#B00020"}))
+    assert r.status_code == 200, r.text
+    stored = get(client, token)
+    assert stored["colors"]["alert"] == "#B00020"
+    assert "warn" not in stored["colors"] and "mono" not in stored["fonts"]

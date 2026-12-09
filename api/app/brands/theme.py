@@ -18,6 +18,7 @@ from app.core.validation import printable
 BRAND_H = 120  # faixa do topo da safe area reservada aos extras do tema
 MIN_CONTRAST = 4.5
 CONTRAST_PAIRS = {"fg": "bg", "on_accent": "accent"}  # texto -> fundo
+ALERT_AGAINST = ("bg", "surface")  # papéis opcionais alert/warn: contraste contra estes
 EXTRA_TYPES = ("text_box", "icon", "image", "html")
 EXTRA_META = ("id", "allow_overlap", "bleed", "when", "html_file", "only")  # não vão ao request
 FONT_PREFIX = "assets/fonts/"
@@ -69,13 +70,15 @@ Duration = Annotated[float, Field(gt=0, allow_inf_nan=False)]
 
 
 class ThemeColors(Strict):
-    # a ordem importa: o contraste é checado no texto (`fg`, `on_accent`) contra o fundo já validado
+    # a ordem importa: o contraste é checado no texto (`fg`, `on_accent`, `alert`, `warn`) contra o fundo já validado
     bg: HexColor
     surface: HexColor
     fg: HexColor
     muted: HexColor
     accent: HexColor
     on_accent: HexColor
+    alert: HexColor | None = None  # ausente = accent
+    warn: HexColor | None = None  # ausente = accent
 
     @field_validator("fg", "on_accent")
     @classmethod
@@ -85,11 +88,23 @@ class ThemeColors(Strict):
             raise ValueError(f"contraste {info.field_name}/{against} {ratio:.2f} (mín. {MIN_CONTRAST})")
         return v
 
+    @field_validator("alert", "warn")
+    @classmethod
+    def _contrast_optional(cls, v: str | None, info: ValidationInfo) -> str | None:
+        """Papel opcional (ausente = accent): precisa ler bem sobre `bg` e `surface`."""
+        if v is None:
+            return v
+        for against in ALERT_AGAINST:
+            if against in info.data and (ratio := contrast_ratio(v, info.data[against])) < MIN_CONTRAST:
+                raise ValueError(f"contraste {info.field_name}/{against} {ratio:.2f} (mín. {MIN_CONTRAST})")
+        return v
+
 
 class ThemeFonts(Strict):
     title: FontKey
     body: FontKey
     label: FontKey
+    mono: FontKey | None = None  # ausente = fonts.body
 
 
 class ThemeSubtitle(Strict):
@@ -156,7 +171,12 @@ def token_scope(theme: BrandTheme) -> dict[str, dict[str, Any]]:
             pair = getattr(theme.logos, kind)
             if pair is not None:
                 logos |= {f"{kind}_light": pair.light, f"{kind}_dark": pair.dark}
-    return {"colors": theme.colors.model_dump(), "fonts": theme.fonts.model_dump(),
+    colors = theme.colors.model_dump()
+    colors["alert"] = colors["alert"] or colors["accent"]
+    colors["warn"] = colors["warn"] or colors["accent"]
+    fonts = theme.fonts.model_dump()
+    fonts["mono"] = fonts["mono"] or fonts["body"]
+    return {"colors": colors, "fonts": fonts,
             "theme": theme.values.model_dump(), "logos": logos}
 
 
@@ -272,7 +292,7 @@ def check_theme(theme: BrandTheme, brand_slug: str) -> list[dict]:
     if errors := _text_errors(theme.model_dump(), ()):
         return errors
     storage = LocalStorage()
-    fonts = {("fonts", name): key for name, key in theme.fonts.model_dump().items()}
+    fonts = {("fonts", name): key for name, key in theme.fonts.model_dump().items() if key is not None}
     fonts[("subtitle", "font")] = theme.subtitle.font
     errors = [_error(loc, f"fonte não encontrada: {key}") for loc, key in fonts.items() if not _is_file(storage, key)]
     errors += _logo_errors(theme, brand_slug, storage)

@@ -126,7 +126,10 @@ def fill(value, scope: dict):
 
 
 def scope_of(theme: dict, content: dict) -> dict:
-    return {"slot": content, "colors": theme["colors"], "fonts": theme["fonts"], "theme": theme.get("values", {})}
+    """Papéis opcionais espelham `app/brands/theme.py:token_scope` (alert/warn -> accent, mono -> body)."""
+    colors = theme["colors"] | {k: theme["colors"].get(k) or theme["colors"]["accent"] for k in ("alert", "warn")}
+    fonts = theme["fonts"] | {"mono": theme["fonts"].get("mono") or theme["fonts"]["body"]}
+    return {"slot": content, "colors": colors, "fonts": fonts, "theme": theme.get("values", {})}
 
 
 def scene_parts(tpl: dict, theme: dict, content: dict, brand: bool = True):
