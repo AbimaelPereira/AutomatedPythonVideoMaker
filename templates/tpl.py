@@ -1,7 +1,8 @@
 """Ferramentas de template de cena. Uso: uv run --project studio python templates/tpl.py <cmd>
 
 check [id ...|--all] [--quick]  valida (estrutura, geometria x textos x temas, movimento, contraste, schema da API)
-sheet <id> [--boxes]            folha de contato PNG em templates/out/<id>/sheet.png
+sheet <id> [--theme T ...|--all-themes] [--boxes]
+                                folha de contato PNG em templates/out/<id>/sheet.png (padrão: só default)
 video <id> [--theme T] [--variant V] [--duration S]
                                 mp4 de prova em templates/out/<id>/<tema>[_<variante>[_<S>s]].mp4
 request <id> --theme T --content c.json [--kind K]   gera o corpo do POST /contents
@@ -732,14 +733,14 @@ def check(tid: str, with_contrast: bool = True, quick: bool = False) -> tuple[li
 
 # ---------- saídas visuais ----------
 
-def sheet(tid: str, boxes: bool) -> Path:
+def sheet(tid: str, boxes: bool, theme_ids: list[str] | None = None) -> Path:
     tpl = load_template(tid)
     kind = tpl["kinds"][-1] if "video" not in tpl["kinds"] else "video"
     sb = Sandbox()
     tw, th = 270, 480
     cols = ["typical", "max", "min"] + (["only_required"] if any(
         not s.get("required", True) for s in tpl["slots"].values()) else [])
-    all_themes = themes()
+    all_themes = themes() if theme_ids is None else [theme_of(t) for t in theme_ids]
     canvas = Image.new("RGB", (len(cols) * (tw + 12) + 12, len(all_themes) * (th + 30) + 12), (60, 60, 60))
     d = ImageDraw.Draw(canvas)
     label = ImageFont.load_default()
@@ -833,6 +834,8 @@ def main(argv=None) -> int:
     s = sub.add_parser("sheet")
     s.add_argument("id")
     s.add_argument("--boxes", action="store_true")
+    s.add_argument("--theme", action="append", help="repetível, máx. 3; padrão: default")
+    s.add_argument("--all-themes", action="store_true", help="todos os temas (só quando pedido)")
     v = sub.add_parser("video")
     v.add_argument("id")
     v.add_argument("--theme", default="default")
@@ -862,7 +865,10 @@ def main(argv=None) -> int:
                     print(f"  alerta {m}")
             return 1 if failed else 0
         if a.cmd == "sheet":
-            print(sheet(a.id, a.boxes))
+            ts = None if a.all_themes else (a.theme or ["default"])
+            if ts and len(ts) > 3:
+                raise TemplateError("máx. 3 temas na folha; use --all-themes se pedido")
+            print(sheet(a.id, a.boxes, ts))
         elif a.cmd == "video":
             print(video(a.id, a.theme, a.variant, a.duration))
         elif a.cmd == "request":

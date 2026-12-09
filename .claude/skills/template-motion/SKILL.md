@@ -2,11 +2,18 @@
 name: template-motion
 description: Regras e ferramentas de animação dos templates de cena (templates/). Use ao animar, revisar ou corrigir o movimento de um template que já tem a composição estática aprovada.
 ---
+Repositório: `/home/abimael/projetos/Canais Dark/AutomatedPythonVideoMaker`. Caminhos relativos (`templates/`, `studio`, `.claude/skills/...`) são relativos a ele; rode todo comando com `cd "/home/abimael/projetos/Canais Dark/AutomatedPythonVideoMaker" && ...`, mesmo chamado de outro projeto.
+
 
 # Animação de templates
 
 Segunda fase: o estático já está aprovado; aqui só entra movimento. Formato geral: skill `template-design`.
 **Antes de animar, leia `references/direcao.md`** (o que fica bom e o que não fica).
+
+## Os dois tipos de animação (nomes oficiais)
+- **Motion**: o HTML (ou texto/imagem) é renderizado **uma vez como imagem estática** e o motor move o elemento inteiro com `motion`/`animation`/`counter`/`text_reveal` (posição, escala, rotação, opacidade, blur). Rápido. **É o padrão.**
+- **HTML animado**: elemento com `"animated": true`; o navegador renderiza **quadro a quadro** (CSS/WAAPI ou `window.onFrame`). Muito lento. **Proibido** salvo pedido explícito do usuário para aquele template.
+- O que o motion não faz (traço que se desenha, gráfico que cresce, partículas): divida em elementos separados e anime cada um com motion (ex.: barras como elementos próprios com `scale`), ou use `counter`/`highlight_wipe`. Sem saída: relate, não use HTML animado.
 
 ## Ciclo por template
 0. Ler `direction` no JSON (ordem de leitura, sentimento, destaque do designer). Discordou: relate, não ignore calado.
@@ -35,7 +42,7 @@ Segunda fase: o estático já está aprovado; aqui só entra movimento. Formato 
 | `text_reveal` | elemento, vídeo | por palavra ou letra |
 | `counter` | elemento, vídeo | `from`/`to` (número ou `{{slot.x}}` numérico), `format`, `font`, `font_size`, `color`, `placement` |
 | `progress_bar`, `highlight` + `highlight_wipe` | elemento | |
-| HTML `animated: true` | elemento ou fundo | CSS/WAAPI ou `window.onFrame = t => {}`; traço SVG que se desenha, gráfico que cresce, partículas determinísticas |
+| HTML animado (`animated: true`) | elemento ou fundo | **proibido por padrão** (ver tipos acima) |
 
 - `"only": "video"` / `"only": "image"` no elemento: usa-o só nesse tipo (ex.: `counter` no vídeo, `text_box` na imagem, mesmo lugar).
 - `kinds` só de imagem: pode acrescentar `video` se o `check` passar.
@@ -50,7 +57,7 @@ Segunda fase: o estático já está aprovado; aqui só entra movimento. Formato 
 - Texto não se mexe enquanto é lido. Sem quique por reflexo.
 - Nada atravessa texto, legenda ou sai da área segura durante o trajeto.
 - Duração da cena vem da narração: funcionar em 3 s e em 12 s (loops fecham; nada depende do fim exato).
-- HTML animado custa render: prefira `animation`/`motion` quando bastar.
+- Só motion. HTML animado só com pedido explícito do usuário.
 
 ## Revisão final (na tira)
 1. A ordem de entrada é a ordem de leitura?

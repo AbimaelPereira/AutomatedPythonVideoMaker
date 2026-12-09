@@ -48,7 +48,7 @@ Template precisa parar o dedo: texto em balão sobre fundo liso não basta.
 ## Revisão visual (olhando a folha)
 1. De olho semicerrado: líder, apoio e grupos aparecem nessa ordem?
 2. Nas colunas `min`, `typical`, `max` o layout continua sendo o mesmo layout?
-3. Funciona nos temas todos, com a marca sem disputar com o título?
+3. Funciona no `default` (e nos temas pedidos), com a marca sem disputar com o título?
 4. Há vazio sem propósito, aperto, ou elemento solto?
 5. Quebras de linha ruins (palavra sozinha, frase partida)?
 6. Nada encosta nas bordas nem na legenda?

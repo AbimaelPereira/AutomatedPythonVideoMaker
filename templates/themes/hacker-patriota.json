@@ -1,12 +1,12 @@
 {
   "id": "hacker-patriota",
   "colors": {
-    "bg": "#050E12",
-    "surface": "#0C1E24",
-    "fg": "#E6F4EA",
-    "muted": "#8FB3A0",
-    "accent": "#2ECC40",
-    "on_accent": "#050E12"
+    "bg": "#0B0D0C",
+    "surface": "#161A18",
+    "fg": "#DCE8E0",
+    "muted": "#8FA398",
+    "accent": "#39FF14",
+    "on_accent": "#0B0D0C"
   },
   "fonts": {
     "title": "assets/fonts/BebasNeue/BebasNeue-Regular.ttf",
@@ -25,9 +25,9 @@
   "subtitle": {
     "font": "assets/fonts/Source Code Pro/SourceCodePro-SemiBold.ttf",
     "font_size": 58,
-    "color": "#FFFFFF",
-    "highlight_color": "#FFD500",
-    "stroke_color": "#050E12",
+    "color": "#E6EFE9",
+    "highlight_color": "#39FF14",
+    "stroke_color": "#0B0D0C",
     "stroke_width": 4,
     "style": "classic",
     "max_words": 3
