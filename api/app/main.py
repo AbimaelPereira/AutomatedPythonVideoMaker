@@ -5,6 +5,7 @@ from sqlalchemy.orm import Session
 
 from app.assets.router import router as assets_router
 from app.brands.router import router as brands_router
+from app.brands.schemas import BrandOut
 from app.contents.router import router as contents_router
 from app.core.auth import CurrentPrincipal
 from app.core.db import get_session
@@ -31,5 +32,5 @@ def health(session: Session = Depends(get_session)) -> dict:
 def me(principal: CurrentPrincipal) -> dict:
     return {
         "user": {"id": principal.user.id, "email": principal.user.email, "name": principal.user.name},
-        "brand": {"id": principal.brand.id, "slug": principal.brand.slug, "name": principal.brand.name},
+        "brand": BrandOut.model_validate(principal.brand),
     }

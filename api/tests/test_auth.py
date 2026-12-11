@@ -34,7 +34,9 @@ def test_token_valido(client, session):
     token = _token(session)
     r = client.get("/me", headers={"Authorization": f"Bearer {token}"})
     assert r.status_code == 200
-    assert r.json()["brand"]["slug"] == "test_brand"
+    brand = r.json()["brand"]
+    assert brand["slug"] == "test_brand"
+    assert set(brand) == {column.name for column in Brand.__table__.columns}
 
 
 def test_token_revogado(client, session):

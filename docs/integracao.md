@@ -107,6 +107,7 @@ Mais exemplos: `api/tests/fixtures/requests/` (capítulos, carrossel de imagens,
 ## Outras rotas
 
 - `GET /assets?kind=&q=`: lista chave, tipo e tamanho.
+- `GET /me`: usuário do token e a marca completa (todas as colunas de `app_brands`, inclui `defaults` e `theme`).
 - `GET /brand/theme` · `PUT /brand/theme`: tema visual da marca (fontes, cores, logos).
 
 ## Erros
