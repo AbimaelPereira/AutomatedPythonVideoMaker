@@ -78,6 +78,6 @@ description: Cria vídeo, imagem, carrossel, thumb ou publicação pela API do V
 
 ## Regras
 
-- `publish.approval: "required"` exige `POST /contents/{uid}/release` antes de enviar.
+- `publish.approval: "required"` exige `POST /contents/{uid}/release` antes de enviar (só com conteúdo `rendered`; senão 409).
 - Campo desconhecido → 422 (`detail[].loc` aponta o campo). Corrigir e reenviar.
 - Conteúdo de outra marca → 404. Estado incompatível → 409.
