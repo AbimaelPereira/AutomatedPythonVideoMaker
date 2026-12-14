@@ -8,7 +8,7 @@ import pytest
 
 from app.contents.schemas import ContentRequest
 
-SKILL = Path(__file__).resolve().parents[2] / ".claude" / "skills" / "video" / "SKILL.md"
+SKILL = Path(__file__).resolve().parents[2] / ".claude" / "skills" / "videomaker-api" / "SKILL.md"
 BLOCK = re.compile(r"```json\n(.*?)```", re.S)
 
 
@@ -41,5 +41,5 @@ def test_example_rejects_extra_field():
 
 def test_frontmatter():
     text = SKILL.read_text(encoding="utf-8")
-    assert text.startswith("---\nname: video\n")
+    assert text.startswith("---\nname: videomaker-api\n")
     assert re.search(r"^description: .+", text, re.M)
