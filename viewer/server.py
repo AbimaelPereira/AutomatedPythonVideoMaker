@@ -345,7 +345,7 @@ def list_contents(
     # colunas enxutas: `request`/`settings` (JSON grande) estouram o sort do MySQL
     rows = session.execute(
         select(Content.id, Content.uid, Content.title, Content.type, Content.status, Content.error,
-               Content.output_key, Content.created_at, Content.updated_at)
+               Content.output_key, Content.video_key, Content.created_at, Content.updated_at)
         .where(*conds).order_by(Content.created_at.desc(), Content.id.desc())
         .limit(limit).offset(offset)
     ).all()
@@ -400,7 +400,9 @@ def list_contents(
             "updated_at": iso_utc(c.updated_at),
             "scene_count": n,
             "duration_ms": int(total_ms) if n and nd == n else None,
-            "cover_url": child_cover or own_png or (thumbs[0] if thumbs else None),
+            "cover_url": child_cover or own_png or next((t for t in thumbs if t), None)
+            or url_of(c.output_key) or url_of(c.video_key)
+            or next((u for u in (url_of(ok) for _, _, ok in sc) if u), None),
             "parent_uid": None,  # a lista só traz conteúdos raiz
             "children_count": len(children[c.id]),
             "publications": pubs[c.id],

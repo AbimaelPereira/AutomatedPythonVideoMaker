@@ -173,6 +173,16 @@ def test_detalhe_lista_json_narracao_assets(vclient, session, cstorage):
         assert f"'{key}'" not in raw
 
 
+def test_capa_cai_no_video_sem_imagem(vclient, session, cstorage):
+    (cstorage / "contents" / UID).mkdir(parents=True)
+    (cstorage / "contents" / UID / "video.mp4").write_bytes(b"mp4")
+    c = _content(session, _default_brand(session))
+    c.video_key = f"contents/{UID}/video.mp4"
+    session.flush()
+    item = vclient.get("/api/brands/default/contents", params={"q": UID}).json()["items"][0]
+    assert item["cover_url"] == f"/storage/contents/{UID}/video.mp4"
+
+
 def test_conteudo_de_outra_marca_404(vclient, session):
     _content(session, _default_brand(session))
     assert vclient.get(f"/api/brands/lojao-preco-caido/contents/{UID}").status_code == 404

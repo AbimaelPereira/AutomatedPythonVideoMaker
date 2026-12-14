@@ -3,6 +3,7 @@ import { Link, NavLink } from "react-router-dom";
 import { useLiveSignal } from "../hooks";
 import type { Brand } from "../types";
 import { BrandMark } from "./BrandMark";
+import { ThemeToggle } from "./ThemeToggle";
 
 export function TopBar({ brand }: { brand?: Brand }) {
   const { busy, offline } = useLiveSignal();
@@ -29,6 +30,7 @@ export function TopBar({ brand }: { brand?: Brand }) {
         <span className={`signal${offline ? " is-offline" : busy ? " is-live" : ""}`} role="status">
           {offline ? "offline" : busy ? "produzindo" : ""}
         </span>
+        <ThemeToggle />
       </div>
     </header>
   );

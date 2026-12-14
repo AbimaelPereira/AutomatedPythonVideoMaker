@@ -27,6 +27,9 @@ export function Filmstrip({ scenes, base, current }: { scenes: Scene[]; base: st
                 title={title}
               >
                 {s.thumb_url && <span className="frame-art" style={{ backgroundImage: `url("${s.thumb_url}")` }} />}
+                {!s.thumb_url && s.output_url && (
+                  <video className="frame-art" src={`${s.output_url}#t=0.5`} preload="metadata" muted playsInline tabIndex={-1} />
+                )}
                 <span className="frame-no">{sceneNo(s.position)}</span>
               </Link>
               <span className="timecode" aria-hidden="true">{clock(at)}</span>

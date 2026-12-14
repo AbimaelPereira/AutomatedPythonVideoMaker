@@ -3,7 +3,7 @@ import { Link, useOutletContext } from "react-router-dom";
 import { paths } from "../api";
 import { Choice, Pager, SearchBox, useFilters } from "../components/filters";
 import { Empty, ErrorText, ProgressBar, Status, Waiting } from "../components/ui";
-import { clock, CONTENT_STATUSES, NETWORK, STATUS, TYPE, when } from "../format";
+import { clock, CONTENT_STATUSES, NETWORK, STATUS, TYPE, when, kindOf } from "../format";
 import { usePoll } from "../hooks";
 import type { Brand, ContentList, ContentListItem } from "../types";
 
@@ -65,7 +65,13 @@ function ContentCard({ item: c, slug }: { item: ContentListItem; slug: string })
     <li>
       <Link to={`/m/${slug}/c/${c.uid}/video`} className="card">
         <span className="cover">
-          {c.cover_url ? <img src={c.cover_url} alt="" loading="lazy" /> : <span className="cover-none">sem capa</span>}
+          {!c.cover_url ? (
+            <span className="cover-none">sem capa</span>
+          ) : kindOf(c.cover_url) === "video" ? (
+            <video src={`${c.cover_url}#t=0.5`} preload="metadata" muted playsInline />
+          ) : (
+            <img src={c.cover_url} alt="" loading="lazy" />
+          )}
           {c.type === "video" && c.duration_ms != null && <span className="cover-chip mono">{clock(c.duration_ms)}</span>}
         </span>
         <span className="card-body">
