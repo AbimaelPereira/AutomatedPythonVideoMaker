@@ -13,6 +13,7 @@ class RemoteAsset(Base):
     name: Mapped[str] = mapped_column(String(255))
     slug: Mapped[str] = mapped_column(String(255))
     description: Mapped[str | None] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(default=datetime.now)  # default no banco: setado no insert
     updated_at: Mapped[datetime] = mapped_column(default=datetime.now)  # sem default no banco
 
 
@@ -26,3 +27,4 @@ class RemoteAssetMedia(Base):
     extension: Mapped[str | None] = mapped_column(String(20))
     is_invalid: Mapped[bool]
     last_used: Mapped[datetime | None]
+    created_at: Mapped[datetime] = mapped_column(default=datetime.now)  # default no banco: setado no insert

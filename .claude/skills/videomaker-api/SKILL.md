@@ -4,7 +4,7 @@ description: Cria vídeo, imagem, carrossel, thumb ou publicação pela API do V
 ---
 # Video Maker: criar vídeo/imagem pela API
 
-- Base: `http://<host>:8000`. Auth em todas as rotas: `Authorization: Bearer $TOKEN`.
+- Base: `http://<host>:8000`. Auth em todas as rotas, exceto `/remote-assets*`: `Authorization: Bearer $TOKEN`.
 - Antes de montar o pedido: consultar `docs/capacidades.md` (campos, limites, catálogos) e `docs/content-request.md` (regras cruzadas). Não ler o código.
 - Assets são chaves `assets/...` (listar com `GET /assets?kind=&q=`).
 
@@ -75,6 +75,12 @@ description: Cria vídeo, imagem, carrossel, thumb ou publicação pela API do V
   "publish": {"approval": "required", "youtube": {"title": "Vídeo com aprovação", "privacy": "private"}}
 }
 ```
+
+## Remote assets (sem auth)
+
+- Slug de `remote_asset` no pedido: criar em `/remote-assets` antes. Detalhes: `docs/api-remote-assets.md`.
+- Criar asset: `curl -s -X POST http://<host>:8000/remote-assets -H 'Content-Type: application/json' -d '{"slug":"lula","name":"Lula","description":null}'`.
+- Adicionar mídia: `curl -s -X POST http://<host>:8000/remote-assets/lula/media -H 'Content-Type: application/json' -d '{"url":"https://exemplo.test/a.jpg","type":"image","extension":"jpg"}'`.
 
 ## Regras
 

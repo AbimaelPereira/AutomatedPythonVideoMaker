@@ -8,6 +8,7 @@
 - [Pedido de conteúdo](docs/content-request.md): schema completo do `POST /contents`.
 - [Templates](templates/README.md): cenas prontas para preencher o pedido.
 - [Capacidades](docs/capacidades.md): referência gerada de campos, limites e catálogos do pedido.
+- [Remote assets](docs/api-remote-assets.md): CRUD de slugs e mídias usados por `remote_asset` (sem auth).
 - [Skill de vídeo](.claude/skills/videomaker-api/SKILL.md): fluxo para agentes que criam vídeo/imagem pela API.
 - OpenAPI: `GET /openapi.json` (Swagger em `/docs`) na API em execução.
 

@@ -1,7 +1,7 @@
 # API de conteúdos
 
 Fluxo ponta a ponta funciona: `prepare` é real (gera TTS, IA, remote_asset, html/icon e grava o `resolved`); o render (`preview`, `render_*`, `concat_video`, `mux`) chama a CLI do `studio/` (`FAKE_STUDIO=1` = marcadores).
-Pedido: `docs/content-request.md`. Schema do `resolved`: `api/app/contents/resolved.py`.
+Pedido: `docs/content-request.md`. Schema do `resolved`: `api/app/contents/resolved.py`. Slugs de `remote_asset` são geridos em `/remote-assets` (sem auth): `docs/api-remote-assets.md`.
 
 ## Endpoints (Bearer token; marca vem do token)
 
