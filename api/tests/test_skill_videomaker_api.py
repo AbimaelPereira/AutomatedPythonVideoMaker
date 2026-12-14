@@ -1,4 +1,4 @@
-"""Os exemplos JSON de `.claude/skills/video/SKILL.md` têm de validar contra `ContentRequest`."""
+"""Os exemplos JSON de `.claude/skills/videomaker-api/SKILL.md` têm de validar contra `ContentRequest`."""
 
 import json
 import re

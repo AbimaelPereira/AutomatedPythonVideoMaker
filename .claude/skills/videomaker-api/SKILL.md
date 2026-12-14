@@ -1,5 +1,5 @@
 ---
-name: video
+name: videomaker-api
 description: Cria vídeo, imagem, carrossel, thumb ou publicação pela API do Video Maker. Use quando o usuário pedir um vídeo, short, carrossel, thumbnail ou publicação no YouTube/Instagram via API.
 ---
 # Video Maker: criar vídeo/imagem pela API

@@ -40,7 +40,7 @@ def test_doc_has_key_sections():
 
 def test_llms_links_resolve():
     text = LLMS.read_text(encoding="utf-8")
-    for target in ("docs/capacidades.md", ".claude/skills/video/SKILL.md"):
+    for target in ("docs/capacidades.md", ".claude/skills/videomaker-api/SKILL.md"):
         assert f"]({target})" in text, target
         assert (ROOT / target).exists(), target
     assert re.search(r"^## Para integrar$", text, re.M)
