@@ -60,7 +60,7 @@ def narrate(text: str, cfg: dict, storage: LocalStorage, scene_dir: str, fx: dic
         if native:  # sem corte: identidade, só limita à duração final (pitch pode variar alguns ms)
             native = narration_fx.remap_words(native, kept or [(0, dur, 0)], final)
         postprocess = {"silence_removed_ms": dur - final if fxc["silence"] else 0,
-                       "pitch_shift": fxc["pitch"], "compressor": fxc["compressor"]}
+                       "pitch_shift": fxc["pitch"], "compressor": fxc["compressor"], "layers": fxc["layers"]}
         dur = final
     lang = (cfg.get("language_code") or "pt-BR").split("-")[0]
     words, source = timestamps.route(

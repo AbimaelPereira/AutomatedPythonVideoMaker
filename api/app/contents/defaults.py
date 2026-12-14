@@ -41,6 +41,9 @@ COMPRESSOR_DEFAULTS: dict[str, Any] = {
     "threshold_db": -18.0, "ratio": 4.0, "attack_ms": 20.0, "release_ms": 250.0, "makeup_db": 0.0,
 }
 
+# Camadas de voz (`narration_fx.voice_fx.layers`): máximo de cópias da narração mixadas à principal.
+VOICE_LAYERS_MAX = 4
+
 SUBTITLE = {
     "enabled": False,
     "font": "assets/fonts/Inter/Inter-700.ttf",

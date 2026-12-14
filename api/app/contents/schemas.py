@@ -9,6 +9,7 @@ from pydantic import (
 
 from app.contents import motion as motion_mod
 from app.contents.catalogs import EASINGS, SCENE_MOTION_TYPES, TRANSITION_EDGE_TYPES, TRANSITION_TYPES
+from app.contents.defaults import VOICE_LAYERS_MAX
 from app.publications.rules import format_error
 from app.publications.schemas import PublicationSummary, PublishBlock
 
@@ -307,9 +308,17 @@ class Compressor(Strict):
     makeup_db: float | None = Field(None, ge=0, le=24)
 
 
+class VoiceLayer(Strict):
+    """Cópia da narração (já cortada) mixada à principal. `gain` obrigatório (>0..2.0)."""
+
+    pitch_shift: float = Field(1.0, ge=0.5, le=2.0)
+    gain: float = Field(..., gt=0, le=2.0)
+
+
 class VoiceFx(Strict):
-    pitch_shift: float | None = Field(None, ge=0.5, le=2.0)
+    pitch_shift: float | None = Field(None, ge=0.5, le=2.0)  # só na voz principal
     compressor: Annotated[float, Field(ge=1, le=20)] | Compressor | None = None  # número = ratio
+    layers: list[VoiceLayer] | None = Field(None, max_length=VOICE_LAYERS_MAX)  # null/[] = desligado
 
 
 class NarrationFx(Strict):

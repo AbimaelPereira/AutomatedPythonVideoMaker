@@ -22,14 +22,14 @@ Kept = list[tuple[int, int, int]]  # (src_start_ms, src_end_ms, dst_start_ms)
 
 
 def resolve(fx: dict | None) -> dict[str, Any]:
-    """`narration_fx` mesclado -> `{silence: {...}|None, pitch: float|None, compressor: {...}|None}`."""
+    """`narration_fx` mesclado -> `{silence, pitch, compressor, layers}`; `layers` = lista normalizada ou None."""
     fx = fx or {}
     silence = None
     sr = fx.get("silence_removal")
     if sr is not None:
         base = SILENCE_PRESETS[sr.get("preset") or DEFAULT_SILENCE_PRESET]
         silence = {k: (sr[k] if sr.get(k) is not None else v) for k, v in base.items()}
-    pitch = comp = None
+    pitch = comp = layers = None
     vf = fx.get("voice_fx")
     if vf:
         p = vf.get("pitch_shift")
@@ -38,11 +38,16 @@ def resolve(fx: dict | None) -> dict[str, Any]:
         if c is not None:
             c = {"ratio": c} if not isinstance(c, dict) else c
             comp = {k: (c[k] if c.get(k) is not None else v) for k, v in COMPRESSOR_DEFAULTS.items()}
-    return {"silence": silence, "pitch": pitch, "compressor": comp}
+        layers = [
+            {"pitch_shift": float(l.get("pitch_shift") if l.get("pitch_shift") is not None else 1.0),
+             "gain": float(l["gain"])}
+            for l in (vf.get("layers") or []) if float(l["gain"]) > 0
+        ] or None
+    return {"silence": silence, "pitch": pitch, "compressor": comp, "layers": layers}
 
 
 def is_active(cfg: dict[str, Any]) -> bool:
-    return bool(cfg["silence"] or cfg["pitch"] or cfg["compressor"])
+    return bool(cfg["silence"] or cfg["pitch"] or cfg["compressor"] or cfg["layers"])
 
 
 # ---------- funções puras ----------
@@ -143,6 +148,26 @@ def voice_filters(pitch: float | None, compressor: dict | None) -> str:
     return ",".join(parts)
 
 
+def voice_graph(pitch: float | None, compressor: dict | None, layers: list[dict], duration_ms: int) -> str:
+    """filter_complex: voz principal (pitch só nela) + camadas (pitch próprio, volume=gain) -> amix -> compressor.
+
+    Cada perna recebe `apad` e o mix é cortado em `duration_ms` (`atrim`): `amix duration=first` encurtava ~30 ms
+    por latência do atempo. `amix normalize=0`: sem limitador, soma acima de 1.0 satura no s16 sem compressor (documentado).
+    """
+    n = len(layers)
+    labels = "".join(f"[s{i}]" for i in range(n + 1))
+    parts = [f"[0:a]asplit={n + 1}{labels}"]
+    parts.append(f"[s0]{pitch_filter(pitch) if pitch else 'anull'},apad[m]")
+    for i, layer in enumerate(layers, start=1):
+        chain = pitch_filter(layer["pitch_shift"]) if abs(layer["pitch_shift"] - 1.0) > 1e-9 else "anull"
+        parts.append(f"[s{i}]{chain},volume={layer['gain']:.4f},apad[l{i}]")
+    mix_in = "[m]" + "".join(f"[l{i}]" for i in range(1, n + 1))
+    parts.append(f"{mix_in}amix=inputs={n + 1}:normalize=0:duration=longest,"
+                 f"atrim=duration={duration_ms / 1000:.3f},asetpts=PTS-STARTPTS"
+                 + (f"[mix];[mix]{compressor_filter(compressor)}[out]" if compressor else "[out]"))
+    return ";".join(parts)
+
+
 # ---------- ffmpeg ----------
 
 
@@ -189,10 +214,15 @@ def remove_silence(src: Path | str, dst: Path | str, dur_ms: int, silence: dict)
     return kept
 
 
-def voice_fx(src: Path | str, dst: Path | str, pitch: float | None, compressor: dict | None) -> None:
-    """Pitch + compressor, saída WAV 48 kHz mono."""
-    _ffmpeg(["-i", str(src), "-af", voice_filters(pitch, compressor), "-ac", "1", "-ar", str(SAMPLE_RATE),
-             "-c:a", "pcm_s16le", str(dst)])
+def voice_fx(src: Path | str, dst: Path | str, pitch: float | None, compressor: dict | None,
+             layers: list[dict] | None = None) -> None:
+    """Pitch + compressor (+ camadas via filter_complex), saída WAV 48 kHz mono."""
+    out = ["-ac", "1", "-ar", str(SAMPLE_RATE), "-c:a", "pcm_s16le", str(dst)]
+    if layers:
+        graph = voice_graph(pitch, compressor, layers, media_probe.duration_ms(src))
+        _ffmpeg(["-i", str(src), "-filter_complex", graph, "-map", "[out]", *out])
+    else:
+        _ffmpeg(["-i", str(src), "-af", voice_filters(pitch, compressor), *out])
 
 
 def to_wav(src: Path | str, dst: Path | str) -> None:
@@ -221,9 +251,9 @@ def process(src: Path, dur_ms: int, cfg: dict[str, Any], fake: bool, src_bytes: 
             cut = Path(tmp) / "cut.wav"
             kept = remove_silence(cur, cut, dur_ms, cfg["silence"])
             cur = cut
-        if cfg["pitch"] or cfg["compressor"]:
+        if cfg["pitch"] or cfg["compressor"] or cfg["layers"]:
             fxp = Path(tmp) / "fx.wav"
-            voice_fx(cur, fxp, cfg["pitch"], cfg["compressor"])
+            voice_fx(cur, fxp, cfg["pitch"], cfg["compressor"], cfg["layers"])
             cur = fxp
         if cur == src:  # nada a fazer além de normalizar o formato
             raise ValueError("process sem passo ativo")
