@@ -24,8 +24,3 @@ export const paths = {
     `${paths.content(slug, uid)}/${part}`,
   publications: (slug: string, query: string) => `/api/brands/${enc(slug)}/publications?${query}`,
 };
-
-/** Chaves do storage podem ter espaço, # ou ?, que quebrariam a URL. */
-export function mediaSrc(url: string): string {
-  return url.startsWith("/storage/") ? encodeURI(url).replace(/#/g, "%23").replace(/\?/g, "%3F") : url;
-}

@@ -10,7 +10,7 @@ export function VideoTab({ slug, content: c }: TabProps) {
   const ratio = c.output ? c.output.width / c.output.height : 9 / 16;
 
   return (
-    <div className="video-layout">
+    <div className={url ? "video-layout" : "video-layout no-media"}>
       <div className="player" style={{ "--ratio": ratio } as React.CSSProperties}>
         {url ? (
           isImage ? <Picture url={url} alt={c.title || "Imagem final"} link /> : <Video url={url} label="Vídeo final" />

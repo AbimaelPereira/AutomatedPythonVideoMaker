@@ -1,4 +1,4 @@
-"""Viewer web somente leitura (viewer/server.py, contrato docs/contracts/2026-12-14-viewer-web.md).
+"""Viewer web somente leitura (viewer/server.py, ver viewer/README.md).
 
 Dados criados na transação de teste (rollback no fim). Marca `default` (seed)."""
 

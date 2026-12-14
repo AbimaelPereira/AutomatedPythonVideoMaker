@@ -273,6 +273,7 @@ button:disabled { cursor: default; }
   .video-layout { grid-template-columns: minmax(0, 1fr); }
   .player { width: min(100%, calc(var(--h) * var(--ratio))); margin: 0 auto; min-width: 0; }
   .narration li { grid-template-columns: minmax(0, 1fr); }
+  .video-layout.no-media .side { order: -1; }
 
   .queue-head, .job-head { display: none; }
   .queue-row { grid-template-columns: 56px minmax(0, 1fr) minmax(0, 1fr); align-items: start; }

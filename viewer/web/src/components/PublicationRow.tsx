@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { mediaSrc } from "../api";
 import { NETWORK, when } from "../format";
 import type { Publication } from "../types";
 import { ErrorText, Status } from "./ui";
@@ -11,7 +10,7 @@ export function publicationTitle(p: Publication) {
 export function PublicationRow({ pub: p, slug }: { pub: Publication; slug: string }) {
   return (
     <li className="queue-row">
-      <span className="queue-thumb">{p.thumb_url && <img src={mediaSrc(p.thumb_url)} alt="" loading="lazy" />}</span>
+      <span className="queue-thumb">{p.thumb_url && <img src={p.thumb_url} alt="" loading="lazy" />}</span>
       <span className="queue-title">
         <strong>{publicationTitle(p)}</strong>
         <span className="links">

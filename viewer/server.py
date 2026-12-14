@@ -1,4 +1,4 @@
-"""Viewer web somente leitura (contrato docs/contracts/2026-12-14-viewer-web.md).
+"""Viewer web somente leitura (ver viewer/README.md).
 
 Rodar da raiz:  uv run --project api python viewer/server.py  ->  http://127.0.0.1:8780
 (`VIEWER_PORT` sobrescreve a porta; o bind é sempre 127.0.0.1.)
@@ -64,7 +64,7 @@ def get_session():
         yield session
 
 
-# ---------- tipos (contrato §6) ----------
+# ---------- tipos (espelhados em web/src/types.ts) ----------
 
 ContentStatusT = Literal["queued", "preparing", "prepared", "awaiting_approval", "rendering", "rendered", "failed"]
 PubStatusT = Literal[

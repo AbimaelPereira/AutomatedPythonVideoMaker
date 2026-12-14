@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
-import { mediaSrc } from "../api";
 import { kindOf } from "../format";
 
 /**
@@ -32,8 +31,8 @@ export function Video({ url, poster, label }: { url: string | null; poster?: str
     <video
       key={src}
       ref={ref}
-      src={mediaSrc(src)}
-      poster={poster ? mediaSrc(poster) : undefined}
+      src={src}
+      poster={poster ? poster : undefined}
       controls
       playsInline
       preload="metadata"
@@ -47,14 +46,14 @@ export function Audio({ url, label, audioRef }: { url: string | null; label: str
   const ref = audioRef ?? own;
   const src = useStableSrc(url, ref);
   if (!src) return null;
-  return <audio key={src} ref={ref} src={mediaSrc(src)} controls preload="metadata" aria-label={label} />;
+  return <audio key={src} ref={ref} src={src} controls preload="metadata" aria-label={label} />;
 }
 
 export function Picture({ url, alt, link = false }: { url: string; alt: string; link?: boolean }) {
-  const img = <img key={url} src={mediaSrc(url)} alt={alt} loading="lazy" />;
+  const img = <img key={url} src={url} alt={alt} loading="lazy" />;
   if (!link) return img;
   return (
-    <a href={mediaSrc(url)} target="_blank" rel="noreferrer" className="picture-link">
+    <a href={url} target="_blank" rel="noreferrer" className="picture-link">
       {img}
     </a>
   );
@@ -66,5 +65,5 @@ export function AnyMedia({ url, label, poster }: { url: string; label: string; p
   if (kind === "video") return <Video url={url} label={label} poster={poster} />;
   if (kind === "audio") return <Audio url={url} label={label} />;
   if (kind === "image") return <Picture url={url} alt={label} link />;
-  return <a href={mediaSrc(url)} target="_blank" rel="noreferrer">Abrir arquivo</a>;
+  return <a href={url} target="_blank" rel="noreferrer">Abrir arquivo</a>;
 }

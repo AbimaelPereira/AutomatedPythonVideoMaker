@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from "react";
 import { Link, useOutletContext } from "react-router-dom";
-import { mediaSrc, paths } from "../api";
+import { paths } from "../api";
 import { Choice, Pager, SearchBox, useFilters } from "../components/filters";
 import { Empty, ErrorText, ProgressBar, Status, Waiting } from "../components/ui";
 import { clock, CONTENT_STATUSES, NETWORK, STATUS, TYPE, when } from "../format";
@@ -65,7 +65,7 @@ function ContentCard({ item: c, slug }: { item: ContentListItem; slug: string })
     <li>
       <Link to={`/m/${slug}/c/${c.uid}/video`} className="card">
         <span className="cover">
-          {c.cover_url ? <img src={mediaSrc(c.cover_url)} alt="" loading="lazy" /> : <span className="cover-none">sem capa</span>}
+          {c.cover_url ? <img src={c.cover_url} alt="" loading="lazy" /> : <span className="cover-none">sem capa</span>}
           {c.type === "video" && c.duration_ms != null && <span className="cover-chip mono">{clock(c.duration_ms)}</span>}
         </span>
         <span className="card-body">

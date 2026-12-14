@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { mediaSrc, paths } from "../../api";
+import { paths } from "../../api";
 import { Audio, Picture, Video } from "../../components/media";
 import { CopyButton, Empty, Waiting } from "../../components/ui";
 import { bytes, sceneNo } from "../../format";
@@ -55,7 +55,7 @@ function Asset({ file: f, base }: { file: AssetFile; base: string }) {
         ) : f.kind === "audio" ? (
           <Audio url={f.url} label={name} />
         ) : (
-          <a href={mediaSrc(f.url)} target="_blank" rel="noreferrer">Abrir {KINDS[f.kind]}</a>
+          <a href={f.url} target="_blank" rel="noreferrer">Abrir {KINDS[f.kind]}</a>
         )}
       </div>
       <CopyButton value={f.key} label={<span className="mono">{name}</span>} className="key" />

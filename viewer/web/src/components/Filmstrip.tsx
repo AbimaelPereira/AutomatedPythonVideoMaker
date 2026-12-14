@@ -1,5 +1,4 @@
 import { Link } from "react-router-dom";
-import { mediaSrc } from "../api";
 import { clock, sceneNo, STATUS } from "../format";
 import type { Scene } from "../types";
 
@@ -27,7 +26,7 @@ export function Filmstrip({ scenes, base, current }: { scenes: Scene[]; base: st
                 aria-label={title}
                 title={title}
               >
-                {s.thumb_url && <span className="frame-art" style={{ backgroundImage: `url("${mediaSrc(s.thumb_url)}")` }} />}
+                {s.thumb_url && <span className="frame-art" style={{ backgroundImage: `url("${s.thumb_url}")` }} />}
                 <span className="frame-no">{sceneNo(s.position)}</span>
               </Link>
               <span className="timecode" aria-hidden="true">{clock(at)}</span>
