@@ -2,7 +2,7 @@ import { useCallback, useEffect } from "react";
 import { Link, useOutletContext } from "react-router-dom";
 import { paths } from "../api";
 import { Choice, Pager, SearchBox, useFilters } from "../components/filters";
-import { Empty, ErrorText, ProgressBar, Status, Waiting } from "../components/ui";
+import { Empty, ErrorText, Missing, PageTitle, ProgressBar, Status, Waiting } from "../components/ui";
 import { clock, CONTENT_STATUSES, NETWORK, STATUS, TYPE, when, kindOf } from "../format";
 import { usePoll } from "../hooks";
 import type { Brand, ContentList, ContentListItem } from "../types";
@@ -29,13 +29,10 @@ export function ContentListPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <h1>Conteúdos</h1>
-        {data && <span className="count mono">{data.total}</span>}
-      </div>
-      <div className="toolbar">
+      <PageTitle title="Conteúdos" total={data?.total} />
+      <div className="mb-5 flex flex-wrap gap-2.5">
         <SearchBox value={q} onChange={search} label="Buscar por título ou UID" />
-        <select className="field" value={status} aria-label="Status" onChange={(e) => set("status", e.target.value)}>
+        <select className="control" value={status} aria-label="Status" onChange={(e) => set("status", e.target.value)}>
           <option value="">Todos os status</option>
           {CONTENT_STATUSES.map((s) => (
             <option key={s} value={s}>{STATUS[s][0]}</option>
@@ -49,7 +46,9 @@ export function ContentListPage() {
       ) : !data.items.length ? (
         <Empty title="Nenhum conteúdo aqui">{q || status || type ? "Ajuste a busca ou os filtros." : "Quando um conteúdo for criado, ele aparece sozinho."}</Empty>
       ) : (
-        <ul className={`card-grid${stale ? " is-stale" : ""}`}>
+        <ul
+          className={`grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(215px,1fr))] sm:gap-4 ${stale ? "opacity-55 transition-opacity delay-200" : ""}`}
+        >
           {data.items.map((c) => (
             <ContentCard key={c.uid} item={c} slug={brand.slug} />
           ))}
@@ -62,33 +61,40 @@ export function ContentListPage() {
 
 function ContentCard({ item: c, slug }: { item: ContentListItem; slug: string }) {
   return (
-    <li>
-      <Link to={`/m/${slug}/c/${c.uid}/video`} className="card">
-        <span className="cover">
+    <li className="min-w-0">
+      <Link
+        to={`/m/${slug}/c/${c.uid}/video`}
+        className="flex h-full flex-col overflow-hidden rounded-xl border border-line bg-surface no-underline transition hover:-translate-y-0.5 hover:border-edge hover:shadow-lg"
+      >
+        <span className="relative grid aspect-[4/5] place-items-center bg-stage">
           {!c.cover_url ? (
-            <span className="cover-none">sem capa</span>
+            <Missing>sem capa</Missing>
           ) : kindOf(c.cover_url) === "video" ? (
-            <video src={`${c.cover_url}#t=0.5`} preload="metadata" muted playsInline />
+            <video src={`${c.cover_url}#t=0.5`} preload="metadata" muted playsInline className="absolute inset-0 size-full object-contain" />
           ) : (
-            <img src={c.cover_url} alt="" loading="lazy" />
+            <img src={c.cover_url} alt="" loading="lazy" className="absolute inset-0 size-full object-contain" />
           )}
-          {c.type === "video" && c.duration_ms != null && <span className="cover-chip mono">{clock(c.duration_ms)}</span>}
+          {c.type === "video" && c.duration_ms != null && (
+            <span className="num absolute right-2 bottom-2 rounded bg-black/80 px-1.5 py-px text-white">{clock(c.duration_ms)}</span>
+          )}
         </span>
-        <span className="card-body">
-          <strong className="card-title">{c.title || "Sem título"}</strong>
+        <span className="flex min-w-0 flex-col gap-1 p-2.5 sm:p-3">
+          <strong className="line-clamp-2 leading-snug font-semibold wrap-anywhere">{c.title || "Sem título"}</strong>
           <span className="meta">
             {TYPE[c.type]} · {c.scene_count} {c.scene_count === 1 ? "cena" : "cenas"}
             {c.children_count > 0 && ` · ${c.children_count} thumb${c.children_count > 1 ? "s" : ""}`}
           </span>
-          <span className="meta mono">{when(c.created_at)}</span>
-          <span className="chips">
+          <span className="num text-muted">{when(c.created_at)}</span>
+          <span className="mt-1 flex flex-wrap gap-x-3 gap-y-1">
             <Status status={c.status} />
             {c.publications.map((p, i) => (
               <Status key={`${p.network}-${i}`} status={p.status} prefix={NETWORK[p.network]} />
             ))}
           </span>
           {c.in_progress && <ProgressBar progress={c.progress} busy />}
-          {c.status === "failed" && <ErrorText>{c.error && c.error.length > 120 ? `${c.error.slice(0, 120)}…` : c.error}</ErrorText>}
+          {c.status === "failed" && (
+            <ErrorText className="max-h-16 overflow-hidden">{c.error && c.error.length > 120 ? `${c.error.slice(0, 120)}…` : c.error}</ErrorText>
+          )}
         </span>
       </Link>
     </li>

@@ -1,40 +1,54 @@
-import { useEffect, type CSSProperties } from "react";
-import { Link, Outlet, useParams } from "react-router-dom";
+import { useEffect } from "react";
+import { Link, Navigate, Outlet, useMatch, useParams } from "react-router-dom";
 import { paths } from "../api";
 import { TopBar } from "../components/TopBar";
 import { Empty, Waiting } from "../components/ui";
 import { usePoll } from "../hooks";
+import { accentVars } from "../accent";
 import type { Brand } from "../types";
-import { LAST_BRAND } from "./BrandsPage";
+
+const LAST_BRAND = "viewer:ultima-marca";
+
+/** "/": a última marca usada; sem ela, a primeira que não seja de teste. */
+export function HomeRedirect() {
+  const { data, error, offline } = usePoll<Brand[]>(paths.brands());
+  const last = localStorage.getItem(LAST_BRAND);
+  const brand = data?.find((b) => b.slug === last) ?? data?.find((b) => !b.is_test) ?? data?.[0];
+  if (brand) return <Navigate to={`/m/${brand.slug}`} replace />;
+  return (
+    <main className="page">
+      {data ? <Empty title="Nenhuma marca ativa">Ative uma marca no banco para vê-la aqui.</Empty> : <Waiting offline={offline} error={error} />}
+    </main>
+  );
+}
 
 export function BrandLayout() {
   const { slug = "" } = useParams();
   const { data, error, offline } = usePoll<Brand[]>(paths.brands());
   const brand = data?.find((b) => b.slug === slug);
-
+  const inContent = useMatch("/m/:slug/c/*") != null;
   useEffect(() => {
     if (brand) localStorage.setItem(LAST_BRAND, brand.slug);
   }, [brand?.slug]);
 
   if (!brand) {
     return (
-      <>
-        <TopBar />
-        <main className="page">
-          {data ? (
-            <Empty title="Marca não encontrada">
-              <Link to="/">Voltar às marcas</Link>
-            </Empty>
-          ) : (
-            <Waiting offline={offline} error={error} />
-          )}
-        </main>
-      </>
+      <main className="page">
+        {data ? (
+          <Empty title="Marca não encontrada">
+            <Link to="/" className="link">Ir para os conteúdos</Link>
+          </Empty>
+        ) : (
+          <Waiting offline={offline} error={error} />
+        )}
+      </main>
     );
   }
+
   return (
-    <div className="brand-scope" style={{ "--accent": brand.colors.accent, "--on-accent": brand.colors.on_accent } as CSSProperties}>
-      <TopBar brand={brand} />
+    <div className="brand-scope" style={accentVars(brand.colors)}>
+      {/* no conteúdo a barra rola junto: só o cabeçalho do vídeo fica fixo */}
+      <TopBar brand={brand} brands={data!} sticky={!inContent} />
       <Outlet key={slug} context={brand} />
     </div>
   );

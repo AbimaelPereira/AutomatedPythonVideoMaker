@@ -71,7 +71,7 @@ function Content({ uid }: { uid: string }) {
     return (
       <main className="page">
         <Waiting offline={offline} error={error} />
-        <p><Link to={`/m/${brand.slug}`}>Voltar aos conteúdos</Link></p>
+        <p className="mt-3"><Link to={`/m/${brand.slug}`} className="link">Voltar aos conteúdos</Link></p>
       </main>
     );
   }
@@ -81,32 +81,54 @@ function Content({ uid }: { uid: string }) {
 
   return (
     <>
-      <div className="content-head" ref={headRef}>
-        <div className="content-head-in">
-          <div className="title-row">
-            <Link to={`/m/${brand.slug}`} className="back" aria-label="Voltar aos conteúdos" title="Voltar aos conteúdos">←</Link>
-            <h1>{c.title || "Sem título"}</h1>
-          </div>
-          <div className="head-meta">
-            <Status status={c.status} />
-            <span className="meta">
+      <div className="sticky top-0 z-10 border-b border-line bg-surface" ref={headRef}>
+        <div className="mx-auto max-w-7xl px-3 sm:px-5">
+          <div className="flex h-10 min-w-0 items-center gap-2 sm:gap-3">
+            <Link
+              to={`/m/${brand.slug}`}
+              className="grid size-7 flex-none place-items-center rounded-md border border-line no-underline hover:bg-soft"
+              aria-label="Voltar aos conteúdos"
+              title="Voltar aos conteúdos"
+            >
+              ←
+            </Link>
+            <h1 className="min-w-0 flex-1 truncate text-lg font-bold" title={c.title || undefined}>{c.title || "Sem título"}</h1>
+            <Status status={c.status} compact />
+            <span className="meta whitespace-nowrap max-md:hidden">
               {TYPE[c.type]}
               {c.duration_ms != null && c.type === "video" && ` · ${clock(c.duration_ms)}`}
             </span>
-            <ProgressBar progress={c.progress} busy={c.in_progress} />
-            <CopyButton value={c.uid} label={<span className="mono">{c.uid}</span>} className="uid" />
+            {(c.in_progress || c.progress.done < c.progress.total) && <ProgressBar progress={c.progress} busy={c.in_progress} />}
+            <CopyButton
+              value={c.uid}
+              className="flex-none"
+              label={
+                <>
+                  <span className="num max-lg:hidden">{c.uid}</span>
+                  <span className="num lg:hidden">UID</span>
+                </>
+              }
+            />
           </div>
           <Filmstrip scenes={c.scenes} base={base} current={current} />
-          <nav className="tabs" aria-label="Partes do conteúdo" ref={tabsRef}>
+          <nav className="relative flex gap-4 overflow-x-auto [scrollbar-width:none] sm:gap-6" aria-label="Partes do conteúdo" ref={tabsRef}>
             {TABS.map(([id, label]) => (
-              <NavLink key={id} to={`${base}/${id}`}>
+              <NavLink
+                key={id}
+                to={`${base}/${id}`}
+                className={({ isActive }) =>
+                  `border-y-[3px] border-transparent px-0.5 py-1 text-sm font-semibold whitespace-nowrap no-underline -outline-offset-2 ${
+                    isActive ? "border-b-ink text-fg" : "text-muted hover:text-fg"
+                  }`
+                }
+              >
                 {label}
               </NavLink>
             ))}
           </nav>
         </div>
       </div>
-      <main className="page content-body">
+      <main className="page space-y-5 sm:pt-5">
         {tab === "video" && <VideoTab {...props} />}
         {tab === "cenas" && <ScenesTab {...props} />}
         {tab === "narracao" && <NarrationTab {...props} />}

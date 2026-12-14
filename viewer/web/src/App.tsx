@@ -1,7 +1,6 @@
 import { useEffect } from "react";
-import { Link, Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { BrandLayout } from "./pages/BrandLayout";
-import { BrandsPage } from "./pages/BrandsPage";
+import { Link, Route, Routes, Navigate, useLocation } from "react-router-dom";
+import { BrandLayout, HomeRedirect } from "./pages/BrandLayout";
 import { ContentListPage } from "./pages/ContentListPage";
 import { PublicationsPage } from "./pages/PublicationsPage";
 import { ContentPage } from "./pages/content/ContentPage";
@@ -23,7 +22,7 @@ export function App() {
     <>
       <ScrollOnPageChange />
       <Routes>
-        <Route path="/" element={<BrandsPage />} />
+        <Route path="/" element={<HomeRedirect />} />
         <Route path="/m/:slug" element={<BrandLayout />}>
           <Route index element={<ContentListPage />} />
           <Route path="publicacoes" element={<PublicationsPage />} />
@@ -35,7 +34,7 @@ export function App() {
           element={
             <main className="page">
               <Empty title="Página não encontrada">
-                <Link to="/">Voltar às marcas</Link>
+                <Link to="/" className="link">Ir para os conteúdos</Link>
               </Empty>
             </main>
           }

@@ -53,7 +53,7 @@ export function Picture({ url, alt, link = false }: { url: string; alt: string; 
   const img = <img key={url} src={url} alt={alt} loading="lazy" />;
   if (!link) return img;
   return (
-    <a href={url} target="_blank" rel="noreferrer" className="picture-link">
+    <a href={url} target="_blank" rel="noreferrer" className="block">
       {img}
     </a>
   );
@@ -65,5 +65,5 @@ export function AnyMedia({ url, label, poster }: { url: string; label: string; p
   if (kind === "video") return <Video url={url} label={label} poster={poster} />;
   if (kind === "audio") return <Audio url={url} label={label} />;
   if (kind === "image") return <Picture url={url} alt={label} link />;
-  return <a href={url} target="_blank" rel="noreferrer">Abrir arquivo</a>;
+  return <a href={url} target="_blank" rel="noreferrer" className="link">Abrir arquivo</a>;
 }

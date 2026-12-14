@@ -2,8 +2,8 @@ import { useEffect } from "react";
 import { useOutletContext } from "react-router-dom";
 import { paths } from "../api";
 import { Choice, Pager, useFilters } from "../components/filters";
-import { PublicationRow } from "../components/PublicationRow";
-import { Empty, Waiting } from "../components/ui";
+import { PublicationRow, QUEUE_GRID } from "../components/PublicationRow";
+import { Empty, PageTitle, Waiting } from "../components/ui";
 import { PUB_STATUSES, STATUS } from "../format";
 import { usePoll } from "../hooks";
 import type { Brand, PublicationList } from "../types";
@@ -26,13 +26,10 @@ export function PublicationsPage() {
 
   return (
     <main className="page">
-      <div className="page-head">
-        <h1>Publicações</h1>
-        {data && <span className="count mono">{data.total}</span>}
-      </div>
-      <div className="toolbar">
+      <PageTitle title="Publicações" total={data?.total} />
+      <div className="mb-5 flex flex-wrap gap-2.5">
         <Choice label="Rede" value={network} onChange={(v) => set("network", v)} options={[["youtube", "YouTube"], ["instagram", "Instagram"]]} />
-        <select className="field" value={status} aria-label="Status" onChange={(e) => set("status", e.target.value)}>
+        <select className="control" value={status} aria-label="Status" onChange={(e) => set("status", e.target.value)}>
           <option value="">Todos os status</option>
           {PUB_STATUSES.map((s) => (
             <option key={s} value={s}>{STATUS[s][0]}</option>
@@ -45,8 +42,8 @@ export function PublicationsPage() {
       ) : !data.items.length ? (
         <Empty title="Nenhuma publicação aqui">{network || status ? "Ajuste os filtros." : "Publicações agendadas ou enviadas aparecem nesta fila."}</Empty>
       ) : (
-        <div className={`queue${stale ? " is-stale" : ""}`}>
-          <div className="queue-head" aria-hidden="true">
+        <div className={`rounded-xl border border-line bg-surface ${stale ? "opacity-55 transition-opacity delay-200" : ""}`}>
+          <div className={`${QUEUE_GRID} border-b border-line px-4 py-3 text-[12.5px] text-muted max-[900px]:hidden`} aria-hidden="true">
             <span />
             <span>Título</span>
             <span>Destino</span>
@@ -54,7 +51,7 @@ export function PublicationsPage() {
             <span>Publicado</span>
             <span>Status</span>
           </div>
-          <ul>
+          <ul className="divide-y divide-line">
             {data.items.map((p) => (
               <PublicationRow key={`${p.network}-${p.uid}`} pub={p} slug={brand.slug} />
             ))}

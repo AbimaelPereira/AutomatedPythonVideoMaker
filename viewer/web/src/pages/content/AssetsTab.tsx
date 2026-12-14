@@ -1,7 +1,7 @@
 import { Link } from "react-router-dom";
 import { paths } from "../../api";
 import { Audio, Picture, Video } from "../../components/media";
-import { CopyButton, Empty, Waiting } from "../../components/ui";
+import { CopyButton, Empty, Missing, Waiting } from "../../components/ui";
 import { bytes, sceneNo } from "../../format";
 import { useVersioned } from "../../hooks";
 import type { AssetFile } from "../../types";
@@ -20,16 +20,16 @@ export function AssetsTab({ slug, uid, content }: TabProps) {
   if (!data.files.length) return <Empty title="Nenhum arquivo ainda">Os assets aparecem depois do preparo.</Empty>;
 
   return (
-    <>
+    <div className="space-y-7">
       {ORIGINS.map(([origin, title]) => {
         const files = data.files.filter((f) => f.origin === origin);
         if (!files.length) return null;
         return (
-          <section key={origin} className="group">
-            <h2>
-              {title} <span className="count mono">{files.length}</span>
+          <section key={origin}>
+            <h2 className="mb-2.5">
+              {title} <span className="num text-muted">{files.length}</span>
             </h2>
-            <ul className="asset-grid">
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,210px),1fr))] items-start gap-3.5">
               {files.map((f) => (
                 <Asset key={f.key} file={f} base={`/m/${slug}/c/${uid}`} />
               ))}
@@ -37,17 +37,21 @@ export function AssetsTab({ slug, uid, content }: TabProps) {
           </section>
         );
       })}
-    </>
+    </div>
   );
 }
 
 function Asset({ file: f, base }: { file: AssetFile; base: string }) {
   const name = f.key.split("/").pop()!;
   return (
-    <li className="asset">
-      <div className={`asset-view asset-${f.kind}`}>
+    <li className="flex min-w-0 flex-col gap-1.5 rounded-xl border border-line bg-surface p-2.5">
+      <div
+        className={`grid h-45 grid-cols-1 place-items-center overflow-hidden rounded-md [&_a]:w-full [&_img]:h-45 [&_img]:w-full [&_img]:object-contain [&_video]:h-45 [&_video]:w-full [&_video]:object-contain ${
+          f.kind === "image" || f.kind === "video" ? "bg-stage" : "bg-soft"
+        } ${f.kind === "audio" ? "px-2" : ""}`}
+      >
         {!f.url ? (
-          <span className="cover-none">arquivo ausente</span>
+          <Missing>arquivo ausente</Missing>
         ) : f.kind === "image" ? (
           <Picture url={f.url} alt={name} link />
         ) : f.kind === "video" ? (
@@ -55,18 +59,18 @@ function Asset({ file: f, base }: { file: AssetFile; base: string }) {
         ) : f.kind === "audio" ? (
           <Audio url={f.url} label={name} />
         ) : (
-          <a href={f.url} target="_blank" rel="noreferrer">Abrir {KINDS[f.kind]}</a>
+          <a href={f.url} target="_blank" rel="noreferrer" className="link !w-auto">Abrir {KINDS[f.kind]}</a>
         )}
       </div>
-      <CopyButton value={f.key} label={<span className="mono">{name}</span>} className="key" />
+      <CopyButton value={f.key} label={<span className="num">{name}</span>} className="justify-between self-stretch" />
       <span className="meta">
         {KINDS[f.kind]} · {bytes(f.size_bytes)}
       </span>
       {f.used_by.length > 0 && (
-        <span className="used-by">
+        <span className="flex flex-wrap items-center gap-1.5">
           <span className="meta">Cenas</span>
           {f.used_by.map((n) => (
-            <Link key={n} to={{ pathname: `${base}/cenas`, hash: `#cena-${sceneNo(n)}` }} className="mono">
+            <Link key={n} to={{ pathname: `${base}/cenas`, hash: `#cena-${sceneNo(n)}` }} className="num rounded border border-line px-1.5 no-underline hover:border-edge hover:bg-soft">
               {sceneNo(n)}
             </Link>
           ))}

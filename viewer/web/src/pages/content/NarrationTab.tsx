@@ -15,7 +15,7 @@ export function NarrationTab({ slug, uid, content }: TabProps) {
   return (
     <>
       <section className="panel">
-        <h2>Legenda</h2>
+        <h2 className="mb-2.5">Legenda</h2>
         {sub ? (
           <Facts
             items={[
@@ -31,7 +31,7 @@ export function NarrationTab({ slug, uid, content }: TabProps) {
       {!data.scenes.length ? (
         <Empty title="Sem cenas ainda" />
       ) : (
-        <ul className="narration">
+        <ul className="divide-y divide-line rounded-xl border border-line bg-surface">
           {data.scenes.map((s) => (
             <NarrationRow key={s.position} scene={s} />
           ))}
@@ -94,8 +94,8 @@ function NarrationRow({ scene: s }: { scene: NarrationScene }) {
   };
 
   return (
-    <li ref={box}>
-      <div className="narration-side">
+    <li ref={box} className="grid grid-cols-1 gap-x-7 gap-y-3.5 p-4 min-[900px]:grid-cols-[300px_minmax(0,1fr)]">
+      <div className="flex min-w-0 flex-col gap-2">
         <h2>Cena {sceneNo(s.position)}</h2>
         <span className="meta">
           {clock(s.duration_ms)}
@@ -103,11 +103,13 @@ function NarrationRow({ scene: s }: { scene: NarrationScene }) {
         </span>
         {s.audio_url ? <Audio url={s.audio_url} label={`Narração da cena ${s.position}`} audioRef={audio} /> : <span className="meta">Sem áudio</span>}
       </div>
-      <p className="script">
+      <p className="max-w-[62ch] text-lg/[1.85] wrap-anywhere">
         {s.words.length ? (
           s.words.map((w, i) => (
             <span key={`${i}-${w.start_ms}`}>
-              <button type="button" className={i === active ? "is-now" : undefined} disabled={!s.audio_url} onClick={() => seek(w.start_ms)}>
+              <button
+                type="button"
+                className={`rounded px-0.5 ${i === active ? "bg-accent text-on-accent" : "enabled:hover:bg-soft"}`} disabled={!s.audio_url} onClick={() => seek(w.start_ms)}>
                 {w.word.trim()}
               </button>{" "}
             </span>

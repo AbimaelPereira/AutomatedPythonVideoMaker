@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { AnyMedia, Picture } from "../../components/media";
-import { Empty, ErrorText, Facts, Status } from "../../components/ui";
+import { Empty, ErrorText, Facts, Missing, Status } from "../../components/ui";
 import { clock, elapsed, kindOf, sceneNo, when } from "../../format";
 import type { Scene } from "../../types";
 import type { TabProps } from "./ContentPage";
@@ -16,7 +16,7 @@ export function ScenesTab({ content }: TabProps) {
 
   if (!content.scenes.length) return <Empty title="Sem cenas ainda" />;
   return (
-    <ul className="scene-grid">
+    <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,300px),1fr))] items-start gap-4">
       {content.scenes.map((s) => (
         <SceneCard key={s.position} scene={s} />
       ))}
@@ -32,21 +32,24 @@ function SceneCard({ scene: s }: { scene: Scene }) {
   const strip = s.output_url || previews.length > 1 ? previews : [];
 
   return (
-    <li id={`cena-${no}`} className="scene">
-      <header>
+    <li
+      id={`cena-${no}`}
+      className="flex min-w-0 scroll-mt-[calc(var(--head-h)+12px)] flex-col gap-3 rounded-xl border border-line bg-surface p-3.5 target:border-fg target:ring-1 target:ring-fg"
+    >
+      <header className="flex items-center gap-2.5">
         <h2>Cena {no}</h2>
         {s.chapter != null && <span className="meta">Capítulo {s.chapter}</span>}
-        <Status status={s.status} />
+        <span className="ml-auto"><Status status={s.status} /></span>
       </header>
-      <div className="scene-media">
+      <div className="grid h-85 grid-cols-1 place-items-center overflow-hidden rounded-lg bg-stage [&_a]:w-full [&_img]:h-85 [&_img]:w-full [&_img]:object-contain [&_video]:h-85 [&_video]:w-full [&_video]:object-contain">
         {main ? (
           <AnyMedia url={main} label={`Cena ${no}`} poster={s.thumb_url && kindOf(main) === "video" ? s.thumb_url : null} />
         ) : (
-          <span className="cover-none">{s.in_progress ? "em produção" : "sem arquivo"}</span>
+          <Missing>{s.in_progress ? "em produção" : "sem arquivo"}</Missing>
         )}
       </div>
       {strip.length > 0 && (
-        <div className="previews" aria-label="Prévias">
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [&_a]:flex-none [&_img]:h-18 [&_img]:w-auto [&_img]:max-w-none [&_img]:rounded [&_img]:bg-stage" aria-label="Prévias">
           {strip.map((u, i) => (
             <Picture key={u} url={u} alt={`Prévia ${i + 1} da cena ${no}`} link />
           ))}

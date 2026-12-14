@@ -12,7 +12,13 @@ export function ThemeToggle() {
   };
 
   return (
-    <button type="button" className="theme-toggle" onClick={toggle} aria-label={label} title={label}>
+    <button
+      type="button"
+      className="grid size-9 flex-none place-items-center rounded-lg border border-line text-muted hover:bg-soft hover:text-fg"
+      onClick={toggle}
+      aria-label={label}
+      title={label}
+    >
       {dark ? "☀" : "☾"}
     </button>
   );
