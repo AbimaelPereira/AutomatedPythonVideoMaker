@@ -6,10 +6,6 @@ export class HttpError extends Error {
 
 /** GET que devolve o corpo como texto, para comparar respostas sem refazer a árvore. */
 export async function getText(path: string, signal?: AbortSignal): Promise<string> {
-  if (import.meta.env.VITE_MOCK) {
-    const { mockGet } = await import("./mocks");
-    return mockGet(path);
-  }
   const res = await fetch(path, { signal, headers: { Accept: "application/json" } });
   if (!res.ok) {
     const detail = await res.json().then((b) => b?.detail).catch(() => null);
