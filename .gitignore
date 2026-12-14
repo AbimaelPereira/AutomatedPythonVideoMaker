@@ -56,3 +56,7 @@ storage/*
 /.claude/worktrees
 /database/backups
 templates/out/
+
+# Viewer
+viewer/web/node_modules/
+viewer/web/dist/

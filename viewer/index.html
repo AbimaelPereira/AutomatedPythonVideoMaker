@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="bg-zinc-950">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conteúdos</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="text-zinc-200 font-sans antialiased">
+<header class="sticky top-0 z-20 bg-zinc-950/90 backdrop-blur border-b border-zinc-800">
+  <div class="max-w-7xl mx-auto px-5 py-4 flex flex-wrap items-center gap-3">
+    <h1 class="text-lg font-semibold tracking-tight mr-auto">Conteúdos <span id="count" class="text-zinc-500 font-normal"></span></h1>
+    <input id="q" placeholder="Buscar id, título, marca…" class="bg-zinc-900 border border-zinc-800 rounded-lg px-3 py-1.5 text-sm w-64 focus:outline-none focus:border-zinc-600">
+    <select id="fStatus" class="bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1.5 text-sm"></select>
+    <select id="fType" class="bg-zinc-900 border border-zinc-800 rounded-lg px-2 py-1.5 text-sm"></select>
+    <button id="copyMarked" class="text-sm px-3 py-1.5 rounded-lg bg-zinc-800 hover:bg-zinc-700 hidden">Copiar marcados</button>
+  </div>
+</header>
+
+<main id="grid" class="max-w-7xl mx-auto px-5 py-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4"></main>
+
+<div id="modal" class="fixed inset-0 z-30 hidden bg-black/85 backdrop-blur-sm overflow-y-auto" onclick="if(event.target===this)closeModal()">
+  <div class="max-w-6xl mx-auto my-8 bg-zinc-900 rounded-2xl border border-zinc-800 p-6" id="modalBody"></div>
+</div>
+
+<div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 z-40 bg-emerald-600 text-white text-sm px-4 py-2 rounded-lg opacity-0 transition-opacity pointer-events-none"></div>
+
+<script>
+const S = k => '/storage/' + k;
+const isVid = k => /\.(mp4|webm|mov)$/i.test(k);
+const isAud = k => /\.(mp3|wav|m4a)$/i.test(k);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const statusColor = s => ({rendered:'bg-emerald-500/15 text-emerald-300', approved:'bg-sky-500/15 text-sky-300',
+  previewed:'bg-amber-500/15 text-amber-300', awaiting_approval:'bg-amber-500/15 text-amber-300',
+  failed:'bg-rose-500/15 text-rose-300'}[s] || 'bg-zinc-700/40 text-zinc-300');
+
+let DATA = [];
+const marks = JSON.parse(localStorage.getItem('marks') || '{}'); // uid -> 'up' | 'down'
+
+function media(k, cls='') {
+  if (isVid(k)) return `<video src="${S(k)}" class="${cls}" controls preload="metadata" muted playsinline></video>`;
+  if (isAud(k)) return `<audio src="${S(k)}" controls class="w-full"></audio>`;
+  return `<img src="${S(k)}" class="${cls}" loading="lazy">`;
+}
+
+// Mídia principal de um conteúdo: final > output da 1ª cena > 1º preview > 1º arquivo
+function cover(c) {
+  const sc = c.scenes?.[0] || {};
+  return c.output_key || c.video_key || sc.output_key || sc.preview_key || sc.preview_keys?.[0] || c.files?.find(f => !isAud(f));
+}
+
+function copy(t, msg='Copiado: ' + t) {
+  navigator.clipboard.writeText(t);
+  const el = document.getElementById('toast'); el.textContent = msg;
+  el.style.opacity = 1; clearTimeout(el._t); el._t = setTimeout(() => el.style.opacity = 0, 1400);
+}
+
+function mark(uid, v) {
+  marks[uid] === v ? delete marks[uid] : marks[uid] = v;
+  localStorage.setItem('marks', JSON.stringify(marks)); render();
+  if (!document.getElementById('modal').classList.contains('hidden')) openModal(uid);
+}
+
+function markBtns(uid) {
+  const m = marks[uid];
+  return `<button title="Gostei" onclick="event.stopPropagation();mark('${uid}','up')" class="px-2 py-1 rounded-md ${m==='up'?'bg-emerald-600 text-white':'bg-zinc-800 hover:bg-zinc-700'}">👍</button>
+          <button title="Não gostei" onclick="event.stopPropagation();mark('${uid}','down')" class="px-2 py-1 rounded-md ${m==='down'?'bg-rose-600 text-white':'bg-zinc-800 hover:bg-zinc-700'}">👎</button>`;
+}
+
+function filtered() {
+  const q = document.getElementById('q').value.toLowerCase();
+  const fs = document.getElementById('fStatus').value, ft = document.getElementById('fType').value;
+  return DATA.filter(c => (!fs || c.status === fs) && (!ft || c.type === ft) &&
+    (!q || [c.uid, c.title, c.brand].join(' ').toLowerCase().includes(q)));
+}
+
+function render() {
+  const list = filtered();
+  document.getElementById('count').textContent = `· ${list.length}`;
+  const nMarks = Object.keys(marks).length;
+  const cm = document.getElementById('copyMarked');
+  cm.classList.toggle('hidden', !nMarks); cm.textContent = `Copiar marcados (${nMarks})`;
+  document.getElementById('grid').innerHTML = list.map(c => {
+    const cv = cover(c), nPrev = (c.scenes||[]).reduce((n,s) => n + (s.preview_keys?.length || (s.preview_key?1:0)), 0);
+    return `<article onclick="openModal('${c.uid}')" class="group cursor-pointer bg-zinc-900 rounded-xl border ${marks[c.uid]==='up'?'border-emerald-600':marks[c.uid]==='down'?'border-rose-700':'border-zinc-800'} overflow-hidden hover:border-zinc-600 transition">
+      <div class="aspect-[9/12] bg-black flex items-center justify-center overflow-hidden">
+        ${cv ? (isVid(cv) ? `<video src="${S(cv)}#t=0.5" class="w-full h-full object-contain" preload="metadata" muted></video>` : `<img src="${S(cv)}" class="w-full h-full object-contain group-hover:scale-[1.02] transition" loading="lazy">`)
+             : '<span class="text-zinc-600 text-sm">sem mídia</span>'}
+      </div>
+      <div class="p-3 space-y-2">
+        <div class="flex items-center gap-2 text-xs">
+          <span class="px-2 py-0.5 rounded-full ${statusColor(c.status)}">${esc(c.status)}</span>
+          ${c.type ? `<span class="text-zinc-500">${esc(c.type)}</span>` : ''}
+          <span class="text-zinc-500">${c.scenes?.length||0} cena(s)${nPrev ? ` · ${nPrev} preview(s)` : ''}</span>
+        </div>
+        ${c.title ? `<p class="text-sm line-clamp-2">${esc(c.title)}</p>` : ''}
+        <div class="flex items-center gap-1.5">
+          <button onclick="event.stopPropagation();copy('${c.uid}')" class="font-mono text-[11px] text-zinc-400 hover:text-white bg-zinc-800/60 hover:bg-zinc-700 px-2 py-1 rounded-md truncate mr-auto" title="Copiar ID">${c.uid} ⧉</button>
+          ${markBtns(c.uid)}
+        </div>
+      </div>
+    </article>`;
+  }).join('') || '<p class="text-zinc-500 col-span-full text-center py-20">Nada aqui.</p>';
+}
+
+function block(title, keys) {
+  if (!keys.length) return '';
+  return `<section class="mt-5"><h3 class="text-sm text-zinc-400 mb-2">${title}</h3>
+    <div class="grid gap-3 grid-cols-2 md:grid-cols-3 lg:grid-cols-4">${keys.map(k => `
+      <figure class="bg-black rounded-lg overflow-hidden border border-zinc-800">
+        ${media(k, 'w-full max-h-[60vh] object-contain')}
+        <figcaption class="text-[10px] font-mono text-zinc-500 px-2 py-1 truncate cursor-pointer hover:text-zinc-300" onclick="copy('${k}')" title="${k}">${k.split('/').slice(2).join('/')}</figcaption>
+      </figure>`).join('')}</div></section>`;
+}
+
+function openModal(uid) {
+  const c = DATA.find(x => x.uid === uid); if (!c) return;
+  const used = new Set();
+  let html = `<div class="flex flex-wrap items-center gap-3">
+      <h2 class="text-xl font-semibold mr-auto">${esc(c.title || 'Sem título')}</h2>
+      ${markBtns(uid)}
+      <button onclick="copy('${uid}')" class="font-mono text-sm bg-zinc-800 hover:bg-zinc-700 px-3 py-1.5 rounded-lg">${uid} ⧉</button>
+      <button onclick="closeModal()" class="text-zinc-400 hover:text-white text-2xl leading-none px-2">×</button></div>
+    <div class="flex flex-wrap gap-2 text-xs mt-2">
+      <span class="px-2 py-0.5 rounded-full ${statusColor(c.status)}">${esc(c.status)}</span>
+      ${['type','brand','preview_mode','created_at'].filter(k => c[k]).map(k => `<span class="text-zinc-500">${k}: ${esc(c[k])}</span>`).join('')}
+    </div>
+    ${c.error ? `<pre class="mt-3 text-xs text-rose-300 bg-rose-950/40 p-3 rounded-lg whitespace-pre-wrap">${esc(c.error)}</pre>` : ''}`;
+  const finals = [c.output_key, c.video_key, c.audio_key].filter(Boolean);
+  finals.forEach(k => used.add(k));
+  html += block('Final', finals);
+  (c.scenes || []).forEach(s => {
+    const prevs = [...new Set([...(s.preview_keys || []), s.preview_key].filter(Boolean))];
+    const outs = s.output_key ? [s.output_key] : [];
+    [...prevs, ...outs].forEach(k => used.add(k));
+    html += `<div class="mt-6 pt-4 border-t border-zinc-800"><div class="flex gap-2 items-center text-sm">
+      <span class="font-semibold">Cena ${s.position}</span><span class="px-2 py-0.5 rounded-full text-xs ${statusColor(s.status)}">${esc(s.status)}</span></div>
+      ${s.error ? `<pre class="mt-2 text-xs text-rose-300 whitespace-pre-wrap">${esc(s.error)}</pre>` : ''}
+      ${block(`Previews (${prevs.length})`, prevs)}${block('Render', outs)}</div>`;
+  });
+  const extra = (c.files || []).filter(f => !used.has(f));
+  if (extra.length) html += `<div class="mt-6 pt-4 border-t border-zinc-800">${block(`Outros arquivos no storage (${extra.length})`, extra)}</div>`;
+  document.getElementById('modalBody').innerHTML = html;
+  document.getElementById('modal').classList.remove('hidden');
+  document.body.style.overflow = 'hidden';
+}
+function closeModal() {
+  document.getElementById('modal').classList.add('hidden');
+  document.getElementById('modalBody').innerHTML = '';
+  document.body.style.overflow = '';
+}
+document.addEventListener('keydown', e => e.key === 'Escape' && closeModal());
+
+document.getElementById('copyMarked').onclick = () => {
+  const up = Object.keys(marks).filter(k => marks[k]==='up'), down = Object.keys(marks).filter(k => marks[k]==='down');
+  copy(`Gostei:\n${up.join('\n') || '-'}\n\nNão gostei:\n${down.join('\n') || '-'}`, 'Marcados copiados');
+};
+
+fetch('/api/contents').then(r => r.json()).then(d => {
+  DATA = d;
+  const opt = (id, label, vals) => document.getElementById(id).innerHTML =
+    `<option value="">${label}</option>` + [...new Set(vals.filter(Boolean))].map(v => `<option>${esc(v)}</option>`).join('');
+  opt('fStatus', 'Todos status', d.map(c => c.status));
+  opt('fType', 'Todos tipos', d.map(c => c.type));
+  ['q','fStatus','fType'].forEach(id => document.getElementById(id).addEventListener('input', render));
+  render();
+});
+</script>
+</body>
+</html>
