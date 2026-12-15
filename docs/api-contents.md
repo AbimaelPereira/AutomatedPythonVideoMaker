@@ -9,6 +9,9 @@ Pedido: `docs/content-request.md`. Schema do `resolved`: `api/app/contents/resol
 |---|---|---|
 | `POST` | `/contents` | Valida (`ContentRequest`), checa assets, grava conteúdo + capítulos + cenas + jobs numa transação. 201 `{uid, status, scenes, jobs}`; 422 com `loc`. |
 | `GET` | `/contents/{uid}` | Status derivado dos jobs: `steps` por etapa, `scenes[]`, chaves de saída. Outra marca -> 404. |
+| `PUT` | `/contents/{uid}` | Substitui o pedido inteiro (mesmo body do `POST`). Replaneja só o que mudou (ver "Editar e refazer conteúdo"). 200 `ContentStatus`; 422 nada gravado. |
+| `PATCH` | `/contents/{uid}` | Ajuste parcial: `{title?, output?, settings? (merge patch), force?}`. 200 `ContentStatus`; 422 nada gravado. |
+| `POST` | `/contents/{uid}/redo` | Sem body. Refaz todas as cenas, emendas, conteúdo e thumb filho; o pedido não muda. 200 `ContentStatus`. |
 | `PUT` | `/contents/{uid}/scenes/{position}` | Refaz cena. Body `{request: Scene\|null, force}`. Mesmo hash sem `force` -> `replanned: false`. Job `running` -> 409. |
 | `POST` | `/contents/{uid}/approve` | Sem body. Só `preview_mode=approve`: grava `approved_at` nas cenas pendentes, libera `render_video`. 200 `ContentStatus`; 409 se não usa aprovação, nada a aprovar ou preview de alguma cena ainda não `done` (nada é aprovado). |
 | `GET` | `/assets` | Lista chaves de asset. |
@@ -29,6 +32,25 @@ Pedido: `docs/content-request.md`. Schema do `resolved`: `api/app/contents/resol
   - `preview`/`render_video`/`render_image` ← `prepare` da cena; `render_video` em `preview_mode=approve` ← também `preview` `done` + `approved_at`
   - `render_transition` (cena N) ← `render_video` de N e N+1 · `render_audio` ← todos `prepare` · `concat_video` ← todos `render_video` e `render_transition` · `mux` ← `concat_video` + `render_audio`
 - Refazer cena: jobs novos; antigos `status=superseded`, `superseded_by=<novo>`. Status só conta jobs vigentes.
+
+## Editar e refazer conteúdo (PUT, PATCH, redo)
+
+Código: `api/app/contents/service.py` (`replace_content`, `edit_content`, `redo_content`), `settings.py` (`input_hash`, `merge_patch`), `api/app/jobs/plan.py` (`replan_scenes`, `replan_all`).
+
+- Fingerprint por cena (`settings.input_hash`): sha256 da config efetiva (`effective`: marca -> conteúdo -> capítulo -> cena), do `output`, do tipo e da posição do capítulo. Mesmo fingerprint = saídas reaproveitadas.
+- PUT: pareia cenas antigas e novas pelo fingerprint (multiconjunto, primeira ocorrência). Cena nova ou com fingerprint diferente é replanejada; as demais mantêm `resolved`/saídas, mesmo mudando de posição. Cena removida: jobs e linha apagados; o arquivo dela fica órfão em `storage/contents/{uid}/` até o cleanup do conteúdo.
+- PATCH: `title` (só metadado); `output` substitui `settings.output` inteiro (muda o fingerprint de todas); `settings` é merge patch RFC 7396 (`null` remove a chave; lista e escalar substituem; `tts` com `provider` diferente substitui o bloco). `force: true` replaneja todas. Reescreve `app_contents.request` com o pedido resultante.
+- Replanejamento: cena com `directory` (fundo ou elemento) depois da primeira replanejada também entra (o sorteio depende das anteriores).
+- Mudança de `preview`: replaneja todas, mas mantém `prepare` e `resolved` (refaz preview/render/emendas).
+- Emendas (`render_transition`) são refeitas quando o vizinho muda, a cena muda ou entra/sai; T muda -> todas.
+- Remoção ou reordenação: refaz `render_audio`, `concat_video`, `mux` (`replanned: true`, `replanned_positions` só lista cenas com fingerprint novo).
+- Thumb filho (`image` com `parent_uid`): se algo do pai é replanejado ou removido, todo o filho é replanejado.
+- Redo: tudo replanejado (`replanned_positions` = todas); `approved_at` zerado em `preview=approve`.
+- Antes de gravar: nenhum job `running` no conteúdo (e no thumb, se replanejado) -> 409 `Há jobs em execução neste conteúdo`. Publicação `published|scheduled|uploading` ou já enviada (`publications.state.maybe_sent`) e cena a replanejar/remover -> 409 `Publicação já enviada`.
+- Validação do resultado final (PUT e PATCH): assets e slugs, `Settings`, `image_errors` (imagem), `voice_error` (vídeo), referências ao pai (thumb). 422 com `loc`; nada gravado.
+- PUT: `type` e `parent_uid` não mudam (422); `thumbnail` e `publish` não são editáveis aqui (422).
+- Renumeração de posições em duas fases (UNIQUE de `(content_id, position)`).
+- Após o commit: `publication_remote.flush_stale` (envio não confirmado ao publisher é cancelado).
 - Falha: retry automático até `MAX_RETRIES=2`, depois `failed`; dependentes ficam `pending`.
 
 ## Status
@@ -55,7 +77,7 @@ Pedido: `docs/content-request.md`. Schema do `resolved`: `api/app/contents/resol
 | `api/app/generators/narration_fx.py` | pós-processamento da narração: remoção de silêncio (ffmpeg `silencedetect`) + `voice_fx` (pitch/compressor) + `remap_words` |
 | `api/app/generators/` | TTS, timestamps (Whisper), IA de imagem e vídeo, remote_asset, html/icon/animated, dedupe |
 | `api/app/core/storage.py` | storage local (escrita atômica) |
-| `api/app/contents/service.py` / `router.py` | POST/GET/PUT |
+| `api/app/contents/service.py` / `router.py` | POST/GET/PUT/PATCH/redo, approve, refazer cena |
 | `api/app/contents/status.py` | status derivado |
 | `api/app/jobs/plan.py` | `build_plan`, `replan_scene`, dependências, retry |
 | `api/worker/` | `__main__`, `loop`, `executors` |

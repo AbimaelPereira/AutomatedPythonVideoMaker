@@ -125,30 +125,104 @@ def ready_jobs(session: Session, limit: int | None = None, content_id: int | Non
 
 
 class SceneBusy(Exception):
-    """Algum job a refazer está `running`."""
+    """Algum job a substituir está `running`."""
+
+
+def scene_types(content: Content, keep_prepare: bool = False) -> list[str]:
+    """Jobs por cena no plano (mesma regra de `build_plan`)."""
+    if content.type == "image":
+        types = ["prepare", "render_image"]
+    else:
+        types = ["prepare", *(["preview"] if content.preview_mode != "none" else []), "render_video"]
+    return [t for t in types if not (keep_prepare and t == "prepare")]
+
+
+def _retire(session: Session, old: list[Job], new: dict[tuple[int | None, str], Job]) -> None:
+    """Marca os jobs antigos `superseded`, apontando para o novo de mesma (cena, tipo) quando existir."""
+    for j in old:
+        n = new.get((j.scene_id, j.type))
+        session.execute(update(Job).where(Job.id == j.id).values(status="superseded",
+                                                                 superseded_by=n.id if n else None))
+        session.refresh(j)
+
+
+def _ordered_scenes(session: Session, content_id: int) -> list[Scene]:
+    return list(session.scalars(select(Scene).where(Scene.content_id == content_id).order_by(Scene.position)))
+
+
+def replan_scenes(
+    session: Session,
+    content: Content,
+    scenes: list[Scene],
+    *,
+    keep_prepare: set[int] | frozenset[int] = frozenset(),
+    removed: bool = False,
+    old_right: dict[int, int | None] | None = None,
+) -> list[Job]:
+    """Replaneja `scenes` (position final, já gravada): substitui os jobs vigentes delas, as emendas afetadas e,
+    se houver cena replanejada ou removida (`removed`), os jobs do conteúdo (`render_audio`, `concat_video`, `mux`).
+
+    - `keep_prepare`: cenas cujo `prepare` continua (mudança só de preview; resolved mantido).
+    - `old_right`: próxima cena (id) de cada cena antes da mudança; emenda da cena é refeita se o vizinho mudou.
+      None = ordem atual (sem mudança de ordem).
+    Levanta SceneBusy se algum job substituído está `running` (nada é gravado)."""
+    ids = {s.id for s in scenes}
+    content_level = content.type == "video" and (bool(ids) or removed)
+    ordered = _ordered_scenes(session, content.id)
+    right = {s.id: ordered[i + 1].id if i + 1 < len(ordered) else None for i, s in enumerate(ordered)}
+    old_right = right if old_right is None else old_right
+    affected = {
+        s.id for s in ordered
+        if content.type == "video" and (s.id in ids or right[s.id] in ids or old_right.get(s.id) != right[s.id])
+    }
+    keep = set(keep_prepare)
+
+    old = current_jobs(session, content.id)
+    victims: dict[int, Job] = {}
+    for j in old:
+        if j.scene_id in ids and j.type in SCENE_TYPES and not (j.type == "prepare" and j.scene_id in keep):
+            victims[j.id] = j
+        elif j.type == "render_transition" and j.scene_id in affected:
+            victims[j.id] = j
+        elif j.scene_id is None and j.type in CONTENT_TYPES and content_level:
+            victims[j.id] = j
+    if any(j.status == "running" for j in victims.values()):
+        raise SceneBusy
+
+    new: dict[tuple[int | None, str], Job] = {}
+
+    def make(scene_id: int | None, type_: str) -> None:
+        n = Job(content_id=content.id, scene_id=scene_id, type=type_, status="pending")
+        session.add(n)
+        new[(scene_id, type_)] = n
+
+    for s in scenes:
+        for t in scene_types(content, keep_prepare=s.id in keep):
+            make(s.id, t)
+    if content.type == "video" and transition_frames(content.settings or {}) > 0:
+        for s in ordered:
+            if s.id in affected and right[s.id] is not None:
+                make(s.id, "render_transition")
+    if content_level:
+        for t in ("render_audio", "concat_video", "mux"):
+            make(None, t)
+    session.flush()
+    _retire(session, list(victims.values()), new)
+    return list(new.values())
 
 
 def replan_scene(session: Session, content: Content, scene: Scene) -> list[Job]:
-    """Refazer cena: cria jobs novos (cena + dependentes do conteúdo) e marca os antigos
-    `superseded` com `superseded_by` = job novo. Levanta SceneBusy se algum está `running`."""
-    # emendas vizinhas: a de N-1 (N-1 -> N) e a de N (N -> N+1); scene_id da emenda = cena da esquerda
-    prev_id = session.scalar(
-        select(Scene.id).where(Scene.content_id == content.id, Scene.position == scene.position - 1))
-    old = [
-        j for j in current_jobs(session, content.id)
-        if (j.scene_id == scene.id and j.type in SCENE_TYPES)
-        or (j.type == "render_transition" and j.scene_id == prev_id and prev_id is not None)
-        or (j.scene_id is None and j.type in CONTENT_TYPES)
-    ]
+    """Refazer uma cena (ordem inalterada): `replan_scenes` com R = {cena}."""
+    return replan_scenes(session, content, [scene])
+
+
+def replan_all(session: Session, content: Content) -> list[Job]:
+    """Refazer o conteúdo inteiro: supersede todos os jobs vigentes e cria o `build_plan` de novo."""
+    old = current_jobs(session, content.id)
     if any(j.status == "running" for j in old):
         raise SceneBusy
-    new_jobs = []
-    for j in old:
-        n = Job(content_id=content.id, scene_id=j.scene_id, type=j.type, status="pending")
-        session.add(n)
-        new_jobs.append((j, n))
+    new_jobs = build_plan(content, _ordered_scenes(session, content.id))
+    session.add_all(new_jobs)
     session.flush()
-    for j, n in new_jobs:
-        session.execute(update(Job).where(Job.id == j.id).values(status="superseded", superseded_by=n.id))
-        session.refresh(j)
-    return [n for _, n in new_jobs]
+    _retire(session, old, {(j.scene_id, j.type): j for j in new_jobs})
+    return new_jobs

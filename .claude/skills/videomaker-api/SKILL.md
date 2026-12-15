@@ -13,7 +13,12 @@ description: Cria vídeo, imagem, carrossel, thumb ou publicação pela API do V
 1. `POST /contents` com o pedido JSON → `201 {uid, status}`.
 2. `GET /contents/{uid}` em polling até `status` = `rendered`, `failed` ou `awaiting_approval`.
 3. Se `preview: "approve"` e `awaiting_approval`: revisar `scenes[].preview_keys` e `POST /contents/{uid}/approve`.
-4. Refazer só uma cena: `PUT /contents/{uid}/scenes/{position}` com `{"request": <Scene> | null, "force": false}`.
+4. Editar ou refazer (depois, volta ao passo 2):
+   - `PATCH /contents/{uid}` com `{"title"?, "output"?, "settings"? (merge patch: `null` remove a chave), "force"?}`: só replaneja o que mudou.
+   - `PUT /contents/{uid}` com o pedido inteiro (mesmo body do `POST`): replaneja só o que mudou. Não muda `type`, `parent_uid`, `thumbnail` nem `publish` (422).
+   - `POST /contents/{uid}/redo` (sem body): refaz tudo, o pedido não muda.
+   - `PUT /contents/{uid}/scenes/{position}` com `{"request": <Scene> | null, "force": false}`: refaz uma cena.
+   - Resposta traz `replanned` e `replanned_positions`. Não edite com job `running`: 409.
 5. Publicar (opcional): `POST /contents/{uid}/publications/youtube` ou `/instagram`, ou já no pedido em `publish`.
 6. Resultado: `output_key` (vídeo: MP4; imagem: PNG; carrossel: `scenes[].output_key`) em `storage/<output_key>`.
 
@@ -86,4 +91,4 @@ description: Cria vídeo, imagem, carrossel, thumb ou publicação pela API do V
 
 - `publish.approval: "required"` exige `POST /contents/{uid}/release` antes de enviar (só com conteúdo `rendered`; senão 409).
 - Campo desconhecido → 422 (`detail[].loc` aponta o campo). Corrigir e reenviar.
-- Conteúdo de outra marca → 404. Estado incompatível → 409.
+- Conteúdo de outra marca → 404. Estado incompatível → 409 (job `running`; publicação já enviada ao editar ou refazer).

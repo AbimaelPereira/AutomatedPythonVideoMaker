@@ -1,6 +1,8 @@
 """Merge de settings: system_defaults -> brand.defaults -> request.settings -> chapter.settings -> cena."""
 
 import copy
+import hashlib
+import json
 from typing import Any
 
 from app.brands.models import Brand
@@ -28,6 +30,19 @@ def deep_merge(*layers: dict[str, Any] | None) -> dict[str, Any]:
         if layer:
             result = _merge(result, layer)
     return result
+
+
+def merge_patch(base: Any, patch: Any) -> Any:
+    """RFC 7396: objeto mescla chave a chave, `null` remove a chave, lista e escalar substituem."""
+    if not isinstance(patch, dict):
+        return copy.deepcopy(patch)
+    out = copy.deepcopy(base) if isinstance(base, dict) else {}
+    for k, v in patch.items():
+        if v is None:
+            out.pop(k, None)
+        else:
+            out[k] = merge_patch(out.get(k), v)
+    return out
 
 
 class InvalidBrandDefaults(Exception):
@@ -97,3 +112,21 @@ def effective(
             provider = tts.get("provider") or DEFAULT_TTS_PROVIDER
             merged["tts"] = deep_merge(TTS_DEFAULTS[provider], tts, {"provider": provider})
     return merged, scene, audio_scope
+
+
+def input_hash(
+    content_settings: dict[str, Any] | None,
+    output: dict[str, Any],
+    chapter_settings: dict[str, Any] | None,
+    scene_request: dict[str, Any] | None,
+    content_type: str = "video",
+    chapter_position: int | None = None,
+) -> str:
+    """Fingerprint da cena: sha256 do JSON ordenado da config efetiva (`effective`) + tipo + posição do capítulo.
+    Mesmo fingerprint = mesma entrada do prepare/render, então as saídas podem ser reaproveitadas."""
+    settings, scene, scope = effective(content_settings, output, chapter_settings, scene_request, content_type,
+                                       chapter_position)
+    raw = json.dumps({"settings": settings, "output": output, "scene": scene, "scope": scope,
+                      "type": content_type, "chapter_position": chapter_position}, sort_keys=True, separators=(",", ":"),
+                     ensure_ascii=False)
+    return hashlib.sha256(raw.encode()).hexdigest()

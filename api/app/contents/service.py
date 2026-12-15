@@ -1,11 +1,14 @@
 import hashlib
 import json
 import logging
+from collections import defaultdict
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any
 
 from fastapi import HTTPException
-from sqlalchemy import select
+from pydantic import ValidationError
+from sqlalchemy import delete, or_, select
 from sqlalchemy.orm import Session
 from ulid import ULID
 
@@ -14,18 +17,23 @@ from app.contents import parent_ref
 from app.contents import status as status_mod
 from app.contents.models import Chapter, Content, Scene
 from app.contents.schemas import (
-    ContentCreated, ContentRequest, ContentStatus, Scene as SceneSchema, image_errors, parent_ref_fields,
+    ContentCreated, ContentEdit, ContentRequest, ContentStatus, Scene as SceneSchema, Settings, image_errors,
+    parent_ref_fields,
 )
-from app.contents.settings import InvalidBrandDefaults, brand_settings, effective
+from app.contents.settings import InvalidBrandDefaults, brand_settings, effective, input_hash, merge_patch
 from app.core.auth import Principal
-from app.jobs.plan import SceneBusy, build_plan, current_jobs, replan_scene
+from app.jobs.models import Job
+from app.jobs.plan import SceneBusy, build_plan, current_jobs, replan_all, replan_scene, replan_scenes
 from app.publications import remote as publication_remote
 from app.publications import service as publications
+from app.publications import state as publication_state
+from app.publications.models import MODELS
 from app.remote_assets.service import slug_has_media
 
 log = logging.getLogger(__name__)
 
 _ASSET_FIELDS = {"source", "font", "audio_file"}
+_RENUMBER_OFFSET = 100000  # posições provisórias na renumeração (UNIQUE(content_id, position) não aceita swap)
 
 
 def request_hash(scene_request: dict[str, Any]) -> str:
@@ -333,3 +341,340 @@ def approve(session: Session, principal: Principal, uid: str) -> ContentStatus:
     status_mod.refresh_status(session, content)
     session.commit()
     return status_mod.build_status(session, content)
+
+
+# ---------- editar / refazer (PUT, PATCH, redo) ----------
+
+
+@dataclass
+class _Entry:
+    """Uma cena na ordem final: pedido, capítulo, fingerprint e a linha existente (None = nova)."""
+
+    req: dict[str, Any]
+    ch_pos: int | None
+    ch_settings: dict[str, Any] | None
+    scene: Scene | None = None
+    fp: str = ""
+    uses_dir: bool = False
+
+
+def _lock_own(session: Session, principal: Principal, uid: str) -> Content:
+    c = session.scalar(
+        select(Content).where(Content.uid == uid, Content.brand_id == principal.brand.id)
+        .with_for_update().execution_options(populate_existing=True)
+    )
+    if c is None:
+        raise HTTPException(404, "Conteúdo não encontrado")
+    return c
+
+
+def _ordered_scenes(session: Session, content_id: int) -> list[Scene]:
+    return list(session.scalars(select(Scene).where(Scene.content_id == content_id).order_by(Scene.position)))
+
+
+def _fingerprint(settings: dict[str, Any], e: _Entry, content_type: str) -> tuple[str, bool]:
+    """(fingerprint, usa `directory`) da cena com a config dada."""
+    output = settings.get("output") or {}
+    eff, scene, _ = effective(settings, output, e.ch_settings, e.req, content_type, e.ch_pos)
+    fp = input_hash(settings, output, e.ch_settings, e.req, content_type, e.ch_pos)
+    bg = ((eff.get("background") or {}).get("visual") or {}).get("type") == "directory"
+    elements = any(el.get("type") == "directory" for el in scene.get("visual_elements") or [])
+    return fp, bg or elements
+
+
+def _cascade(entries: list[_Entry], full: set[int]) -> set[int]:
+    """Cena com `directory` depois da primeira replanejada entra também (o sorteio depende das anteriores)."""
+    if not full:
+        return full
+    first = min(full)
+    return full | {i for i, e in enumerate(entries, 1) if i > first and e.uses_dir}
+
+
+def _entries(session: Session, content: Content) -> list[_Entry]:
+    chapters = {c.id: c for c in session.scalars(select(Chapter).where(Chapter.content_id == content.id))}
+    out = []
+    for s in _ordered_scenes(session, content.id):
+        ch = chapters.get(s.chapter_id) if s.chapter_id else None
+        out.append(_Entry(req=s.request, ch_pos=ch.position if ch else None,
+                          ch_settings=ch.settings if ch else None, scene=s))
+    return out
+
+
+def _request_entries(body: ContentRequest) -> tuple[list[_Entry], list[tuple[str, dict | None]]]:
+    """Cenas (ordem final) e capítulos (título, settings) do pedido PUT."""
+    if body.chapters is None:
+        return [_Entry(req=_dump(sc), ch_pos=None, ch_settings=None) for sc in body.scenes or []], []
+    entries: list[_Entry] = []
+    specs: list[tuple[str, dict | None]] = []
+    for ci, ch in enumerate(body.chapters, 1):
+        cs = _dump(ch.settings) if ch.settings else None
+        specs.append((ch.title, cs))
+        entries += [_Entry(req=_dump(sc), ch_pos=ci, ch_settings=cs) for sc in ch.scenes]
+    return entries, specs
+
+
+def _validate_final(session: Session, content: Content, settings: dict[str, Any],
+                    chapter_settings: list[dict | None], scenes: list[_Entry]) -> None:
+    """Validação do resultado final (PUT e PATCH): nada é gravado se falhar."""
+    base = {k: v for k, v in settings.items() if k != "output"}
+    output = settings.get("output") or {}
+    errs: list[dict] = find_missing_assets({"settings": base, "chapters": chapter_settings,
+                                            "scenes": [e.req for e in scenes]})
+    errs += find_missing_slugs(session, {"settings": base, "chapters": chapter_settings,
+                                         "scenes": [e.req for e in scenes]})
+    try:
+        st = Settings.model_validate(base)
+    except ValidationError as e:
+        errs += [{"loc": ["settings", *map(str, x["loc"])], "msg": x["msg"], "type": x["type"]}
+                 for x in e.errors()]
+    if errs:
+        raise HTTPException(422, errs)
+
+    msgs: list[str] = []
+    if content.type == "image":
+        msgs += image_errors(st, "settings", False)
+        for i, ch in enumerate(chapter_settings, 1):
+            if ch:
+                msgs += image_errors(Settings.model_validate(ch), f"chapters[{i}].settings", False)
+        for pos, e in enumerate(scenes, 1):
+            msgs += image_errors(SceneSchema.model_validate(e.req), f"scene {pos}", True)
+    else:
+        for pos, e in enumerate(scenes, 1):
+            if msg := voice_error(settings, output, e.ch_settings, e.req, pos):
+                msgs.append(msg)
+    if content.parent_id is not None:
+        parents = parent_ref.content_infos(session, session.get(Content, content.parent_id))
+        for e in scenes:
+            msgs += parent_ref.ref_errors(parent_ref.scene_info(settings, e.ch_settings, e.req, content.type), parents)
+    if msgs:
+        raise HTTPException(422, [{"loc": ["body"], "msg": m, "type": "value_error"} for m in msgs])
+
+
+def _guard(session: Session, content: Content, touched: bool) -> Content | None:
+    """Antes de gravar: nada rodando e nenhuma publicação enviada no conteúdo (e no thumb, se for replanejado).
+    Devolve o thumb filho (ou None)."""
+    if not touched:
+        return None
+    child = session.scalar(
+        select(Content).where(Content.parent_id == content.id).with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    ids = [content.id] + ([child.id] if child is not None else [])
+    if session.scalar(select(Job.id).where(Job.content_id.in_(ids), Job.status == "running").limit(1)):
+        raise HTTPException(409, "Há jobs em execução neste conteúdo")
+    for model in MODELS.values():
+        for p in session.scalars(select(model).where(or_(model.content_id.in_(ids),
+                                                         model.thumbnail_content_id.in_(ids)))):
+            if p.status in ("published", "scheduled", "uploading") or publication_state.maybe_sent(p):
+                raise HTTPException(409, "Publicação já enviada")
+    return child
+
+
+def _reset_scene(s: Scene, keep_resolved: bool = False) -> None:
+    if not keep_resolved:
+        s.resolved = None
+    s.preview_key = None
+    s.preview_keys = None
+    s.output_key = None
+    s.preview_ms = None
+    s.render_ms = None
+    s.error = None
+    s.status = "pending"
+    s.approved_at = None
+
+
+def _apply(session: Session, content: Content, child: Content | None, entries: list[_Entry], replan: set[int],
+           preview_only: set[int], structure: bool, old_right: dict[int, int | None] | None) -> list[int]:
+    """Reseta as cenas de `replan` (posições 1-based de `entries`), replaneja, e o thumb filho se houve mudança.
+    `preview_only`: só preview (resolved e prepare mantidos). Devolve as posições replanejadas."""
+    positions = sorted(replan)
+    changed = bool(replan) or structure
+    for i in positions:
+        _reset_scene(entries[i - 1].scene, keep_resolved=i in preview_only)
+    if changed:
+        content.error = None
+        if content.type == "video":
+            content.output_key = content.video_key = content.audio_key = None
+        elif 1 in replan:
+            content.output_key = None
+        elif structure and entries:
+            content.output_key = entries[0].scene.output_key  # carrossel: capa é a cena 1
+    replan_scenes(
+        session, content, [entries[i - 1].scene for i in positions],
+        keep_prepare={entries[i - 1].scene.id for i in preview_only}, removed=structure, old_right=old_right,
+    )
+    if child is not None and changed:
+        for s in session.scalars(select(Scene).where(Scene.content_id == child.id)):
+            _reset_scene(s)
+        child.output_key = child.video_key = child.audio_key = None
+        child.error = None
+        replan_all(session, child)
+        status_mod.refresh_status(session, child)
+    status_mod.refresh_status(session, content)
+    session.commit()
+    publication_remote.flush_stale(session, content.id)
+    if child is not None and changed:
+        publication_remote.flush_stale(session, child.id)
+    return positions
+
+
+def _respond(session: Session, content: Content, positions: list[int], changed: bool) -> ContentStatus:
+    out = status_mod.build_status(session, content)
+    out.replanned = changed
+    out.replanned_positions = positions
+    return out
+
+
+def _write_structure(session: Session, content: Content, body: ContentRequest, settings: dict[str, Any],
+                     preview: str, specs: list[tuple[str, dict | None]], entries: list[_Entry],
+                     removed: list[Scene], req: dict[str, Any]) -> None:
+    """PUT: cenas removidas (com jobs), capítulos, renumeração em duas fases e inserção das novas."""
+    content.title = body.title
+    content.preview_mode = preview
+    content.settings = settings
+    content.request = req
+    if removed:
+        ids = [s.id for s in removed]
+        session.execute(delete(Job).where(Job.scene_id.in_(ids)))
+        session.execute(delete(Scene).where(Scene.id.in_(ids)))
+    session.execute(delete(Chapter).where(Chapter.content_id == content.id, Chapter.position > len(specs)))
+    session.flush()
+    for e in entries:  # fase 1: tira as existentes do caminho
+        if e.scene is not None:
+            e.scene.position += _RENUMBER_OFFSET
+    session.flush()
+    chapters = {c.position: c for c in session.scalars(select(Chapter).where(Chapter.content_id == content.id))}
+    rows: dict[int, Chapter] = {}
+    for i, (title, cs) in enumerate(specs, 1):
+        row = chapters.get(i)
+        if row is None:
+            row = Chapter(content_id=content.id, position=i, title=title, settings=cs)
+            session.add(row)
+        else:
+            row.title, row.settings = title, cs
+        rows[i] = row
+    session.flush()
+    for i, e in enumerate(entries, 1):  # fase 2: posições finais
+        chapter_id = rows[e.ch_pos].id if e.ch_pos else None
+        if e.scene is not None:
+            e.scene.position, e.scene.chapter_id = i, chapter_id
+            e.scene.request, e.scene.request_hash = e.req, request_hash(e.req)
+        else:
+            e.scene = Scene(content_id=content.id, chapter_id=chapter_id, position=i, request=e.req,
+                            request_hash=request_hash(e.req), status="pending")
+            session.add(e.scene)
+    session.flush()
+
+
+def replace_content(session: Session, principal: Principal, uid: str, body: ContentRequest) -> ContentStatus:
+    """PUT: o pedido completo substitui o conteúdo; só o que mudou (fingerprint) é replanejado."""
+    content = _lock_own(session, principal, uid)
+    if body.type != content.type:
+        raise HTTPException(422, "`type` não muda em PUT")
+    parent_uid = session.scalar(select(Content.uid).where(Content.id == content.parent_id)) if content.parent_id else None
+    if (body.parent_uid or None) != parent_uid:
+        raise HTTPException(422, "`parent_uid` não muda em PUT")
+    if body.thumbnail is not None:
+        raise HTTPException(422, "`thumbnail` não é editável aqui: thumb é conteúdo filho")
+    if body.publish is not None:
+        raise HTTPException(422, "`publish` não é editável aqui: use os endpoints de publicação")
+
+    settings = _merged_settings(principal, body)
+    entries, specs = _request_entries(body)
+    _validate_final(session, content, settings, [cs for _, cs in specs], entries)
+
+    old_settings = content.settings or {}
+    old_entries = _entries(session, content)
+    for e in entries:
+        e.fp, e.uses_dir = _fingerprint(settings, e, content.type)
+    for o in old_entries:
+        o.fp, o.uses_dir = _fingerprint(old_settings, o, content.type)
+
+    pool: dict[str, list[_Entry]] = defaultdict(list)
+    for o in old_entries:
+        pool[o.fp].append(o)
+    for e in entries:
+        if pool[e.fp]:
+            e.scene = pool[e.fp].pop(0).scene
+    removed = [o.scene for lst in pool.values() for o in lst]
+    kept = [e.scene.id for e in entries if e.scene is not None]
+    kept_set = set(kept)
+    kept_old_order = [o.scene.id for o in old_entries if o.scene.id in kept_set]
+    structure = bool(removed) or kept != kept_old_order  # remoção ou reordenação (a saída final muda)
+    old_right = {o.scene.id: (old_entries[i + 1].scene.id if i + 1 < len(old_entries) else None)
+                 for i, o in enumerate(old_entries)}
+
+    new_preview = "none" if body.type == "image" else body.preview
+    full = _cascade(entries, {i for i, e in enumerate(entries, 1) if e.scene is None})
+    preview_only = set()
+    if body.type == "video" and new_preview != content.preview_mode:
+        preview_only = {i for i, e in enumerate(entries, 1) if i not in full and e.scene is not None}
+    replan = full | preview_only
+
+    parent = session.get(Content, content.parent_id) if content.parent_id else None
+    req = _dump(body)
+    if parent is not None:
+        req["parent_uid"] = parent.uid
+    child = _guard(session, content, bool(replan) or structure)
+    _write_structure(session, content, body, settings, new_preview, specs, entries, removed, req)
+    positions = _apply(session, content, child, entries, replan, preview_only, structure, old_right)
+    return _respond(session, content, positions, bool(replan) or structure)
+
+
+def edit_content(session: Session, principal: Principal, uid: str, body: ContentEdit) -> ContentStatus:
+    """PATCH: título, `output` (substitui) e `settings` (merge patch RFC 7396). Replaneja só cena com fingerprint novo."""
+    content = _lock_own(session, principal, uid)
+    old_settings = content.settings or {}
+    base = {k: v for k, v in old_settings.items() if k != "output"}
+    if body.settings is not None:
+        tts = body.settings.get("tts")
+        if isinstance(tts, dict) and tts.get("provider") and tts["provider"] != (base.get("tts") or {}).get("provider"):
+            base.pop("tts", None)  # trocar de provider substitui o tts (não herda campos do outro)
+        base = merge_patch(base, body.settings)
+    output = body.output.model_dump(mode="json") if body.output is not None else old_settings.get("output")
+    settings = {**base, "output": output or {}}
+
+    entries = _entries(session, content)
+    chapter_settings = [c.settings for c in session.scalars(
+        select(Chapter).where(Chapter.content_id == content.id).order_by(Chapter.position))]
+    _validate_final(session, content, settings, chapter_settings, entries)
+
+    old_fp = [_fingerprint(old_settings, e, content.type)[0] for e in entries]
+    for e in entries:
+        e.fp, e.uses_dir = _fingerprint(settings, e, content.type)
+    full = {i for i, e in enumerate(entries, 1) if e.fp != old_fp[i - 1]}
+    full = _cascade(entries, full)
+    if body.force:
+        full = set(range(1, len(entries) + 1))
+
+    req = dict(content.request or {})
+    title = body.title if body.title is not None else content.title
+    req["title"] = title
+    req["output"] = output
+    if body.settings is not None:
+        req["settings"] = merge_patch(req.get("settings") or {}, body.settings)
+    if "chapters" in req:
+        req["chapters"] = [
+            {"title": c.title, **({"settings": c.settings} if c.settings else {}),
+             "scenes": [e.req for e in entries if e.ch_pos == c.position]}
+            for c in session.scalars(select(Chapter).where(Chapter.content_id == content.id).order_by(Chapter.position))
+        ]
+    else:
+        req["scenes"] = [e.req for e in entries]
+
+    child = _guard(session, content, bool(full))
+    content.title = title
+    content.settings = settings
+    content.request = req
+    positions = _apply(session, content, child, entries, full, set(), False, None)
+    return _respond(session, content, positions, bool(full))
+
+
+def redo_content(session: Session, principal: Principal, uid: str) -> ContentStatus:
+    """POST redo: refaz tudo (todas as cenas, emendas, conteúdo e thumb). Nada do pedido muda."""
+    content = _lock_own(session, principal, uid)
+    entries = _entries(session, content)
+    everything = set(range(1, len(entries) + 1))
+    child = _guard(session, content, bool(everything))
+    positions = _apply(session, content, child, entries, everything, set(), False, None)
+    return _respond(session, content, positions, True)

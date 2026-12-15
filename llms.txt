@@ -14,6 +14,6 @@
 
 ## Detalhes
 
-- [API de conteúdos](docs/api-contents.md): jobs, motion, preview, limites de texto, tema da marca.
+- [API de conteúdos](docs/api-contents.md): jobs, edição e refazer (PUT/PATCH/redo), motion, preview, limites de texto, tema da marca.
 - [Arquitetura](docs/arquitetura.md): módulos, jobs, storage e banco.
 - [Publicação no Instagram](docs/publicacao-instagram.md): operação do publisher.

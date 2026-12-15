@@ -1019,9 +1019,28 @@ class ContentStatus(BaseModel):
     output_key: str | None = None
     error: str | None = None
     replanned: bool | None = None
+    replanned_positions: list[int] = Field(default_factory=list)  # posições finais das cenas replanejadas
     parent_uid: str | None = None
     children: list[str] = Field(default_factory=list)
     publications: list[PublicationSummary] = Field(default_factory=list)
+
+
+class ContentEdit(Strict):
+    """PATCH /contents/{uid}. `settings` é merge patch (RFC 7396) sobre a config gravada: validado depois do merge.
+    Fica `dict` (não `Settings`) porque o `tts` exige `provider` e um patch `{"tts": {"voice": ...}}` seria recusado."""
+
+    title: str | None = Field(None, min_length=1, max_length=255)
+    output: Output | None = None  # substitui settings.output inteiro
+    settings: dict[str, Any] | None = None
+    force: bool = False  # replaneja todas as cenas do conteúdo
+
+    @model_validator(mode="after")
+    def _title_not_null(self):
+        if "title" in self.model_fields_set and self.title is None:
+            raise ValueError("`title` não aceita null")
+        if self.settings is not None and "output" in self.settings:
+            raise ValueError("`output` não vai em settings: use o campo `output`")
+        return self
 
 
 class SceneRedo(Strict):
