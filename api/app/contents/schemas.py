@@ -157,8 +157,11 @@ class Ducking(Strict):
 
 
 class AudioSettings(Strict):
+    """`sfx_volume`: volume dos SFX (cena, ações de motion, counter) sem `volume` explícito. Ausente = 1.0."""
+
     ducking: Ducking | None = None
     music_crossfade_ms: int | None = Field(None, ge=0)
+    sfx_volume: float | None = Field(None, ge=0, le=1)
 
 
 class Fill(Strict):
@@ -386,7 +389,7 @@ MotionTime = Annotated[float, Field(ge=0)] | MotionAnchor
 
 class ActionSfxObj(Strict):
     source: AssetKey
-    volume: float = Field(1.0, ge=0, le=1)
+    volume: float | None = Field(None, ge=0, le=1)
     offset: float = 0.0
 
 
@@ -725,7 +728,7 @@ class CounterFormat(Strict):
 class CounterSfx(Strict):
     source: AssetKey
     on: Literal["start", "each"] = "start"
-    volume: float = Field(1.0, ge=0, le=1)
+    volume: float | None = Field(None, ge=0, le=1)
 
 
 class VisualCounter(_MinFont):
@@ -795,7 +798,7 @@ class SfxAt(Strict):
 class Sfx(Strict):
     type: Literal["file", "directory"]
     source: AssetKey
-    volume: float = Field(1.0, ge=0, le=1)
+    volume: float | None = Field(None, ge=0, le=1)
     at: SfxAt
     offset_ms: int = 0
 

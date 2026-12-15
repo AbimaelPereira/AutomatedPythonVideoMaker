@@ -18,7 +18,7 @@ from app.contents import motion as motion_mod
 from app.contents import parent_ref
 from app.contents.defaults import (
     ANIMATION_DURATION_MS, DEFAULT_SCENE_DURATION, FILL, TRANSITION_FPS, MOTION_INTENSITY, SUBTITLE, SUBTITLE_SHADOW, TEXT_BOX,
-    HIGHLIGHT, PROGRESS_BAR, PROGRESS_PERCENT, TEXT_REVEAL,
+    HIGHLIGHT, PROGRESS_BAR, PROGRESS_PERCENT, TEXT_REVEAL, SFX_VOLUME_DEFAULT,
     output_size,
 )
 from app.contents.models import Chapter, Content, Scene
@@ -82,8 +82,13 @@ def _element_motion(motion: dict | None, *, words: list[dict], D: float, path: s
     return r.motion, r.sfx
 
 
+def _sfx_volume(volume: float | None, sfx_default: float) -> float:
+    """Volume explícito do SFX > `audio.sfx_volume` (default da cena) > 1.0."""
+    return volume if volume is not None else sfx_default
+
+
 def _motion_sfx(events: list[dict], uid: str, position: int, slot: str, duration_ms: int,
-                anchor: str = "motion") -> list[dict]:
+                sfx_default: float, anchor: str = "motion") -> list[dict]:
     """Eventos de sfx de ação -> entradas `scene.sfx`. Pasta: arquivo sorteado de forma determinística."""
     out = []
     for ev in events:
@@ -92,11 +97,13 @@ def _motion_sfx(events: list[dict], uid: str, position: int, slot: str, duration
         path = resolve_key(src)
         if path is not None and path.is_dir():
             key = pick.pick_file(src, seed=f"{uid}|s{position}|{slot}|a{ev['action']}|sfx", exts=pick.AUDIO_EXT)
-        out.append(motion_mod.sfx_entry(key, ev["sfx"]["volume"], ev["start"], ev["sfx"]["offset"], duration_ms, anchor))
+        vol = _sfx_volume(ev["sfx"]["volume"], sfx_default)
+        out.append(motion_mod.sfx_entry(key, vol, ev["start"], ev["sfx"]["offset"], duration_ms, anchor))
     return out
 
 
-def _counter_sfx(c: dict, vals: list[dict], uid: str, position: int, idx: int, duration_ms: int) -> list[dict]:
+def _counter_sfx(c: dict, vals: list[dict], uid: str, position: int, idx: int, duration_ms: int,
+                 sfx_default: float) -> list[dict]:
     spec = counter_mod.sfx_spec(c)
     if spec is None:
         return []
@@ -104,7 +111,8 @@ def _counter_sfx(c: dict, vals: list[dict], uid: str, position: int, idx: int, d
     path = resolve_key(key)
     if path is not None and path.is_dir():
         key = pick.pick_file(key, seed=f"{uid}|s{position}|e{idx}|sfx", exts=pick.AUDIO_EXT)
-    return [motion_mod.sfx_entry(key, spec["volume"], t, 0.0, duration_ms, "counter")
+    vol = _sfx_volume(spec["volume"], sfx_default)
+    return [motion_mod.sfx_entry(key, vol, t, 0.0, duration_ms, "counter")
             for t in counter_mod.sfx_times(c, vals)]
 
 
@@ -354,6 +362,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     mats_by_slot = {m.slot: m for m in per_scene.get(scene.id, [])}
 
     settings, sc, audio_scope = _effective_for(content, scene, chapters)
+    sfx_default = (settings.get("audio") or {}).get("sfx_volume")
+    sfx_default = SFX_VOLUME_DEFAULT if sfx_default is None else sfx_default
     settings, sc = parent_ref.substitute(session, storage, content, settings, sc)  # thumb: ref ao pai -> imagem
     scene_dir = f"contents/{content.uid}/scenes/{scene.position:02d}"
     storage.delete_tree(f"{scene_dir}/assets")  # redo: não deixa sobra de execução anterior
@@ -480,7 +490,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         def _edge(name: str, f: int) -> dict | None:
             return {"type": tr[name]["type"], "frames": f, "color": tr[name].get("color") or "black"} if f > 0 else None
 
-        r_settings.update(tts=tts_resolved, subtitle=sub, audio=settings["audio"], transitions={
+        audio = {k: v for k, v in settings["audio"].items() if k != "sfx_volume"}  # sfx_volume fica só na API (D2)
+        r_settings.update(tts=tts_resolved, subtitle=sub, audio=audio, transitions={
             "type": jn_type, "frames": jn_total, "out_frames": jn_out,
             "flash_frames": int(tr.get("flash_frames") or 0),  # só no nível do conteúdo (422 em capítulo/cena)
             "intro": _edge("intro", intro_f), "outro": _edge("outro", outro_f)})
@@ -509,7 +520,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
                                                    path=f"visual_elements[{i}].motion", stagger=offset)
             except motion_mod.MotionError as e:
                 raise ValueError(f"{prefix}: {e}") from None
-            motion_sfx += _motion_sfx(events, content.uid, scene.position, f"e{i}", duration_ms)
+            motion_sfx += _motion_sfx(events, content.uid, scene.position, f"e{i}", duration_ms, sfx_default)
             # no progress_bar o `start` do pedido é o início do enchimento (`start_t`), não o do elemento
             el_start = None if el["type"] == "progress_bar" else el.get("start")
             timing = {"start": el_start or 0.0, "end": el.get("end"),
@@ -538,7 +549,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
                              "font": {"key": el.get("font") or sub["font"]},
                              "font_size": el.get("font_size") or sub["font_size"],
                              "color": el.get("color") or sub["color"], **tb, **_text_limits(el), **base})
-            motion_sfx += _counter_sfx(el, vals, content.uid, scene.position, i, duration_ms)
+            motion_sfx += _counter_sfx(el, vals, content.uid, scene.position, i, duration_ms, sfx_default)
             continue
         if t == "progress_bar":
             m = el.get("motion") or {}
@@ -669,8 +680,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             if fx["type"] == "directory":
                 key = pick.pick_file(key, seed=f"{content.uid}|s{scene.position}|sfx{i}", exts=pick.AUDIO_EXT)
             start_ms, anchor = _sfx_start_ms(fx, words, duration_ms, scene.position, i, jn_out or outro_f)
-            vol = fx.get("volume")
-            r_sfx.append({"key": key, "volume": 1.0 if vol is None else vol, "start_ms": start_ms, "anchor": anchor})
+            r_sfx.append({"key": key, "volume": _sfx_volume(fx.get("volume"), sfx_default), "start_ms": start_ms, "anchor": anchor})
         s_motion = sc.get("motion")
         if s_motion and "type" not in s_motion:  # ações: tracks do fundo (+ sfx); só `stagger` = sem motion
             try:
@@ -678,7 +688,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             except motion_mod.MotionError as e:
                 raise ValueError(f"{prefix}: {e}") from None
             s_motion = r.motion
-            motion_sfx += _motion_sfx(r.sfx, content.uid, scene.position, "bg", duration_ms)
+            motion_sfx += _motion_sfx(r.sfx, content.uid, scene.position, "bg", duration_ms, sfx_default)
         r_sfx += sorted(motion_sfx, key=lambda x: x["start_ms"])
         scene_body.update(duration_ms=duration_ms, narration=narration, motion=s_motion,
                           filters=sc.get("filters"), sfx=r_sfx)

@@ -70,5 +70,5 @@ def sfx_spec(c: dict) -> dict[str, Any] | None:
     if not s:
         return None
     if isinstance(s, str):
-        return {"source": s, "volume": 1.0}
-    return {"source": s["source"], "volume": s.get("volume", 1.0)}
+        return {"source": s, "volume": None}
+    return {"source": s["source"], "volume": s.get("volume")}

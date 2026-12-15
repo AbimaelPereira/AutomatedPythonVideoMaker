@@ -10,7 +10,9 @@ from app.contents.models import Content
 from app.contents.schemas import ContentRequest
 from app.contents.settings import effective
 from app.jobs.models import Job
-from tests.helpers import auth, fixture
+from tests.helpers import auth, default_brand, fixture
+from tests.test_motion import _body as motion_body
+from tests.test_motion import _scene_with
 from tests.test_prepare import _run
 
 MUSIC = "assets/music/classico"
@@ -148,6 +150,7 @@ def test_resolved_sempre_tem_audio_completo(client, session, token, cstorage):
     lambda d: d["settings"].update(audio={"ducking": {"enabled": True}}),
     lambda d: d["scenes"][0].update(audio={"music_crossfade_ms": 1}),
     lambda d: d["scenes"][0].update(sfx=[{"type": "file", "source": "assets/sfx/ui/beep.mp3", "at": {"ms": 0}}]),
+    lambda d: d["settings"].update(audio={"sfx_volume": 0.5}),
 ])
 def test_image_recusa_audio_e_sfx(patch):
     d = copy.deepcopy(fixture("image_carousel"))
@@ -274,3 +277,89 @@ def test_sfx_at_invalido(at):
 def test_resolved_sem_sfx_tem_lista_vazia(client, session, token, cstorage):
     _, sc = _run(client, session, token, _body(scenes=[_scene("um.")]))
     assert sc[0].resolved["scene"]["sfx"] == []
+
+
+# ---------- B: volume global dos SFX (audio.sfx_volume) ----------
+
+
+@pytest.fixture
+def brand_defaults(session):
+    """Marca `default`: restaura `defaults` no teardown."""
+    brand = default_brand(session)
+    original = copy.deepcopy(brand.defaults)
+    yield brand
+    brand.defaults = original
+    session.flush()
+
+
+def _sfx_vols(s):
+    return [f["volume"] for f in s.resolved["scene"]["sfx"]]
+
+
+def test_sfx_volume_fallback_na_cena(client, session, token, cstorage):
+    b = _body(scenes=[_sfx_scene(_sfx({"ms": 0}), _sfx({"ms": 5}))])
+    b["settings"]["audio"] = {"sfx_volume": 0.5}
+    _, sc = _run(client, session, token, b)
+    assert _sfx_vols(sc[0]) == [0.5, 0.5]
+
+
+def test_sfx_volume_explicito_vence(client, session, token, cstorage):
+    b = _body(scenes=[_sfx_scene(_sfx({"ms": 0}, volume=0.9), _sfx({"ms": 5}), audio={"sfx_volume": 0.3})])
+    _, sc = _run(client, session, token, b)
+    assert _sfx_vols(sc[0]) == [0.9, 0.3]
+
+
+def test_sem_sfx_volume_fica_1_0_e_fora_do_resolved(client, session, token, cstorage):
+    b = _body(scenes=[_sfx_scene(_sfx({"ms": 0}))])
+    _, sc = _run(client, session, token, b)
+    assert _sfx_vols(sc[0]) == [1.0]
+    assert "sfx_volume" not in sc[0].resolved["settings"]["audio"]
+
+
+def test_sfx_volume_fora_do_resolved_com_sfx_volume(client, session, token, cstorage):
+    b = _body(scenes=[_sfx_scene(_sfx({"ms": 0}))])
+    b["settings"]["audio"] = {"sfx_volume": 0.4}
+    _, sc = _run(client, session, token, b)
+    assert "sfx_volume" not in sc[0].resolved["settings"]["audio"]
+    assert sc[0].resolved["settings"]["audio"]["music_crossfade_ms"] == 500
+
+
+def test_sfx_volume_null_na_cena_remove_heranca(client, session, token, cstorage):
+    b = _body(chapters=[_ch("a", _sfx_scene(_sfx({"ms": 0})), _sfx_scene(_sfx({"ms": 0}), audio={"sfx_volume": None}),
+                            settings={"audio": {"sfx_volume": 0.5}})])
+    _, sc = _run(client, session, token, b)
+    assert _sfx_vols(sc[0]) == [0.5] and _sfx_vols(sc[1]) == [1.0]
+
+
+def test_sfx_volume_precedencia_marca_conteudo_capitulo_cena(client, session, token, cstorage, brand_defaults):
+    d = copy.deepcopy(brand_defaults.defaults)
+    d.setdefault("audio", {})["sfx_volume"] = 0.5
+    brand_defaults.defaults = d
+    session.flush()
+    b = _body(chapters=[
+        _ch("a", _sfx_scene(_sfx({"ms": 0})), _sfx_scene(_sfx({"ms": 0}), audio={"sfx_volume": 0.2}),
+            settings={"audio": {"sfx_volume": 0.4}}),
+        _ch("b", _sfx_scene(_sfx({"ms": 0}), audio={"sfx_volume": 0.7})),
+    ])
+    b["settings"]["audio"] = {"sfx_volume": 0.6}
+    _, sc = _run(client, session, token, b)
+    assert [_sfx_vols(s) for s in sc] == [[0.4], [0.2], [0.7]]
+
+
+def test_sfx_volume_so_da_marca(client, session, token, cstorage, brand_defaults):
+    d = copy.deepcopy(brand_defaults.defaults)
+    d.setdefault("audio", {})["sfx_volume"] = 0.5
+    brand_defaults.defaults = d
+    session.flush()
+    _, sc = _run(client, session, token, _body(scenes=[_sfx_scene(_sfx({"ms": 0}))]))
+    assert _sfx_vols(sc[0]) == [0.5]
+
+
+def test_sfx_volume_em_acao_de_motion(client, session, token, cstorage):
+    acts = [{"at": 1.0, "preset": "pop_in", "sfx": "assets/sfx/ui/beep.mp3"},
+            {"at": 2.0, "preset": "pop_in", "sfx": {"source": "assets/sfx/ui/beep.mp3", "volume": 0.9}}]
+    b = motion_body(_scene_with([{"type": "text_box", "text": "a", "motion": {"actions": acts}}], narration=False))
+    b["settings"]["audio"] = {"sfx_volume": 0.5}
+    _, rows = _run(client, session, token, b)
+    fx = [f for f in rows[0].resolved["scene"]["sfx"] if f["anchor"] == "motion"]
+    assert [f["volume"] for f in fx] == [0.5, 0.9]

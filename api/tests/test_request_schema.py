@@ -191,3 +191,17 @@ def test_focus_valor_desconhecido_422():
     body["scenes"][2]["background"] = {"visual": {"type": "image", "source": "assets/images/1.png", "focus": "top"}}
     with pytest.raises(ValidationError):
         ContentRequest.model_validate(body)
+
+
+@pytest.mark.parametrize("vol", [1.5, -0.1])
+def test_sfx_volume_fora_de_0_1_recusado(vol):
+    d = fixture("short_scenes")
+    d["settings"]["audio"] = {"sfx_volume": vol}
+    with pytest.raises(ValidationError):
+        ContentRequest.model_validate(d)
+
+
+def test_sfx_volume_valido_aceito():
+    d = fixture("short_scenes")
+    d["settings"]["audio"] = {"sfx_volume": 0.6}
+    ContentRequest.model_validate(d)

@@ -113,3 +113,19 @@ def test_prepare_count_start_default_visible_e_start(client, session, token, cst
     _, rows = _run(client, session, token, _body(sc))
     els = rows[0].resolved["scene"]["visual_elements"]
     assert els[0]["values"][0]["t"] == 2.0 and els[1]["values"][0]["t"] == 1.2
+
+
+def test_sfx_spec_volume_omitido_e_none():
+    assert C.sfx_spec({"sfx": "assets/sfx/x.wav"}) == {"source": "assets/sfx/x.wav", "volume": None}
+    assert C.sfx_spec({"sfx": {"source": "assets/sfx/x.wav"}})["volume"] is None
+    assert C.sfx_spec({"sfx": {"source": "assets/sfx/x.wav", "volume": 0.2}})["volume"] == 0.2
+    assert C.sfx_spec({}) is None
+
+
+def test_prepare_counter_sfx_usa_sfx_volume(client, session, token, cstorage):
+    el = _el(count_start={"word": "palavras"}, sfx="assets/sfx/ui/beep.mp3")
+    b = _body(_scene_with([el]))
+    b["settings"]["audio"] = {"sfx_volume": 0.4}
+    _, rows = _run(client, session, token, b)
+    each = [f for f in rows[0].resolved["scene"]["sfx"] if f["anchor"] == "counter"]
+    assert len(each) == 1 and each[0]["volume"] == 0.4

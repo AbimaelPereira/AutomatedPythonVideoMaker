@@ -76,11 +76,11 @@ Modelo único `Settings`, todos os campos opcionais:
 | `subtitle` | legenda; `font` = chave de storage |
 | `background.audio`, `background.visual` | música e fundo visual |
 | `transitions` | `{type, duration, flash_frames, intro, outro}`. `duration` (s, 0..2, default 0 = mistura desligada), `flash_frames` (int 0..2, default 0: quadros brancos no centro das transições de câmera; ignorado nas xfade) e `intro`/`outro` (`{type, duration 0..2, color}`: xfade contra cor no início da 1ª cena / fim da última; default `duration` 0) só em `settings`; capítulo e cena só trocam `type`. `type` = catálogo xfade (`fade`, `fadeblack`, `fadewhite`, `dissolve`, `wipeleft`, `wiperight`, `slideleft`, `slideright`, `slideup`, `slidedown`, `circleopen`, `smoothleft`, `hblur`), transições de câmera (`whip_up`, `whip_down`, `whip_left`, `whip_right`, `zoom_in_through`, `zoom_out`, `diagonal`) ou `none` (corte seco no par); o `type` da cena N governa N -> N+1; default `fade`. `intro/outro.type` só os 13 xfade (câmera -> 422). 422: `duration`/`flash_frames`/`intro`/`outro` em capítulo/cena, `flash_frames` fora de 0..2, `type` fora do catálogo, `enabled`, `junction`, `type=image` |
-| `audio` | `ducking` {`enabled` (false), `amount_db` 0..40 (10), `attack_ms` (150), `release_ms` (400), `merge_gap_ms` (300)} e `music_crossfade_ms` (500). Merge igual aos demais; só `type=video` |
+| `audio` | `ducking` {`enabled` (false), `amount_db` 0..40 (10), `attack_ms` (150), `release_ms` (400), `merge_gap_ms` (300)}, `music_crossfade_ms` (500) e `sfx_volume` 0..1 (sem default; ausente = 1.0). Merge igual aos demais; só `type=video` |
 | `placement.safe_area` | `{ "top": 960, "bottom": 960, "side": 60 }` |
 
 - Cena pode sobrescrever qualquer um desses campos no próprio objeto (mesma forma).
-- `audio` (ducking) vale só para a música de fundo; SFX e narração só têm `volume`. `audio` em `type=image` -> 422.
+- `audio` (ducking) vale só para a música de fundo; SFX e narração só têm `volume`. `audio.sfx_volume` é o volume padrão dos SFX (cena, ações de motion e counter) sem `volume` explícito; precedência: `volume` do SFX > `audio.sfx_volume` (merge marca -> conteúdo -> capítulo -> cena) > 1.0. `audio` em `type=image` -> 422.
 
 ### Música de fundo (`background.audio`)
 
@@ -102,7 +102,7 @@ Campos `narration`, `background`, `visual_elements`, `subtitle`, `motion`, `filt
 ### `sfx` (só `type=video`; `type=image` -> 422)
 
 ```jsonc
-"sfx": [{ "type": "file" | "directory", "source": "assets/sfx/whoosh/", "volume": 1.0,   // 0..1
+"sfx": [{ "type": "file" | "directory", "source": "assets/sfx/whoosh/", "volume": 0.6,   // 0..1; omitido = audio.sfx_volume (ou 1.0)
           "at": { "ms": 1200 } | { "word_index": 3 } | { "transition": "in" | "out" },    // exatamente um
           "offset_ms": 0 }]                                                              // soma ao momento; pode ser negativo
 ```

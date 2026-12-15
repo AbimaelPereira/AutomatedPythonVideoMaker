@@ -473,3 +473,11 @@ def test_reveal_props_catalogo_igual_ao_studio():
             assert set(ast.literal_eval(node.value)) == set(MOTION_PROPS)
             return
     pytest.skip("ALL_PROPS não é literal no studio (ainda)")
+
+
+def test_normalize_sfx_volume_omitido_e_none():
+    assert M.normalize_sfx("assets/sfx/x.wav") == {"source": "assets/sfx/x.wav", "volume": None, "offset": 0.0}
+    assert M.normalize_sfx({"source": "assets/sfx/x.wav", "offset": 0.1}) == {
+        "source": "assets/sfx/x.wav", "volume": None, "offset": 0.1}
+    assert M.normalize_sfx({"source": "assets/sfx/x.wav", "volume": 0.3})["volume"] == 0.3
+    assert M.normalize_sfx(False) is None

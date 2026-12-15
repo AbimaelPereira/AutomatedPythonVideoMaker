@@ -176,12 +176,12 @@ def expand_track(prop: str, raw: Any, path: str) -> list[Key]:
 
 
 def normalize_sfx(raw: Any) -> dict | None:
-    """`sfx` da ação -> `{source, volume, offset}` ou None (`false`/ausente)."""
+    """`sfx` da ação -> `{source, volume, offset}` ou None (`false`/ausente). `volume` None = fallback no prepare."""
     if raw is None or raw is False:
         return None
     if isinstance(raw, str):
-        return {"source": raw, "volume": 1.0, "offset": 0.0}
-    return {"source": raw["source"], "volume": raw.get("volume", 1.0), "offset": raw.get("offset", 0.0)}
+        return {"source": raw, "volume": None, "offset": 0.0}
+    return {"source": raw["source"], "volume": raw.get("volume"), "offset": raw.get("offset", 0.0)}
 
 
 def validate_anchor(a: dict, path: str) -> None:
@@ -371,7 +371,7 @@ def _is_unresolved(spec: Any, words: list[dict]) -> bool:
 @dataclass
 class Resolved:
     motion: dict | None
-    sfx: list[dict]  # {"action": idx, "sfx": {source, volume, offset}, "start": s absolutos (com stagger)}
+    sfx: list[dict]  # {"action": idx, "sfx": {source, volume (None = fallback), offset}, "start": s absolutos (com stagger)}
 
 
 def _r(x: float) -> float:

@@ -99,6 +99,7 @@ AUDIO = {
     "ducking": {"enabled": False, "amount_db": 10, "attack_ms": 150, "release_ms": 400, "merge_gap_ms": 300},
     "music_crossfade_ms": 500,
 }
+SFX_VOLUME_DEFAULT = 1.0  # fallback do volume de SFX quando nem o SFX nem `audio.sfx_volume` definem
 
 # `fill` de directory visual
 FILL = {"strategy": "prefer_single", "no_repeat_window": 20, "image_duration_ms": 4000, "max_clips": None}

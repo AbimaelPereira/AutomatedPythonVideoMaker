@@ -153,7 +153,7 @@ Motion por ações com keyframes. `stagger` só na cena; `stagger_group`/`visibl
 | campo | tipo | obrigatório | default | limites | descrição |
 |---|---|---|---|---|---|
 | `source` | string | sim | — |  |  |
-| `volume` | number | não | `1.0` | minimum=`0`; maximum=`1` |  |
+| `volume` | number \| null | não | `null` | minimum=`0`; maximum=`1` |  |
 | `offset` | number | não | `0.0` |  |  |
 
 ## VisualElement
@@ -465,10 +465,14 @@ Número animado from -> to (valores calculados no prepare; o studio só desenha)
 ## Modelos auxiliares
 
 ### AudioSettings
+
+`sfx_volume`: volume dos SFX (cena, ações de motion, counter) sem `volume` explícito. Ausente = 1.0.
+
 | campo | tipo | obrigatório | default | limites | descrição |
 |---|---|---|---|---|---|
 | `ducking` | [Ducking](#ducking) \| null | não | `null` |  |  |
 | `music_crossfade_ms` | integer \| null | não | `null` | minimum=`0` |  |
+| `sfx_volume` | number \| null | não | `null` | minimum=`0`; maximum=`1` |  |
 
 ### Background
 | campo | tipo | obrigatório | default | limites | descrição |
@@ -538,7 +542,7 @@ Número animado from -> to (valores calculados no prepare; o studio só desenha)
 |---|---|---|---|---|---|
 | `source` | string | sim | — |  |  |
 | `on` | literal `"start"`, `"each"` | não | `"start"` |  |  |
-| `volume` | number | não | `1.0` | minimum=`0`; maximum=`1` |  |
+| `volume` | number \| null | não | `null` | minimum=`0`; maximum=`1` |  |
 
 ### Ducking
 | campo | tipo | obrigatório | default | limites | descrição |
@@ -598,7 +602,7 @@ Porcentagem do `progress_bar`; campos omitidos são completados no prepare.
 |---|---|---|---|---|---|
 | `type` | literal `"file"`, `"directory"` | sim | — |  |  |
 | `source` | string | sim | — |  |  |
-| `volume` | number | não | `1.0` | minimum=`0`; maximum=`1` |  |
+| `volume` | number \| null | não | `null` | minimum=`0`; maximum=`1` |  |
 | `at` | [SfxAt](#sfxat) | sim | — |  |  |
 | `offset_ms` | integer | não | `0` |  |  |
 
