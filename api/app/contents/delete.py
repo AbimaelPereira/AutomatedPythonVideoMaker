@@ -27,6 +27,7 @@ MSG_ACTIVE = "Publicação agendada ou já enviada: cancele antes"
 MSG_THUMB = "Thumb em uso por publicação ativa"
 MSG_DEADLOCK = "Conflito de concorrência: tente de novo"
 MYSQL_DEADLOCK = 1213
+DELETE_POST_TIMEOUT_S = 15  # abaixo do innodb_lock_wait_timeout (50s): o DELETE segura o lock do conteúdo
 
 
 def storage_keys(uid: str) -> tuple[str, str]:
@@ -85,7 +86,7 @@ def _cancel_unconfirmed(pubs: list, ids: set[int]) -> None:
         if p.content_id not in ids or not isinstance(p, InstagramPublication) or not state.unconfirmed(p):
             continue
         try:
-            clients.publisher().delete_post(p.remote_id)
+            clients.publisher().delete_post(p.remote_id, timeout=DELETE_POST_TIMEOUT_S)
         except ExternalError as e:
             if e.status == 404:  # já removido no publisher: segue
                 continue

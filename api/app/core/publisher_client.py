@@ -11,7 +11,7 @@ from app.core.external import fail, send
 class Publisher(Protocol):
     def put_account(self, ig_user_id: str, token_enc: str, expires_at: str | None) -> None: ...
     def create_post(self, post: dict) -> dict: ...
-    def delete_post(self, post_id: str) -> None: ...
+    def delete_post(self, post_id: str, timeout: float | None = None) -> None: ...
     def results(self) -> list[dict]: ...
     def ack(self, ids: list[str]) -> None: ...
 
@@ -36,8 +36,8 @@ class HttpPublisher:
     def create_post(self, post: dict) -> dict:
         return self._call("POST", "/posts", json=post).json()
 
-    def delete_post(self, post_id: str) -> None:
-        self._call("DELETE", f"/posts/{post_id}")
+    def delete_post(self, post_id: str, timeout: float | None = None) -> None:
+        self._call("DELETE", f"/posts/{post_id}", **({"timeout": timeout} if timeout else {}))
 
     def results(self) -> list[dict]:
         return self._call("GET", "/results").json()

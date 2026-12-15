@@ -162,7 +162,7 @@ class FakePublisher(_Fake):
         stored = post if post["id"] in self.canceled else self.posts.setdefault(post["id"], post)
         return {"id": post["id"], "media_urls": [f"https://publisher.fake/m/{k}" for k in stored["r2_keys"]]}
 
-    def delete_post(self, post_id):
+    def delete_post(self, post_id, timeout=None):
         self._call("delete_post", post_id)
         if post_id in self.maybe_published:
             raise ExternalError("publisher: HTTP 409", 409)

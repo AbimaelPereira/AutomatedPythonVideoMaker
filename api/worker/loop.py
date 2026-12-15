@@ -68,17 +68,70 @@ def _uid(session: Session, content_id: int) -> str | None:
     return session.scalar(select(Content.uid).where(Content.id == content_id))
 
 
-def _apagado(session: Session, content_id: int, uid: str | None, storage: LocalStorage) -> bool:
-    """Conteúdo apagado pelo DELETE /contents durante a execução. Trava a linha (o DELETE espera o commit).
-    Apagado: rollback e remove a pasta que a execução tenha recriado. Não apagado: segue com a trava."""
-    with session.no_autoflush:  # objetos do job podem estar obsoletos: não gravar antes de checar
-        if session.scalar(select(Content.id).where(Content.id == content_id).with_for_update()) is not None:
-            return False
+LOCK_TRIES = 3
+_SEM_LOCK = object()  # `_com_retry` esgotou: erro de banco persistente (ex.: 1205 espera de lock)
+
+
+def _com_retry(session: Session, fn: Callable):
+    """Roda `fn`; 1205 (espera de lock esgotada) só afeta a instrução: tenta de novo na mesma transação
+    (não descarta a escrita do executor). Deadlock (1213) desfaz a transação: sobe para `run_one`, que repete o job.
+    Esgotado -> `_SEM_LOCK`: quem chama decide. O worker não cai por erro de banco."""
+    for _ in range(LOCK_TRIES):
+        try:
+            return fn()
+        except OperationalError as e:
+            if _is_deadlock(e):
+                raise
+            log.warning("banco: %s; tentando de novo", e)
+    return _SEM_LOCK
+
+
+def _apagado(session: Session, content_id: int, uid: str | None, storage: LocalStorage) -> bool | None:
+    """True: conteúdo apagado pelo DELETE /contents (rollback e pasta removida).
+    False: existe e a linha está travada até o commit (pode gravar).
+    None: não deu para checar (lock de banco persistente): não grava nem remove pasta."""
+
+    def existe() -> bool:
+        with session.no_autoflush:  # objetos do job podem estar obsoletos: não gravar antes de checar
+            return session.scalar(select(Content.id).where(Content.id == content_id).with_for_update()) is not None
+
+    r = _com_retry(session, existe)
+    if r is _SEM_LOCK:
+        session.rollback()
+        log.error("conteúdo %s: não confirmei se foi apagado (lock de banco)", uid)
+        return None
+    if r:
+        return False
     session.rollback()
     if uid is not None:
         remove_dirs(storage, uid)
     log.info("conteúdo %s apagado durante a execução: job descartado", uid)
     return True
+
+
+def _devolver(session: Session, job_id: int) -> None:
+    """Não deu para confirmar o conteúdo: o job `running` volta a `pending`, sem contar tentativa."""
+
+    def volta() -> None:
+        session.rollback()  # descarta a execução: o job vai rodar de novo
+        job = session.get(Job, job_id, populate_existing=True)
+        if job is not None and job.status == "running":
+            job.status = "pending"
+            job.started_at = None
+            job.attempts = max(job.attempts - 1, 0)
+        session.commit()
+
+    if _com_retry(session, volta) is _SEM_LOCK:
+        session.rollback()
+        log.error("job %s: não devolvido a pending (lock de banco); fica running até a próxima partida", job_id)
+
+
+def _pode_gravar(session: Session, job_id: int, content_id: int, uid: str | None, storage: LocalStorage) -> bool:
+    """True se o conteúdo existe e está travado para a gravação. Senão trata (apagado ou sem checar) e False."""
+    ap = _apagado(session, content_id, uid, storage)
+    if ap is None:
+        _devolver(session, job_id)
+    return ap is False
 
 
 def _execute_and_settle(session: Session, job_id: int, content_id: int, storage: LocalStorage) -> None:
@@ -102,7 +155,7 @@ def _execute_and_settle(session: Session, job_id: int, content_id: int, storage:
         return
     except ParentNotReady:  # thumb esperando o pai: volta a pending sem contar tentativa
         session.rollback()
-        if _apagado(session, content_id, uid, storage):
+        if not _pode_gravar(session, job_id, content_id, uid, storage):
             return
         job = session.get(Job, job_id)
         job.status = "pending"
@@ -112,7 +165,7 @@ def _execute_and_settle(session: Session, job_id: int, content_id: int, storage:
     except Exception as e:  # noqa: BLE001
         _fail(session, job_id, content_id, e, uid, storage)
         return
-    if _apagado(session, content_id, uid, storage):
+    if not _pode_gravar(session, job_id, content_id, uid, storage):
         return
     refresh_status(session, content)
     session.commit()
@@ -121,7 +174,7 @@ def _execute_and_settle(session: Session, job_id: int, content_id: int, storage:
 def _fail(session: Session, job_id: int, content_id: int, e: Exception, uid: str | None,
           storage: LocalStorage) -> None:
     session.rollback()
-    if _apagado(session, content_id, uid, storage):
+    if not _pode_gravar(session, job_id, content_id, uid, storage):
         return
     job = session.get(Job, job_id)
     if isinstance(e, StudioError):

@@ -4,12 +4,14 @@ import logging
 import os
 import time
 
+import pymysql
 import pytest
 from sqlalchemy import select
-from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.exc import OperationalError, SQLAlchemyError
 from ulid import ULID
 
 from app.brands.models import Brand
+from app.contents import delete as delete_service
 from app.contents.models import Chapter, Content, Scene
 from app.core import fakes
 from app.core.config import settings
@@ -250,13 +252,17 @@ def test_instagram_publisher_500_da_502_e_nada_apagado(client, session, token, c
     _, ig = _accounts(session)
     _pub(session, c, "instagram", ig, status="queued", remote_id="rem-2")
 
-    def boom(post_id):
+    timeouts = []
+
+    def boom(post_id, timeout=None):
+        timeouts.append(timeout)
         raise ExternalError("publisher: HTTP 500", 500)
 
     monkeypatch.setattr(fakes.publisher, "delete_post", boom)
     r = _delete(client, token, uid)
 
     assert r.status_code == 502
+    assert timeouts == [delete_service.DELETE_POST_TIMEOUT_S] and timeouts[0] < 50
     assert _exists(session, uid)
     assert _pub_count(session, c) == 1
 
@@ -375,3 +381,52 @@ def test_worker_job_apagado_em_execucao(client, session, token, cstorage, monkey
     session.expire_all()
     assert session.get(Job, job2.id).status == "done"
     assert (cstorage / "contents" / uid2).is_dir()
+
+
+def _trava_1205(session, monkeypatch, vezes: int):
+    """Os próximos `vezes` SELECT ... FOR UPDATE falham com 1205 (espera de lock do DELETE esgotada)."""
+    real = session.scalar
+    n = {"k": 0}
+
+    def scalar(stmt, *a, **kw):
+        if "FOR UPDATE" in str(stmt) and n["k"] < vezes:
+            n["k"] += 1
+            raise OperationalError("SELECT ... FOR UPDATE", {},
+                                   pymysql.err.OperationalError(1205, "Lock wait timeout exceeded"))
+        return real(stmt, *a, **kw)
+
+    monkeypatch.setattr(session, "scalar", scalar)
+    return real
+
+
+# 1205 uma vez: o worker tenta de novo na mesma transação e conclui o job
+def test_worker_1205_uma_vez_conclui(client, session, token, cstorage, monkeypatch):
+    uid = _create(client, token)
+    c = _content(session, uid)
+    _trava_1205(session, monkeypatch, 1)
+
+    assert run_one(session, content_id=c.id) is True
+
+    session.expire_all()
+    job = session.scalar(select(Job).where(Job.content_id == c.id, Job.type == "prepare").order_by(Job.id))
+    assert job.status == "done"
+    assert (cstorage / "contents" / uid).is_dir()
+
+
+# 1205 persistente: o worker não cai, devolve o job a pending (sem contar tentativa) e não remove a pasta
+def test_worker_1205_persistente_devolve_job(client, session, token, cstorage, monkeypatch):
+    uid = _create(client, token)
+    c = _content(session, uid)
+    real = _trava_1205(session, monkeypatch, 10**6)
+
+    assert run_one(session, content_id=c.id) is True
+
+    monkeypatch.setattr(session, "scalar", real)
+    session.expire_all()
+    job = session.scalar(select(Job).where(Job.content_id == c.id, Job.type == "prepare").order_by(Job.id))
+    assert job.status == "pending" and job.attempts == 0
+    assert _exists(session, uid)
+    assert (cstorage / "contents" / uid).is_dir()
+    assert run_one(session, content_id=c.id) is True
+    session.expire_all()
+    assert session.get(Job, job.id).status == "done"
