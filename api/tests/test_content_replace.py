@@ -190,3 +190,35 @@ def test_thumb_replanejado_quando_pai_muda(client, session, token, cstorage):
     assert child_vig and all(j.status == "pending" for j in child_vig)
     session.expire_all()
     assert any(j.status == "superseded" for j in session.scalars(select(Job).where(Job.content_id == child.id)))
+
+
+def test_scene_busy_vira_409_com_rollback(client, session, token, cstorage, monkeypatch):
+    from app.contents import service
+    monkeypatch.setattr(service, "_guard", lambda s, c, t: None)  # o SceneBusy do replanejamento precisa pegar
+    uid, c = _rendered(client, session, token, cstorage)
+    session.expire_all()
+    session.scalar(select(Job).where(Job.content_id == c.id, Job.type == "mux")).status = "running"
+    session.flush()
+    body = _body()
+    body["scenes"][0]["narration"] = "Mudou."
+    _put(client, token, uid, body, 409)
+    session.expire_all()
+    assert not list(session.scalars(select(Job).where(Job.content_id == c.id, Job.status == "superseded")))
+    assert [s.position for s in _scenes(session, c)] == [1, 2, 3]
+
+
+def test_remocao_no_meio_replaneja_directory_depois(client, session, token, cstorage):
+    body = {
+        "title": "Dir", "type": "video", "preview": "none", "output": {"ratio": "9:16", "quality": "low"},
+        "scenes": [
+            {"duration": 2},
+            {"duration": 3},
+            {"duration": 2,
+             "background": {"visual": {"type": "directory", "source": "assets/images"}}},
+        ],
+    }
+    uid = _create(client, token, body)["uid"]
+    c = _content(session, uid)
+    d = _put(client, token, uid, {**body, "scenes": [body["scenes"][0], body["scenes"][2]]})
+    assert d["replanned_positions"] == [2]
+    assert [s.position for s in _scenes(session, c)] == [1, 2]

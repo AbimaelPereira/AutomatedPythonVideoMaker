@@ -460,7 +460,11 @@ def _guard(session: Session, content: Content, touched: bool) -> Content | None:
         .execution_options(populate_existing=True)
     )
     ids = [content.id] + ([child.id] if child is not None else [])
-    if session.scalar(select(Job.id).where(Job.content_id.in_(ids), Job.status == "running").limit(1)):
+    vigentes = session.scalars(
+        select(Job).where(Job.content_id.in_(ids), Job.superseded_by.is_(None), Job.status != "superseded")
+        .with_for_update().execution_options(populate_existing=True)
+    ).all()
+    if any(j.status == "running" for j in vigentes):
         raise HTTPException(409, "Há jobs em execução neste conteúdo")
     for model in MODELS.values():
         for p in session.scalars(select(model).where(or_(model.content_id.in_(ids),
@@ -484,7 +488,8 @@ def _reset_scene(s: Scene, keep_resolved: bool = False) -> None:
 
 
 def _apply(session: Session, content: Content, child: Content | None, entries: list[_Entry], replan: set[int],
-           preview_only: set[int], structure: bool, old_right: dict[int, int | None] | None) -> list[int]:
+           preview_only: set[int], structure: bool, old_right: dict[int, int | None] | None,
+           force_child: bool = False) -> list[int]:
     """Reseta as cenas de `replan` (posições 1-based de `entries`), replaneja, e o thumb filho se houve mudança.
     `preview_only`: só preview (resolved e prepare mantidos). Devolve as posições replanejadas."""
     positions = sorted(replan)
@@ -503,7 +508,7 @@ def _apply(session: Session, content: Content, child: Content | None, entries: l
         session, content, [entries[i - 1].scene for i in positions],
         keep_prepare={entries[i - 1].scene.id for i in preview_only}, removed=structure, old_right=old_right,
     )
-    if child is not None and changed:
+    if child is not None and (changed or force_child):
         for s in session.scalars(select(Scene).where(Scene.content_id == child.id)):
             _reset_scene(s)
         child.output_key = child.video_key = child.audio_key = None
@@ -513,9 +518,17 @@ def _apply(session: Session, content: Content, child: Content | None, entries: l
     status_mod.refresh_status(session, content)
     session.commit()
     publication_remote.flush_stale(session, content.id)
-    if child is not None and changed:
+    if child is not None and (changed or force_child):
         publication_remote.flush_stale(session, child.id)
     return positions
+
+
+def _apply_or_409(session: Session, *args, **kwargs) -> list[int]:
+    try:
+        return _apply(session, *args, **kwargs)
+    except SceneBusy:
+        session.rollback()
+        raise HTTPException(409, "Há jobs em execução neste conteúdo")
 
 
 def _respond(session: Session, content: Content, positions: list[int], changed: bool) -> ContentStatus:
@@ -605,7 +618,16 @@ def replace_content(session: Session, principal: Principal, uid: str, body: Cont
                  for i, o in enumerate(old_entries)}
 
     new_preview = "none" if body.type == "image" else body.preview
-    full = _cascade(entries, {i for i, e in enumerate(entries, 1) if e.scene is None})
+    full = {i for i, e in enumerate(entries, 1) if e.scene is None}
+    # remoção/reordenação: a partir da 1ª posição em que a ordem muda, cenas com `directory` são sorteadas de novo
+    new_ids = [e.scene.id if e.scene is not None else None for e in entries]
+    old_ids = [o.scene.id for o in old_entries]
+    cut = next((i for i, (a, b) in enumerate(zip(new_ids, old_ids), 1) if a != b), None)
+    if cut is None and len(new_ids) != len(old_ids):
+        cut = min(len(new_ids), len(old_ids)) + 1
+    if cut is not None:
+        full |= {i for i, e in enumerate(entries, 1) if i >= cut and e.uses_dir}
+    full = _cascade(entries, full)
     preview_only = set()
     if body.type == "video" and new_preview != content.preview_mode:
         preview_only = {i for i, e in enumerate(entries, 1) if i not in full and e.scene is not None}
@@ -617,8 +639,16 @@ def replace_content(session: Session, principal: Principal, uid: str, body: Cont
         req["parent_uid"] = parent.uid
     child = _guard(session, content, bool(replan) or structure)
     _write_structure(session, content, body, settings, new_preview, specs, entries, removed, req)
-    positions = _apply(session, content, child, entries, replan, preview_only, structure, old_right)
+    positions = _apply_or_409(session, content, child, entries, replan, preview_only, structure, old_right)
     return _respond(session, content, positions, bool(replan) or structure)
+
+
+def _patch_settings(base: dict[str, Any], patch: dict[str, Any]) -> dict[str, Any]:
+    """Merge patch (RFC 7396); trocar o `provider` do tts substitui o tts inteiro (não herda campos do outro)."""
+    tts = patch.get("tts")
+    if isinstance(tts, dict) and tts.get("provider") and tts["provider"] != (base.get("tts") or {}).get("provider"):
+        base = {k: v for k, v in base.items() if k != "tts"}
+    return merge_patch(base, patch)
 
 
 def edit_content(session: Session, principal: Principal, uid: str, body: ContentEdit) -> ContentStatus:
@@ -627,10 +657,7 @@ def edit_content(session: Session, principal: Principal, uid: str, body: Content
     old_settings = content.settings or {}
     base = {k: v for k, v in old_settings.items() if k != "output"}
     if body.settings is not None:
-        tts = body.settings.get("tts")
-        if isinstance(tts, dict) and tts.get("provider") and tts["provider"] != (base.get("tts") or {}).get("provider"):
-            base.pop("tts", None)  # trocar de provider substitui o tts (não herda campos do outro)
-        base = merge_patch(base, body.settings)
+        base = _patch_settings(base, body.settings)
     output = body.output.model_dump(mode="json") if body.output is not None else old_settings.get("output")
     settings = {**base, "output": output or {}}
 
@@ -652,7 +679,7 @@ def edit_content(session: Session, principal: Principal, uid: str, body: Content
     req["title"] = title
     req["output"] = output
     if body.settings is not None:
-        req["settings"] = merge_patch(req.get("settings") or {}, body.settings)
+        req["settings"] = _patch_settings(req.get("settings") or {}, body.settings)
     if "chapters" in req:
         req["chapters"] = [
             {"title": c.title, **({"settings": c.settings} if c.settings else {}),
@@ -666,7 +693,7 @@ def edit_content(session: Session, principal: Principal, uid: str, body: Content
     content.title = title
     content.settings = settings
     content.request = req
-    positions = _apply(session, content, child, entries, full, set(), False, None)
+    positions = _apply_or_409(session, content, child, entries, full, set(), False, None)
     return _respond(session, content, positions, bool(full))
 
 
@@ -675,6 +702,6 @@ def redo_content(session: Session, principal: Principal, uid: str) -> ContentSta
     content = _lock_own(session, principal, uid)
     entries = _entries(session, content)
     everything = set(range(1, len(entries) + 1))
-    child = _guard(session, content, bool(everything))
-    positions = _apply(session, content, child, entries, everything, set(), False, None)
+    child = _guard(session, content, True)  # sem cenas, o thumb filho ainda é replanejado
+    positions = _apply_or_409(session, content, child, entries, everything, set(), False, None, force_child=True)
     return _respond(session, content, positions, True)

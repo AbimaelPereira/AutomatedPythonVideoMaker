@@ -131,3 +131,26 @@ def test_outra_marca_404(client, session, token, cstorage):
     session.flush()
     t2 = token_for(session, other, email="outro-edit@example.com")
     assert client.patch(f"/contents/{uid}", json={"title": "x"}, headers=auth(t2)).status_code == 404
+
+
+def test_scene_busy_vira_409_com_rollback(client, session, token, cstorage, monkeypatch):
+    from app.contents import service
+    monkeypatch.setattr(service, "_guard", lambda s, c, t: None)
+    uid, c = _rendered(client, session, token, cstorage)
+    session.expire_all()
+    scene = session.scalar(select(Scene).where(Scene.content_id == c.id, Scene.position == 1))
+    j = session.scalar(select(Job).where(Job.scene_id == scene.id, Job.type == "render_video"))
+    j.status = "running"
+    session.flush()
+    _patch(client, token, uid, {"settings": {"tts": {"voice": "pt-BR-OutraVoz"}}}, 409)
+    session.expire_all()
+    assert not list(session.scalars(select(Job).where(Job.content_id == c.id, Job.status == "superseded")))
+
+
+def test_troca_de_provider_reflete_no_request(client, session, token, cstorage):
+    uid, c = _rendered(client, session, token, cstorage)
+    _patch(client, token, uid, {"settings": {"tts": {"provider": "kokoro", "voice": "af_bella", "speed": 1.2}}})
+    _patch(client, token, uid, {"settings": {"tts": {"provider": "polly", "voice": "Camila"}}})
+    session.expire_all()
+    assert c.settings["tts"] == {"provider": "polly", "voice": "Camila"}
+    assert c.request["settings"]["tts"] == {"provider": "polly", "voice": "Camila"}
