@@ -70,3 +70,16 @@ npx wrangler tail                                     # logs
 
 - Testado apenas Reels fora do feed. Imagem, carrossel, story e agendamento futuro não foram testados contra a Meta.
 - Apagar um post publicado é manual, pelo app do Instagram.
+
+## Recriar o publisher do zero (usuário)
+
+Primeiro deploy feito em 2026-12-07 (passos abaixo só para recriar). Operação: `docs/publicacao-instagram.md`.
+
+1. `cd publisher && npm install && npx wrangler login`
+2. `npx wrangler d1 create publisher` → copiar o `database_id` para `wrangler.toml`.
+3. `npx wrangler d1 migrations apply publisher --remote`
+4. `npx wrangler deploy` → anotar a URL `https://publisher.<subdomínio>.workers.dev`.
+5. `npx wrangler secret put PUBLISHER_API_KEY` e `npx wrangler secret put TOKEN_KEY` (mesmos valores de `api/.env`; antes disso o worker responde 401).
+6. Lifecycle: `npx wrangler r2 bucket lifecycle add general expira-ig ig/ --expire-days 30`
+7. Em `api/.env`: `PUBLISHER_URL` (URL do passo 4), `PUBLISHER_API_KEY`, `PUBLISHER_TOKEN_KEY`; token R2 S3 (leitura/escrita em `general`).
+8. Logs: `npx wrangler tail`.

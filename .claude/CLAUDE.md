@@ -1,12 +1,15 @@
 # CLAUDE.md
 
-Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comandos e regras — **leia o do módulo antes de mexer nele**.
+Monorepo de vídeos automatizados. Cada pasta tem seu CLAUDE.md ou README com comandos e regras — leia antes de mexer nela.
 
-| Módulo | O que é | Instruções |
+| Pasta | O que é | Instruções |
 |---|---|---|
-| `api/` | API nova: FastAPI + SQLAlchemy 2.0 + MySQL (conteúdos, jobs, IA, uploads) | `api/CLAUDE.md` |
-| `studio/` | Motor de render (estúdio): CLI Python + FFmpeg (V1) | `studio/CLAUDE.md` |
-| `database/` | Migrations Flyway do MySQL (dono da estrutura do banco) | `database/CLAUDE.md` |
+| `api/` | FastAPI + SQLAlchemy 2.0 + MySQL (conteúdos, jobs, IA, uploads, publicação) e worker | `api/CLAUDE.md` |
+| `studio/` | Motor de render: CLI Python + FFmpeg | `studio/CLAUDE.md` |
+| `database/` | Migrations Flyway (dono da estrutura do banco) | `database/CLAUDE.md` |
+| `publisher/` | Cloudflare Worker que publica no Instagram (deploy só a pedido) | `publisher/CLAUDE.md` |
+| `viewer/` | Painel local somente leitura | `viewer/README.md` |
+| `templates/` | Templates de cena 9:16 | `templates/README.md` |
 
 ## Como os módulos conversam
 
@@ -53,4 +56,5 @@ Os serviços ficam sempre ativos. Toda entrega (em qualquer parte do projeto) te
 
 ## Testes
 
+- `api/` e `studio/`: `uv run pytest` na pasta · `publisher/`: `npx vitest run`.
 - Todo teste (pytest, manual, fixtures) usa a marca `default` (`app_brands.slug='default'`, seed em `database/migrations/V202611281000__seed_brand_default.sql`). Não criar outras marcas para teste.

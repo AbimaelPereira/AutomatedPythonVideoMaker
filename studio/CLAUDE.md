@@ -3,70 +3,27 @@
 Motor de render (arquitetura em `docs/arquitetura.md`). Só compõe e renderiza: recebe o `resolved` + arquivos já prontos no storage e grava arquivos. Sem IA, rede, banco nem import de `api/`.
 
 ## Stack
+
 - Python 3.12 via `uv`; pydantic v2 (schema do resolved, `extra="forbid"`), Pillow (só medir fonte), FFmpeg/ffprobe do PATH (local: 4.4.2) por subprocess.
 - CLI instalável: `studio` (`studio.cli:main`). stdout = uma linha JSON; stderr = log. Códigos: 0 ok, 1 interno, 2 invalid_input, 3 missing_file, 4 ffmpeg_failed, 5 unsupported.
 
 ## Comandos
+
 - `uv sync` · `uv run pytest` (requer ffmpeg/ffprobe) · `uv run pytest --update-golden` (regrava `tests/golden/*.png`).
 - `uv run studio validate --input r.json [--kind video|image]`
 - `uv run studio frame --input r.json --storage-root <dir> --out x.png [--t-ms N] [--scale 0.5]`
 - `uv run studio layout --input r.json --storage-root <dir> [--t-ms N] [--kind video|image]` (relatório de layout; não roda ffmpeg).
 - Em worktree, `studio/.venv` é link para o repo principal (editable aponta para lá): rode com `UV_PROJECT_ENVIRONMENT=<pasta temporária> uv run pytest`.
 - `--input -` lê JSON de stdin em todos os subcomandos (vazio/inválido -> 2); `timestamps_key` obsoleto (aceito e ignorado).
-- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. Feitos: S1 (`validate`, `frame`), S2 (`render-scene --input r.json --storage-root <dir> --out x.mp4 [--transition-frames T]`), S3 (`render-audio`), S4 (`concat --input c.json --storage-root <dir> --out v.mp4`, `mux --video v.mp4 --audio a.m4a --out o.mp4`). V1 do studio completa. Transições: `render-transition --input t.json --storage-root <dir> --out x.mp4`.
+- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`.
+- Subcomandos de render: `render-scene`, `render-audio`, `render-transition`, `concat`, `mux` (`--help` em cada um).
 
-## Estrutura (`studio/studio/`)
-- `cli.py` comandos e saída JSON · `errors.py` erros com código · `schema.py` resolved + `check_supported` (consulta `elements.REGISTRY` e catálogos `fx/*`; nome fora do catálogo ou ainda não implementado -> 5).
+## Regras
+
+- `graph.py` é o único compositor; `frame` e `render-scene` usam o mesmo grafo.
+- Nome fora dos catálogos (`elements.REGISTRY`, `fx/*`) ou ainda não implementado -> código 5.
 - `paths.py` chave -> caminho (normpath, sem symlink; fora da raiz -> 2, inexistente -> 3).
-- `graph.py` `build_scene_graph(resolved, mode, ctx, t_ms) -> (inputs, filter_complex, maps)`: **único compositor, só orquestra** (ordem fixa: fundo -> elementos -> filtros -> legenda -> intro/outro; intro/outro cobrem a legenda); `frame` usa `mode="frame"` (mesmo grafo + `trim=start=t`, PTS absoluto, `-frames:v 1`); S2 usa `mode="video"`.
-- `context.py` `Ctx`, `SceneEnv`, `ElementCtx`, `ElementOut` · `segments.py` `bg_segments` + `segments_chain` (concat de segmentos, reutilizável) · `timing.py` `sec`.
-- `elements/` registro `REGISTRY[type] = ElementSpec(build, check)`; `build(el, ec: ElementCtx) -> ElementOut(inputs, chains, rect)` (o último chain produz `[ec.label]` RGBA no tamanho de `rect`). Tipos: `image.py`, `text_box.py` (PNG RGBA via `textraster.py`, Pillow, cache por hash; fonte reduz até caber na safe area), `text_reveal.py`, `highlight.py` (v5, abaixo), `progress_bar.py` (abaixo), `video.py` (mp4 opaco / .mov alfa; curto congela no último quadro), `directory.py` (segmentos via `segments_chain`).
-- `fx/` cada módulo com `CATALOG`, `check`, `apply`: `motion.py` (fundo e elemento), `animation.py` (fade, zoom, pop, slide_*; entrada/saída), `filters.py` (8 filtros), `transitions.py` (`EDGE_CATALOG` = 13 xfade + `hblur`; `CATALOG` = EDGE + 7 de câmera; `check`, `check_edge`, `apply` par, `apply_edges` intro/outro), `camera.py` (whip/zoom/diagonal). `ass.py` desenha a sombra da legenda como evento separado (layer 0, estilo `Shadow`, `\blur`) abaixo do texto (layer 1).
-- Transições: `transition.py` (`render-transition`: xfade dos últimos T quadros de A com os primeiros T de B, exatamente T quadros, assinatura = a das cenas). Catálogo (ffmpeg 4.4; `zoomin` só com ffmpeg >= 5): fade, fadeblack, fadewhite, dissolve, wipeleft, wiperight, slideleft, slideright, slideup, slidedown, circleopen, smoothleft, hblur; `none` = corte (não chega ao studio). `schema.RTransitions` (resolved v3): `type`, `frames` (T), `out_frames` (0 ou T), `intro`/`outro` `{type, frames, color}`; `type` só é validado se `out_frames > 0` (-> 5), `intro/outro.type` se presentes. `graph.py` aplica `apply_edges` por último: xfade de cor sólida sobre os primeiros I / últimos O quadros, N inalterado (`frame` ignora). `--transition-frames T` força keyframes em 0, T e N-T (N < 2T+1, ou N < I+T+1 / T+O+1, ou N < I+O+1 -> 2). O lado de entrada de N vem de `out_frames` de N-1 (executor), não do resolved.
-- `timeline.py` manifesto + inícios em frames inteiros (1 frame = 1600 amostras a 48k) · `audio.py` `render-audio` (narração em bus, música por blocos loop/playlist, envelope de ducking em wav + `amultiply`, SFX `adelay`, loudnorm 2 passadas, AAC).
-- `concat.py` `concat` v1 e v2 (v2: `head_frames`/`tail_frames` + `transitions[]`; assinatura ffprobe diferente -> 2; demuxer `-c copy` com `inpoint`/`outpoint`/`duration`) e `mux` (copia vídeo e áudio; diferença > 1 frame -> 4).
-- `layout.py` placement/safe area · `ass.py` legenda (família nameID 1, calibração de tamanho PIL/libass, frases, classic/karaoke) · `quality.py` tabela de encode · `probe.py` ffprobe · `ffmpeg.py` execução.
-
-- Limites de texto + `layout`:
-  - `max_lines`/`min_font_size`/`max_height` (text_box, text_reveal) e `min_font_size` (counter); `textraster.Limits` -> `_layout` devolve `Layout` (com `fits`/`violations`); piso = `min_font_size` ou 6. Sem os campos: loop antigo e mesmo hash de cache. `highlight` fora.
-  - Texto que não cabe com algum limite informado -> `TextOverflow` (2, `text_overflow`) no `frame`/`render-scene`; `validate` não faz layout.
-  - `report.py` (`studio layout`): chama os `build` com `ElementCtx.strict=False`; texto expõe métricas em `ElementOut.extra` (`context.text_extra`); janela visível = `graph.visible_window`; legenda é estimada com PIL.
-  - Testes `test_layout.py`; fixture `layout_report`.
-
-## Testes
-- `tests/fixtures/` é uma raiz de storage em miniatura (fonte Inter da marca `default`, PNG alpha, jpg, mp4 2 s, wav); regenerar binários: `python tests/make_fixtures.py` (só áudio: `--audio`), resolved: `python tests/gen_resolved.py`.
-- Golden de quadro por PSNR >= 35 dB (depende da versão do ffmpeg/libass; regravar com `--update-golden` ao trocar de versão).
 - Cuidado: caminhos em filtros ffmpeg vão entre aspas simples (`ass.fq`); expressões de motion usam `t` (scale `eval=frame` e `crop`).
-- Concat sem reencode: o demuxer repete SPS/PPS por cena, então o tamanho dos pacotes difere ~1%; o teste usa tolerância de 3%.
 - Contagem exata de quadros (ffmpeg 4.4 perde o último quadro após `trim → setpts → fps`): cada ramo de `apply_edges` e de `transition.py` fecha com `tpad=stop_mode=clone:stop=-1,trim=end_frame=<k>`; `graph.py` (modo video) fecha `[vout]` com `setpts=N/fps/TB,tpad,trim=end_frame=n` (o `setpts` é necessário para PTS irregular após `loop`/`concat`). `cli.py` mantém a checagem `frames != n`.
-- `timeline.frames_of` delega a `quality.scene_frames` (regra única de N_i); `render-audio` loga aviso no stderr se a narração for maior que o slot da cena (truncada).
-- Timeline: `transitions: [{after_position, frames}]` dá overlap por par (`start(i+1) = start(i) + N_i - ov_i`, slot = `N_i - ov_i`); exclusivo com `overlap_frames` > 0 (-> 2). Narração, música, ducking e SFX usam os slots.
-- Concat v2 sem reencode: o `outpoint` do demuxer compara com o **dts** (adiantado ~2 quadros pelos B-frames), então usa-se o dts do pacote keyframe N-tail (via ffprobe; sem keyframe lá -> 2) e `duration` explícita para o offset da parte seguinte (senão pts duplicados e duração do mp4 menor).
-- Motion por keyframes + counter:
-  - `schema.py`: `RMotion = RMotionPreset | RMotionTracks` (7 props opcionais; prop desconhecida = 2; `RKey` t/v/ease, `RLoop`, `RVisible`, máx. 24 keys); `RSfx.anchor` ganhou `motion`/`counter` (informativo); `ResolvedCounter` (em cena de imagem -> 5).
-  - `fx/easing.py`: `CATALOG` (21), `expr(name, p)` ffmpeg, `py(name, p)` espelho (teste compara via `aevalsrc`).
-  - `fx/motion.py`: preset = caminho antigo intacto (`_chains`). Tracks: `convert` (px/%/vw/vh), `track_expr` (`if` aninhado, loop por `mod`; `tvar="T"` no `geq`), `check(motion, D, background)` (2: t fora de [0,D], unidade, prop/`visible` no fundo; 5: easing fora do catálogo, blur animado), `_bg_tracks` (zoom + pan no excedente + rotation com escala de cobertura), `element_motion` -> `MotionOut` (zoom -> rotation (canvas = diagonal) -> blur -> opacity: `fade alpha` se linear 0<->1, senão `geq`); `scale_chain` roda DEPOIS da animação (escalas uniformes comutam; a animação enxerga o canvas em escala 1).
-  - `graph.py`: overlay x/y = layout + dx/dy da track, centro compensado por `overlay_w/h` com `scale`; `_enable` intersecta `start/end` com `visible` (janela vazia -> `enable='0'`).
-  - `elements/counter.py`: mesma fonte (maior corpo em que o mais largo cabe em UMA linha) e mesma caixa; PNGs trocados por um input `-f concat` + `fps`. Sem `tnum` (a caixa fixa evita pular layout).
-  - Testes: `tests/test_motion.py` e fixtures `v4_cases` em `gen_resolved.py`.
-- `tests/test_e2e_transitions.py`: 3 cenas, misturas dissolve e wipeleft + intro fade preto + outro fadewhite, duração = soma N - 2T, narração da cena 2 em N1-T, mux.
-- v5:
-  - Transições de câmera (`fx/camera.py`): `whip_up|down|left|right`, `zoom_in_through`, `zoom_out`, `diagonal`. `plan(ttype, T, fps, W, H, flash) -> list[FrameSpec]` (Python puro, testável sem ffmpeg) + `chains` (um ramo por quadro: `split` de `[a]`/`[b]` -> `trim` de 1 quadro -> escala/`dblur`/`rotate`/alfa -> `overlay` -> `concat=n=T,setpts=N/fps/TB`; sem o `setpts` o concat deixa todos os quadros em pts 0 e o encoder descarta). E=I=round(0.6T) (A sai em `in_cubic`, `in_expo` no zoom; B entra em `out_cubic` terminando em T); `flash_frames` F (0..2) = brancos no centro da sobreposição, exige T>=2F+2 e T>=4 (senão 2). Blur radial (zoom) = `mix` de 4 cópias entre a escala anterior e a atual. `TransitionSpec.flash_frames`; `build_transition_graph(spec, n_a, fps, W, H)`; intro/outro só `EDGE_CATALOG` (`check_edge`; câmera -> 5). PSNR do último quadro vs B limita-se a ~35 dB (reencode).
-  - `elements/text_reveal.py`: um APNG por elemento (Pillow), só a janela `ceil(stagger*(n-1)+unit_duration)` quadros; progresso da unidade k no quadro f = `(f+1-k*stagger)/unit_duration` (ease do `fx/easing.py`), sem PNG por quadro; chain `fps,format=rgba,tpad=start=round(reveal_t*fps):start_mode=add (transparente),tpad stop clone,trim`. Layout = `textraster._layout` com `padding = margin(el)` (folga para sombra/blur/subida; um `text_box` com esse padding, sem fundo, dá o quadro final). Máx. 400 unidades (-> 2); ease fora do catálogo -> 5; `reveal_t > D` -> 2. Defaults por `unit` (stagger 1/2, duração 4/3) no próprio studio quando ausentes.
-  - `reveal_x`/`reveal_y` (`fx/motion.py`): `geq` no alfa com `T` (`lt(X, bx + bw*r(T))`), depois do zoom e antes de rotação/blur/opacidade; valor fora de 0..1.2 ou com unidade -> 2; fundo -> 2. Caixa nominal = `ElementOut.extra["reveal_box"]` (x, y, w, h no raster; default o raster todo).
-  - `elements/highlight.py`: largura = `placement.width` (default 40% da safe area), altura = largura/5, `padding` soma nos 4 lados; raster Pillow com raio, alfa `GaussianBlur(softness)`, rotação estática (`expand`, horária positiva) e, se o motion tem `reveal_x` > 1, faixa à direita `(max-1)*w` (escondida quando `reveal_x` volta a 1; cantos da faixa são retos). Imagem: `ResolvedImageHighlight` (estático).
-  - Fixtures v5 em `gen_resolved.py` (`v5_cases`): `text_reveal_letter|word`, `highlight_wipe`, `highlight_image`, `transition_whip_left`. Testes: `test_camera.py`, `test_transition.py` (7 custom, flash, goldens de quadro), `test_text_reveal.py`, `test_motion.py` (reveal/highlight), `test_validate.py`.
-- v5 adendo:
-  - `fx/camera.py`: base de cada quadro (whip/diagonal/zoom_in) = quadro `i` de B com o mesmo `dblur` da camada B (escala 1.0; diagonal 1.1), ou de A se B ainda não entrou; `color=black` só como rede de segurança. `split` de `[a]`/`[b]` conta camadas (`as{i}`/`bs{i}`) e bases (`ax{i}`/`bx{i}`). zoom_out: último quadro = só B (scale 1, alpha 1), A fora do grafo desde E-1 (testado no `plan` e no grafo; no render, PSNR vs B >= 35 dB). Não reproduzi resíduo de A no último quadro do zoom_out (PSNR 43-54 dB nas emendas do vídeo de teste); o que aparecia perto era o fio amarelo do highlight (reveal_x=0).
-  - `reveal_x/y`: expressão `gt(r,0)*lt(X, bx+bw*r)`; r <= 0 oculta o raster todo (sem sliver de softness/rotação).
-  - `highlight` com `text` + `font` + `font_size`: caixa = `ceil(getlength)+2p` x `ascent+descent+2p`, `placement.width` ignorado; sem `text` = comportamento anterior; `text` sem font/font_size -> 2. Fixture `highlight_text`.
-- `progress_bar` + blur com margem:
-  - `elements/progress_bar.py`: `frac(el, t)` pura (limitada a 0..1, fim exato em `to`); um APNG por elemento, quadro k = `frac(start_t + k/fps)` com k = 0..`ceil(duration*fps)` (o 0 é `from`, clonado antes de `start_t` via `tpad start_mode=clone`; o último é clonado depois). Quadros todos iguais (`from == to`) -> PNG estático com `-loop 1`. Barra em 4x + LANCZOS; preenchimento recortado pela forma do trilho; `0 < p*W < height` = cápsula cortada à esquerda.
-  - Canvas = trilho + texto: `right`/`left` reservam `gap` + largura de "100%"; `above` reserva linha + `gap` (texto centralizado no trilho); `inside` à direita do preenchimento (margem `gap`), ou logo depois dele se não couber. `placement.width` = trilho (% da safe area; default 100%), encurtado se trilho + texto passar da safe area; `anchor` posiciona o canvas.
-  - `schema.py`: `radius` obrigatório (resolvido); `from > to` / faixas -> 2; `start_t > D` -> 2; easing fora do catálogo -> 5; não existe em cena de imagem (-> 2). Fixture `progress_bar_percent`; testes `test_progress_bar.py`.
-  - Blur de elemento (`fx/motion.py`): só com sigma > 0, `pad` transparente de `m = ceil(3*sigma)` antes do `gblur`; o canvas cresce 2m e o `vrect` desloca o overlay em -m (centro não muda). O blur é pré-multiplicado (`premultiply`/`unpremultiply inplace` em gbrap); sem isso o preto da margem escurece a borda.
-- Otimização de render (saída igual, exceto a borda de 1 px acima):
-  - Estáticos (`image`, `text_box`, `highlight`, `progress_bar` estática): `-i` sem `-loop`; no grafo `context.hold_static` (`loop=loop=-1:size=1,settb=1/fps,setpts=N,trim=duration=D`; `settb` obrigatório).
-  - `graph.py`: stream do elemento é cortado (`trim` start-meio-quadro/end+1 quadro, PTS absoluto) à janela de `_enable` antes de motion/animação; overlay com `eof_action=pass`; `enable` mantido.
-  - `fx/motion.py`: `geq` de opacity/reveal ganha `enable='lte(t,último_key+1/fps)'` só quando vira identidade (valor final 1; reveal cobrindo o raster), com ou sem zoom/rotação/blur antes. Saída igual à antiga exceto a última linha/coluna (1 px; ~3 px após o chroma 4:2:0) do raster do elemento depois da animação: o `geq` do ffmpeg 4.4 replica a vizinha ali, sem ele o pixel fica fiel à fonte. Cena real de 11,7 s: 311 de 352 quadros diferem só nessa borda; render 308 s -> ~30 s.
-  - Teste de igualdade: `tests/exact.py` (md5 por quadro sem encode; `exact_baseline.json` = código de HEAD antes da otimização, regenerar só com `STUDIO_SRC=<checkout de HEAD>` e `python tests/exact.py`; `exact_baseline_edge.json` = chaves que diferem só na borda, `python tests/exact.py edge`) + `tests/test_exact_render.py` (`test_geq_off_differs_only_on_border`: contra o geq sempre ligado, diferença só na borda do raster).
+
+<!-- Detalhe por subsistema: .claude/rules/studio-*.md (carrega ao ler os arquivos). -->
