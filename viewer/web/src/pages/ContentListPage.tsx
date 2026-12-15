@@ -50,7 +50,7 @@ export function ContentListPage() {
           className={`grid grid-cols-2 gap-2.5 sm:grid-cols-[repeat(auto-fill,minmax(215px,1fr))] sm:gap-4 ${stale ? "opacity-55 transition-opacity delay-200" : ""}`}
         >
           {data.items.map((c) => (
-            <ContentCard key={c.uid} item={c} slug={brand.slug} />
+            <ContentCard key={c.uid} item={c} slug={c.brand_slug ?? brand.slug} />
           ))}
         </ul>
       )}

@@ -15,7 +15,7 @@ export interface Brand {                    // E1
 }
 export interface Progress { done: number; total: number }
 export interface ContentListItem {          // E2
-  uid: string; title: string | null; type: "video"|"image";
+  uid: string; brand_slug: string | null; title: string | null; type: "video"|"image";
   status: ContentStatus; in_progress: boolean; progress: Progress;
   created_at: ISO; updated_at: ISO; scene_count: number; duration_ms: number | null;
   cover_url: Url; parent_uid: string | null; children_count: number;
@@ -37,7 +37,7 @@ export interface Job {
   error: string | null; started_at: ISO | null; finished_at: ISO | null; duration_ms: number | null;
 }
 export interface Publication {
-  network: Network; uid: string; status: PubStatus; in_progress: boolean; approval: "required"|"auto";
+  network: Network; uid: string; brand_slug: string | null; status: PubStatus; in_progress: boolean; approval: "required"|"auto";
   imported: boolean;                  // youtube source='imported'
   account: string | null;             // channel_title | "@" + username
   content_uid: string | null; content_title: string | null;

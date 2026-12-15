@@ -53,7 +53,7 @@ export function PublicationsPage() {
           </div>
           <ul className="divide-y divide-line">
             {data.items.map((p) => (
-              <PublicationRow key={`${p.network}-${p.uid}`} pub={p} slug={brand.slug} />
+              <PublicationRow key={`${p.network}-${p.uid}`} pub={p} slug={p.brand_slug ?? brand.slug} />
             ))}
           </ul>
         </div>

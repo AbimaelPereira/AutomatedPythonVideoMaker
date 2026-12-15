@@ -170,6 +170,13 @@ def _brand_or_404(session: Session, slug: str) -> Brand:
     return brand
 
 
+ALL_SLUG = "todos"  # pseudo-marca do viewer: lista tudo, sem filtro de marca
+
+
+def _brand_slugs(session: Session) -> dict[int, str]:
+    return dict(session.execute(select(Brand.id, Brand.slug)).all())
+
+
 def _content_or_404(session: Session, brand: Brand, uid: str) -> Content:
     content = session.scalar(select(Content).where(Content.uid == uid, Content.brand_id == brand.id))
     if content is None:
@@ -240,6 +247,7 @@ def _pub_items(session: Session, rows: list[tuple[str, Any]]) -> list[dict]:
     contents = {}
     if content_ids:
         contents = {c.id: c for c in session.scalars(select(Content).where(Content.id.in_(content_ids)))}
+    slugs = _brand_slugs(session)
     accounts: dict[tuple[str, int], Any] = {}
     for net, acc_model in (("youtube", YoutubeAccount), ("instagram", InstagramAccount)):
         ids = {p.account_id for n, p in rows if n == net}
@@ -261,6 +269,7 @@ def _pub_items(session: Session, rows: list[tuple[str, Any]]) -> list[dict]:
         out.append({
             "network": net,
             "uid": p.uid,
+            "brand_slug": slugs.get(acc.brand_id) if acc else None,
             "status": p.status,
             "in_progress": p.status in PUB_IN_PROGRESS,
             "approval": p.approval,
@@ -331,8 +340,10 @@ def list_contents(
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
 ) -> dict:
-    brand = _brand_or_404(session, slug)
-    conds = [Content.brand_id == brand.id, Content.parent_id.is_(None)]  # filhos entram em children_count
+    conds = [Content.parent_id.is_(None)]  # filhos entram em children_count
+    if slug != ALL_SLUG:
+        conds.append(Content.brand_id == _brand_or_404(session, slug).id)
+    slugs = _brand_slugs(session)
     if q:
         term = _like(q)
         conds.append(or_(func.lower(Content.uid).like(term, escape="\\"),
@@ -344,7 +355,7 @@ def list_contents(
     total = session.scalar(select(func.count(Content.id)).where(*conds))
     # colunas enxutas: `request`/`settings` (JSON grande) estouram o sort do MySQL
     rows = session.execute(
-        select(Content.id, Content.uid, Content.title, Content.type, Content.status, Content.error,
+        select(Content.id, Content.brand_id, Content.uid, Content.title, Content.type, Content.status, Content.error,
                Content.output_key, Content.video_key, Content.created_at, Content.updated_at)
         .where(*conds).order_by(Content.created_at.desc(), Content.id.desc())
         .limit(limit).offset(offset)
@@ -391,6 +402,7 @@ def list_contents(
         n, nd, total_ms = dur.get(c.id, (0, 0, None))
         items.append({
             "uid": c.uid,
+            "brand_slug": slugs.get(c.brand_id),
             "title": c.title,
             "type": c.type,
             "status": c.status,
@@ -663,12 +675,12 @@ def list_publications(
     offset: int = Query(0, ge=0),
     session: Session = Depends(get_session),
 ) -> dict:
-    brand = _brand_or_404(session, slug)
+    brand = None if slug == ALL_SLUG else _brand_or_404(session, slug)
     nets = [network] if network else list(PUB_MODELS)
     index: list[tuple[datetime, str, str]] = []
     for net in nets:
         model, acc = PUB_MODELS[net], PUB_ACCOUNTS[net]
-        conds = [model.account_id.in_(select(acc.id).where(acc.brand_id == brand.id))]
+        conds = [] if brand is None else [model.account_id.in_(select(acc.id).where(acc.brand_id == brand.id))]
         if status:
             conds.append(model.status == status)
         for uid, k in session.execute(
