@@ -28,6 +28,25 @@ Monorepo com três módulos independentes. Cada um tem seu CLAUDE.md com comando
 - Agentes em `.claude/agents/`. `docs/contracts/` guarda só o contrato da feature em andamento; ao entregar, o que vale vai para `docs/` e o contrato é apagado.
 - Em worktree: `bash .claude/scripts/worktree-setup.sh` (liga venvs, `.env`, assets do repo principal).
 
+## Depois do push: reiniciar
+
+Os serviços ficam sempre ativos. Toda entrega (em qualquer parte do projeto) termina com push **e** reinício do que mudou; só então está pronta.
+
+| Mudou | Fazer |
+|---|---|
+| `database/` | `./database/flyway.sh migrate` (antes dos reinícios) |
+| `api/app/` | reiniciar API, worker e viewer (os três usam o código) |
+| `api/worker/` | `systemctl --user restart videomaker-worker.service` |
+| `viewer/server.py` | reiniciar viewer |
+| `viewer/web/` | `(cd viewer/web && npm install && npm run build)` |
+| `studio/` | nada: o worker chama a CLI a cada job |
+
+- API e viewer são processos soltos: encerrar o PID que escuta a porta (`ss -ltnp`, 8000 / 8780) e subir de novo, na raiz do repo:
+  - API: `(cd api && setsid nohup .venv/bin/python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 >> ../storage/api.log 2>&1 &)`
+  - Viewer: `setsid nohup api/.venv/bin/python viewer/server.py >> storage/viewer.log 2>&1 &`
+- Antes de reiniciar o worker, conferir se há job em execução e esperar terminar.
+- Depois, confirmar que voltaram (porta escutando / `systemctl --user is-active`).
+
 ## Segredos (não commitar)
 
 `api/.env`, `database/flyway.user.toml`, `database/backups/`.
