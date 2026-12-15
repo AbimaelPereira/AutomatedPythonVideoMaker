@@ -1,8 +1,9 @@
 from typing import Annotated
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy.orm import Session
 
+from app.contents import delete as delete_service
 from app.contents import service
 from app.contents.schemas import ContentCreated, ContentEdit, ContentRequest, ContentStatus, SceneRedo
 from app.core.auth import CurrentPrincipal
@@ -45,3 +46,9 @@ def redo_scene(uid: str, position: int, body: SceneRedo, principal: CurrentPrinc
 @router.post("/{uid}/approve", response_model=ContentStatus)
 def approve(uid: str, principal: CurrentPrincipal, session: SessionDep) -> ContentStatus:
     return service.approve(session, principal, uid)
+
+
+@router.delete("/{uid}", status_code=204)
+def delete(uid: str, principal: CurrentPrincipal, session: SessionDep) -> Response:
+    delete_service.delete_content(session, principal, uid)
+    return Response(status_code=204)

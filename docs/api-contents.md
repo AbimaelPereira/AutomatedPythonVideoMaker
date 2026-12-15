@@ -14,6 +14,7 @@ Pedido: `docs/content-request.md`. Schema do `resolved`: `api/app/contents/resol
 | `POST` | `/contents/{uid}/redo` | Sem body. Refaz todas as cenas, emendas, conteúdo e thumb filho; o pedido não muda. 200 `ContentStatus`. |
 | `PUT` | `/contents/{uid}/scenes/{position}` | Refaz cena. Body `{request: Scene\|null, force}`. Mesmo hash sem `force` -> `replanned: false`. Job `running` -> 409. |
 | `POST` | `/contents/{uid}/approve` | Sem body. Só `preview_mode=approve`: grava `approved_at` nas cenas pendentes, libera `render_video`. 200 `ContentStatus`; 409 se não usa aprovação, nada a aprovar ou preview de alguma cena ainda não `done` (nada é aprovado). |
+| `DELETE` | `/contents/{uid}` | Apaga conteúdo + thumb filho (banco por cascata, depois `contents/<uid>` e `_debug/<uid>`). 204; 404 (inexistente, outra marca, já apagado); 409 publicação `published` ("Publicação já publicada"), `scheduled`/`uploading`/enviada ("...cancele antes") ou thumb em publicação ativa de outro conteúdo; 502 publisher falhou ao cancelar Instagram não confirmado; 409 deadlock. Job `pending`/`running` não bloqueia. Ver "Excluir conteúdo". |
 | `GET` | `/assets` | Lista chaves de asset. |
 | `POST`/`GET`/`PATCH` | `/contents/{uid}/publications[...]`, `/contents/{uid}/release` | Publicações YouTube/Instagram: ver "Thumb e publicação" em `docs/content-request.md`. |
 | `POST` | `/youtube/metrics/syncs` | Cria run de sincronização de métricas (`{account_id}` ou null = todas as contas ativas). 201 `SyncOut`; 422 conta inválida; 409 já há run `pending\|running` da marca. Worker processa (`worker/youtube_metrics.py`). |
@@ -32,6 +33,15 @@ Pedido: `docs/content-request.md`. Schema do `resolved`: `api/app/contents/resol
   - `preview`/`render_video`/`render_image` ← `prepare` da cena; `render_video` em `preview_mode=approve` ← também `preview` `done` + `approved_at`
   - `render_transition` (cena N) ← `render_video` de N e N+1 · `render_audio` ← todos `prepare` · `concat_video` ← todos `render_video` e `render_transition` · `mux` ← `concat_video` + `render_audio`
 - Refazer cena: jobs novos; antigos `status=superseded`, `superseded_by=<novo>`. Status só conta jobs vigentes.
+
+## Excluir conteúdo (DELETE)
+
+Código: `api/app/contents/delete.py`; worker: `api/worker/loop.py` (`_apagado`).
+
+- Ordem: lock (conteúdo, filho, jobs, publicações) -> regras -> Instagram não confirmado: `delete_post` no publisher -> `DELETE FROM app_contents` (cascata das FKs) -> COMMIT -> storage. Falha no storage após o COMMIT: log de erro, 204; `worker/cleanup.py` recolhe a pasta órfã.
+- Publicações não enviadas (`waiting_content`, `awaiting_approval`, `queued`, `failed`, `canceled` sem envio) somem com o conteúdo. Thumb só sai sem publicação ativa de outro conteúdo.
+- Job `running` não bloqueia: o worker descarta o job apagado (`_apagado`: check com `FOR UPDATE`, rollback) e remove `contents/<uid>` e `_debug/<uid>` que a execução tenha recriado. O loop não cai.
+- Arquivos compartilhados (`storage/assets/**`), objetos R2 e `storage/tmp` não são apagados.
 
 ## Editar e refazer conteúdo (PUT, PATCH, redo)
 
