@@ -3,11 +3,13 @@ import threading
 from collections.abc import Callable
 from datetime import datetime
 
+from sqlalchemy import select
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
 import app.brands.models  # noqa: F401  (metadata completo p/ FKs)
 import app.users.models  # noqa: F401
+from app.contents.delete import remove_dirs
 from app.contents.models import Content, Scene
 from app.contents.parent_ref import ParentNotReady
 from app.contents.status import refresh_status
@@ -62,8 +64,30 @@ def _claim_once(session: Session, content_id: int | None) -> Job | None:
     return job
 
 
+def _uid(session: Session, content_id: int) -> str | None:
+    return session.scalar(select(Content.uid).where(Content.id == content_id))
+
+
+def _apagado(session: Session, content_id: int, uid: str | None, storage: LocalStorage) -> bool:
+    """Conteúdo apagado pelo DELETE /contents durante a execução. Trava a linha (o DELETE espera o commit).
+    Apagado: rollback e remove a pasta que a execução tenha recriado. Não apagado: segue com a trava."""
+    with session.no_autoflush:  # objetos do job podem estar obsoletos: não gravar antes de checar
+        if session.scalar(select(Content.id).where(Content.id == content_id).with_for_update()) is not None:
+            return False
+    session.rollback()
+    if uid is not None:
+        remove_dirs(storage, uid)
+    log.info("conteúdo %s apagado durante a execução: job descartado", uid)
+    return True
+
+
 def _execute_and_settle(session: Session, job_id: int, content_id: int, storage: LocalStorage) -> None:
+    uid = _uid(session, content_id)
+    if uid is None:  # apagado antes de começar: nada foi escrito
+        return
     job = session.get(Job, job_id)
+    if job is None:  # apagado junto com o conteúdo
+        return
     content = session.get(Content, content_id)
     scene = session.get(Scene, job.scene_id) if job.scene_id else None
     try:
@@ -74,24 +98,31 @@ def _execute_and_settle(session: Session, job_id: int, content_id: int, storage:
     except OperationalError as e:
         if _is_deadlock(e):
             raise  # run_one repete o job
-        _fail(session, job_id, content_id, e)
+        _fail(session, job_id, content_id, e, uid, storage)
         return
     except ParentNotReady:  # thumb esperando o pai: volta a pending sem contar tentativa
         session.rollback()
+        if _apagado(session, content_id, uid, storage):
+            return
         job = session.get(Job, job_id)
         job.status = "pending"
         job.attempts -= 1
         job.started_at = None
         content = session.get(Content, content_id)
     except Exception as e:  # noqa: BLE001
-        _fail(session, job_id, content_id, e)
+        _fail(session, job_id, content_id, e, uid, storage)
+        return
+    if _apagado(session, content_id, uid, storage):
         return
     refresh_status(session, content)
     session.commit()
 
 
-def _fail(session: Session, job_id: int, content_id: int, e: Exception) -> None:
+def _fail(session: Session, job_id: int, content_id: int, e: Exception, uid: str | None,
+          storage: LocalStorage) -> None:
     session.rollback()
+    if _apagado(session, content_id, uid, storage):
+        return
     job = session.get(Job, job_id)
     if isinstance(e, StudioError):
         job.error = str(e)  # "studio <cmd> exit <code>: <message>"
@@ -127,7 +158,8 @@ def run_one(session: Session, storage: LocalStorage | None = None, content_id: i
                 raise
             session.rollback()  # job segue `running` no banco (claim já commitou): roda de novo
             if attempt == DEADLOCK_TRIES - 1:
-                _fail(session, job_id, content_id, e)  # esgotou: falha normal (retry ou failed), sem propagar
+                # esgotou: falha normal (retry ou failed), sem propagar
+                _fail(session, job_id, content_id, e, _uid(session, content_id), storage)
     return True
 
 
