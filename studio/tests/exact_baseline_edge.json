@@ -1,0 +1,20 @@
+{
+"frame/geq_opacity_jpeg/1000/25": "1:580216d5b8b166ae34027e21a0a6d14f",
+"frame/geq_opacity_jpeg/1000/30": "1:580216d5b8b166ae34027e21a0a6d14f",
+"frame/geq_opacity_jpeg/1100/25": "1:580216d5b8b166ae34027e21a0a6d14f",
+"frame/geq_opacity_jpeg/1100/30": "1:580216d5b8b166ae34027e21a0a6d14f",
+"frame/geq_opacity_jpeg/2500/25": "1:580216d5b8b166ae34027e21a0a6d14f",
+"frame/geq_opacity_jpeg/2500/30": "1:580216d5b8b166ae34027e21a0a6d14f",
+"frame/geq_opacity_win/1300/25": "1:adc90433a8c7ee3c5eaa8196b435412f",
+"frame/geq_opacity_win/1300/30": "1:c1d70152a382143e6e082c110b3bd9a1",
+"frame/geq_opacity_win/2400/25": "1:f139d11dea82357403eb1d1966ca1bd8",
+"frame/geq_opacity_win/2400/30": "1:f139d11dea82357403eb1d1966ca1bd8",
+"video/geq_opacity_jpeg/25": "75:6b80104d2a72c61140af4423518cf613",
+"video/geq_opacity_jpeg/30": "90:14b8d411b79f7a73ce3f9bfefdb2ca95",
+"video/geq_opacity_jpeg_zoom/25": "75:4d050c1c92ee081000f58903a5f48fa8",
+"video/geq_opacity_jpeg_zoom/30": "90:220e9d4034c8351dafe6c75be131303c",
+"video/geq_opacity_win/25": "75:adffd21d2c2a5fdff4b5cbddfc9c4bdf",
+"video/geq_opacity_win/30": "90:99984b70ce0f8aa45340226cefec552b",
+"video/geq_reveal_jpeg_zoom/25": "75:d13c8cfd7c7d4f10d96b928642cbbcab",
+"video/geq_reveal_jpeg_zoom/30": "90:911a36e96adf17f5ca8a403cac84bd77"
+}

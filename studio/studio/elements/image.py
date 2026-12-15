@@ -1,6 +1,6 @@
 """Elemento `image`: PNG/JPG em loop pela duração da cena, escalado ao retângulo do placement."""
 
-from ..context import ElementCtx, ElementOut
+from ..context import ElementCtx, ElementOut, hold_static
 from ..layout import place_element
 from ..paths import resolve_key
 from ..timing import sec
@@ -14,6 +14,6 @@ def build(el, ec: ElementCtx) -> ElementOut:
     env = ec.env
     path = resolve_key(env.ctx.storage_root, el.key)
     rect = place_element(el.placement, (el.width, el.height), env.safe)
-    inputs = [["-loop", "1", "-framerate", str(env.fps), "-t", sec(env.dur_ms), "-i", path]]
-    chain = f"[{ec.first_input}:v]format=rgba,scale={rect.w}:{rect.h}[{ec.label}]"
+    inputs = [["-i", path]]
+    chain = f"[{ec.first_input}:v]format=rgba,scale={rect.w}:{rect.h},{hold_static(env.fps, sec(env.dur_ms))}[{ec.label}]"
     return ElementOut(inputs, [chain], rect)

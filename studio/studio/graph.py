@@ -55,6 +55,22 @@ def _enable(start: float, end: float | None, vis: tuple[float, float] | None) ->
     return ""
 
 
+def _trim_window(win: tuple[float, float | None] | None, fps: int) -> str:
+    """`trim` do stream do elemento à janela em que o `enable` o mostra (PTS absoluto, sem `setpts`).
+    O `enable` continua decidindo o quadro exato; o trim só corta o custo dos filtros seguintes. Valores
+    arredondados como em `_enable` (3 casas); folga de meio quadro no início e de 1 quadro no fim
+    (`end` do trim é exclusivo). "" = sem trim."""
+    if win is None:
+        return ""
+    lo, hi = float(f"{win[0]:.3f}"), None if win[1] is None else float(f"{win[1]:.3f}")
+    parts = []
+    if lo > 0:
+        parts.append(f"start={max(0.0, lo - 0.5 / fps):.6f}")
+    if hi is not None:
+        parts.append(f"end={hi + 1 / fps:.6f}")
+    return f"trim={':'.join(parts)}" if parts else ""
+
+
 def build_scene_graph(
     r: Resolved, mode: str, ctx: Ctx, t_ms: int | None = None
 ) -> tuple[list[list[str]], str, list[str]]:
@@ -107,11 +123,18 @@ def build_scene_graph(
         chains.extend(out.chains)
         rect, lab = out.rect, ec.label
         emo = getattr(el, "motion", None)
+        start = getattr(el, "start", 0.0) or 0.0
+        end = getattr(el, "end", None)
+        evis = None
+        if emo is not None and not motion.is_preset(emo) and emo.visible is not None:
+            evis = (emo.visible.from_, emo.visible.to)
+        tw = _trim_window(visible_window(start, end, evis), fps)
+        if tw:  # só a janela visível passa por motion/animação/overlay
+            chains.append(f"[{lab}]{tw}[{ec.prefix}w]")
+            lab = f"{ec.prefix}w"
         mo = motion.element_motion(emo, lab, rect, env, f"{ec.prefix}m", out.extra.get("reveal_box"))
         chains.extend(mo.chains)
         lab, vrect = mo.label, mo.rect
-        start = getattr(el, "start", 0.0) or 0.0
-        end = getattr(el, "end", None)
         an = animation.apply(getattr(el, "animation", None), lab, vrect, start, end, env, f"{ec.prefix}a")
         chains.extend(an.chains)
         lab = an.label or lab
@@ -130,7 +153,7 @@ def build_scene_graph(
             y = f"{y}+({mo.dy})"
         if any(ch in x + y for ch in "+()") :
             x, y = f"'{x}'", f"'{y}'"
-        chains.append(f"[{cur}][{lab}]overlay={x}:{y}{en}[o{k}]")
+        chains.append(f"[{cur}][{lab}]overlay={x}:{y}{en}{':eof_action=pass' if tw else ''}[o{k}]")
         cur = f"o{k}"
 
     # ---------------- 3. filtros de cena

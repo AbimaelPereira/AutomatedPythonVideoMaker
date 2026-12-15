@@ -148,6 +148,25 @@ def _prop_expr(motion, prop, box, W, H, tvar="t") -> str | None:
     return track_expr(keys, tvar, lp)
 
 
+def _settled_at(motion, prop: str, box: tuple[float, float], W: int, H: int, identity) -> float | None:
+    """Instante (s) a partir do qual a track `prop` fica fixa num valor `v` com `identity(v)` (o `geq` vira
+    identidade: opacidade 1; revelação cobrindo o raster todo). None se não vale (sem track, loop, chaves fora
+    de ordem, valor final que não é identidade). Depois da última chave `track_expr` mantém o valor final."""
+    tr = getattr(motion.tracks, prop)
+    if tr is None or tr.loop is not None or not tr.keys:
+        return None
+    ts = [k.t for k in tr.keys]
+    if ts != sorted(ts):
+        return None
+    last = tr.keys[-1]
+    return last.t if identity(convert(last.v, prop, box, W, H)) else None
+
+
+def _enable_until(t_end: float | None, fps: int) -> str:
+    """`enable` do `geq` que vira identidade depois de `t_end` (+1 quadro de folga); "" = sempre ligado."""
+    return "" if t_end is None else f":enable='lte(t,{t_end + 1 / fps:.6f})'"
+
+
 def _is_const(e: str | None, val: float) -> bool:
     return e is None or e == _n(val)
 
@@ -261,10 +280,17 @@ def element_motion(motion, label: str, rect, env: SceneEnv, out: str, reveal_box
     if not _is_const(ry, 1.0):
         conds.append(f"gt({ry},0)*lt(Y,{by}+{bh}*({ry}))")
     if conds:
+        # depois que as bordas cobrem o raster todo (bx + bw*v >= cw), o geq é identidade (salvo a última linha/coluna, ver CLAUDE.md): `enable` o desliga
+        ends = []
+        if not _is_const(rx, 1.0):
+            ends.append(_settled_at(motion, "reveal_x", box, W, H, lambda v: v > 0 and bx + bw * v >= cw))
+        if not _is_const(ry, 1.0):
+            ends.append(_settled_at(motion, "reveal_y", box, W, H, lambda v: v > 0 and by + bh * v >= ch))
+        en = _enable_until(None if any(e is None for e in ends) else max(ends), env.fps)
         o = nxt()
         chains.append(
             f"[{cur}]format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
-            f"a='alpha(X,Y)*({'*'.join(conds)})',format=rgba[{o}]"
+            f"a='alpha(X,Y)*({'*'.join(conds)})'{en},format=rgba[{o}]"
         )
         cur = o
     rot = ex["rotation"]
@@ -299,9 +325,10 @@ def element_motion(motion, label: str, rect, env: SceneEnv, out: str, reveal_box
             chains.append(f"[{cur}]format=rgba,fade=t={kind}:st={t0:.4f}:d={t1 - t0:.4f}:alpha=1[{o}]")
         else:
             ge = _prop_expr(motion, "opacity", box, W, H, "T")
+            en = _enable_until(_settled_at(motion, "opacity", box, W, H, lambda v: v == 1.0), env.fps)
             chains.append(
                 f"[{cur}]format=gbrap,geq=r='r(X,Y)':g='g(X,Y)':b='b(X,Y)':"
-                f"a='alpha(X,Y)*min(1,max(0,{ge}))',format=rgba[{o}]"
+                f"a='alpha(X,Y)*min(1,max(0,{ge}))'{en},format=rgba[{o}]"
             )
         cur = o
     vis = None if motion.visible is None else (motion.visible.from_, motion.visible.to)

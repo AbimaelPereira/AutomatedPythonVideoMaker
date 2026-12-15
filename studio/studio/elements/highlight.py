@@ -17,7 +17,7 @@ from types import SimpleNamespace
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from ..ass import parse_color
-from ..context import ElementCtx, ElementOut, text_extra
+from ..context import ElementCtx, ElementOut, hold_static, text_extra
 from ..errors import InvalidInput
 from ..layout import Rect, parse_size, place_element
 from ..paths import resolve_key
@@ -90,8 +90,8 @@ def build(el, ec: ElementCtx) -> ElementOut:
     path, W, H, (bx, by) = raster(env.ctx.work_dir, el.color, nom.w, nom.h, el.radius, el.softness, el.opacity,
                                   el.rotation, mr)
     rect = Rect(nom.x - bx, nom.y - by, W, H)
-    inputs = [["-loop", "1", "-framerate", str(env.fps), "-t", sec(env.dur_ms), "-i", path]]
-    chain = f"[{ec.first_input}:v]format=rgba[{ec.label}]"
+    inputs = [["-i", path]]
+    chain = f"[{ec.first_input}:v]format=rgba,{hold_static(env.fps, sec(env.dur_ms))}[{ec.label}]"
     extra = {"reveal_box": (bx, by, nom.w, nom.h)}
     if getattr(el, "text", None):  # corpo fixo (não reduz): sempre cabe
         extra |= text_extra(el.font_size, 1)

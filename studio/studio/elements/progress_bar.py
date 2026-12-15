@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from ..ass import parse_color
-from ..context import ElementCtx, ElementOut
+from ..context import ElementCtx, ElementOut, hold_static
 from ..errors import InvalidInput, Unsupported
 from ..fx import easing
 from ..layout import parse_size, place_element
@@ -184,8 +184,8 @@ def build(el, ec: ElementCtx) -> ElementOut:
     rect = place_element(SimpleNamespace(anchor=anchor, width=None), (w, h), env.safe)
     scale = f",scale={rect.w}:{rect.h}" if (rect.w, rect.h) != (w, h) else ""
     if nf == 1:
-        inputs = [["-loop", "1", "-framerate", str(env.fps), "-t", sec(env.dur_ms), "-i", path]]
-        chain = f"[{ec.first_input}:v]format=rgba{scale}[{ec.label}]"
+        inputs = [["-i", path]]
+        chain = f"[{ec.first_input}:v]format=rgba{scale},{hold_static(env.fps, sec(env.dur_ms))}[{ec.label}]"
     else:
         n0 = int(round(el.start_t * env.fps))
         pre = f"tpad=start={n0}:start_mode=clone," if n0 > 0 else ""

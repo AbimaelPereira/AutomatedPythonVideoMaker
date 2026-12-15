@@ -70,3 +70,9 @@ def text_extra(font_size: int, lines: int, fits: bool = True, violations: list[s
                max_height_px: int | None = None) -> dict[str, Any]:
     return {"font_size": font_size, "lines": lines, "fits": fits, "violations": list(violations or []),
             "max_height_px": max_height_px}
+
+
+def hold_static(fps: int, dur_s: str) -> str:
+    """Segura 1 quadro decodificado (imagem estática) por `dur_s`, sem `-loop`: as etapas anteriores
+    (format/scale) rodam uma vez só. `settb` + `setpts=N` dão PTS = n/fps, igual ao `-loop 1 -framerate`."""
+    return f"loop=loop=-1:size=1,settb=1/{fps},setpts=N,trim=duration={dur_s}"
