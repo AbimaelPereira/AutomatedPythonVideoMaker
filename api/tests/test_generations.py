@@ -186,6 +186,32 @@ def test_worker_falha_do_provedor_vira_failed(client, session, token, cstorage, 
     assert client.get(f"/generations/{uid}/file", headers=auth(token)).status_code == 409
 
 
+def test_file_410_quando_arquivo_sumiu_do_disco(client, session, token, cstorage):
+    uid = _post(client, token).json()["uid"]
+    run_one(session, LocalStorage(), generation_id=_row(session, uid).id)
+    (cstorage / _row(session, uid).storage_key).unlink()
+    r = client.get(f"/generations/{uid}/file", headers=auth(token))
+    assert r.status_code == 410
+
+
+def test_file_410_depois_do_purge(client, session, token, cstorage):
+    uid = _post(client, token).json()["uid"]
+    run_one(session, LocalStorage(), generation_id=_row(session, uid).id)
+    assert client.get(f"/generations/{uid}/file", headers=auth(token)).status_code == 200
+    session.execute(update(AiGeneration).where(AiGeneration.uid == uid).values(expires_at=datetime(2000, 1, 1)))
+    session.flush()
+    service.purge_expired(session, LocalStorage())
+    assert client.get(f"/generations/{uid}/file", headers=auth(token)).status_code == 410
+    assert client.get(f"/generations/{uid}", headers=auth(token)).json()["status"] == "expired"
+
+
+def test_file_410_status_expired_direto(client, session, token, cstorage):
+    uid = _post(client, token).json()["uid"]
+    session.execute(update(AiGeneration).where(AiGeneration.uid == uid).values(status="expired"))
+    session.flush()
+    assert client.get(f"/generations/{uid}/file", headers=auth(token)).status_code == 410
+
+
 def test_worker_fila_vazia(session, cstorage):
     assert run_one(session, LocalStorage(), generation_id=-1) is False
 

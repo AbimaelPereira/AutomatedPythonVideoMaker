@@ -183,7 +183,10 @@ def file_path(session: Session, principal: Principal, uid: str, storage: LocalSt
         raise HTTPException(410, "Arquivo expirado")
     if row.status != "done":
         raise HTTPException(409, f"Geração não está pronta (status {row.status})")
-    return str(storage.local_path(row.storage_key)), row.mime or _mime(row.storage_key) or "application/octet-stream"
+    path = storage.local_path(row.storage_key)
+    if not path.is_file():  # apagado fora da limpeza (ou pasta removida): não é 500
+        raise HTTPException(410, "Arquivo não existe mais")
+    return str(path), row.mime or _mime(row.storage_key) or "application/octet-stream"
 
 
 # ---------- avulsa: worker ----------

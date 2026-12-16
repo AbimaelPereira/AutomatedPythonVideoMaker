@@ -290,6 +290,7 @@ def _sfx_start_ms(sfx: dict, words: list[dict], duration_ms: int, position: int,
 def _generate_ai(session: Session, content: Content, storage: LocalStorage, m: Material, stem: str) -> dict:
     """Chamada de IA registrada em `app_ai_generations` (origin='content'); cada chamada = uma linha."""
     fn = ai_video.generate if m.spec["content_type"] == "video" else ai_image.generate
+    # Sessão própria (ver generations.service.start_content_call): o job não segura lock de linha aqui.
     row_id = generations.start_content_call(session, content, m.spec)
     try:
         meta = fn(m.spec, storage, stem)
