@@ -10,8 +10,8 @@ DEFAULT_MODEL = "flux"
 FALLBACK_MODELS = ["flux", "zimage", "klein", "gptimage"]
 
 
-def generate(spec: dict) -> tuple[bytes, str]:
-    """`(bytes, content_type)`. `spec.params`: model, seed, enhance, negative_prompt, safe, quality,
+def generate(spec: dict) -> tuple[bytes, str, str]:
+    """`(bytes, content_type, model_used)`. `spec.params`: model, seed, enhance, negative_prompt, safe, quality,
     transparent, enable_fallback (false = estilo fixo, sem trocar de modelo)."""
     p = spec.get("params") or {}
     model = p.get("model", DEFAULT_MODEL)
@@ -37,7 +37,7 @@ def generate(spec: dict) -> tuple[bytes, str]:
             ct = r.headers.get("content-type", "")
             if not ct.startswith("image"):
                 raise ValueError(f"resposta não é imagem ({ct})")
-            return r.content, ct
+            return r.content, ct, m
         except Exception as e:  # noqa: BLE001 — tenta o próximo modelo
             last = e
     raise RuntimeError(f"Pollinations falhou em {models}: {last}")

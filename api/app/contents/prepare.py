@@ -25,6 +25,7 @@ from app.contents.models import Chapter, Content, Scene
 from app.contents.resolved import RESOLVED_VERSION, element_target_ms, resolved_keys, validate_resolved
 from app.contents.settings import effective
 from app.core.storage import LocalStorage
+from app.generations import service as generations
 from app.generators import ai_image, ai_video, animated, dedupe, face_focus, graphics, media_probe, pick, remote_asset, tts
 from app.remote_assets.service import SqlRemoteAssets
 
@@ -286,11 +287,26 @@ def _sfx_start_ms(sfx: dict, words: list[dict], duration_ms: int, position: int,
 # ---------- geração ----------
 
 
-def _generate(session: Session, storage: LocalStorage, m: Material):
+def _generate_ai(session: Session, content: Content, storage: LocalStorage, m: Material, stem: str) -> dict:
+    """Chamada de IA registrada em `app_ai_generations` (origin='content'); cada chamada = uma linha."""
+    fn = ai_video.generate if m.spec["content_type"] == "video" else ai_image.generate
+    row_id = generations.start_content_call(session, content, m.spec)
+    try:
+        meta = fn(m.spec, storage, stem)
+    except Exception as e:
+        try:
+            generations.fail_content_call(session, row_id, e)
+        except Exception:  # noqa: BLE001  (não mascara a falha do provedor)
+            log.exception("registro de geração %s: falha ao marcar failed", row_id)
+        raise
+    generations.finish_content_call(session, row_id, meta, storage)
+    return meta
+
+
+def _generate(session: Session, storage: LocalStorage, m: Material, content: Content):
     def gen(stem: str) -> dict:
         if m.kind == "ai":
-            fn = ai_video.generate if m.spec["content_type"] == "video" else ai_image.generate
-            return fn(m.spec, storage, stem)
+            return _generate_ai(session, content, storage, m, stem)
         if m.kind == "remote_asset":
             return remote_asset.fetch(m.spec["slug"], remote_repo(session), storage, stem)
         return graphics.render(m.spec, storage, stem)
@@ -376,7 +392,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         if m.hash not in done:
             done[m.hash] = dedupe.materialize(
                 session, storage, uid=content.uid, h=m.hash, shared=m.hash in shared,
-                scene_dir=scene_dir, slot=slot, generate=_generate(session, storage, m),
+                scene_dir=scene_dir, slot=slot, generate=_generate(session, storage, m, content),
             )
         return done[m.hash], done[m.hash]["key"]
 

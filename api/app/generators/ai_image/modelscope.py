@@ -10,7 +10,7 @@ DEFAULT_MODEL = "Tongyi-MAI/Z-Image-Turbo"
 POLL_INTERVAL = 5.0
 
 
-def generate(spec: dict, *, sleep=time.sleep, poll_interval: float = POLL_INTERVAL) -> tuple[bytes, str]:
+def generate(spec: dict, *, sleep=time.sleep, poll_interval: float = POLL_INTERVAL) -> tuple[bytes, str, str]:
     if not settings.MODELSCOPE_TOKEN:
         raise RuntimeError("MODELSCOPE_TOKEN não configurado")
     p = spec.get("params") or {}
@@ -42,7 +42,7 @@ def generate(spec: dict, *, sleep=time.sleep, poll_interval: float = POLL_INTERV
             if not urls:
                 raise RuntimeError(f"ModelScope SUCCEED sem imagem: {s}")
             img = http.get(urls[0], timeout=120)
-            return img.content, img.headers.get("content-type", "image/png")
+            return img.content, img.headers.get("content-type", "image/png"), model
         if status == "FAILED":
             raise RuntimeError(f"ModelScope task falhou: {s}")
     raise RuntimeError(f"ModelScope timeout no task {task_id}")

@@ -183,8 +183,8 @@ def test_pollinations_fallback_de_modelo(monkeypatch):
         return _resp(200, content=PNG, headers={"content-type": "image/png"})
 
     monkeypatch.setattr(pollinations.http, "get", fake_get)
-    data, ct = pollinations.generate({"prompt": "gato", "width": 8, "height": 8})
-    assert seen == ["flux", "zimage"] and data == PNG
+    data, ct, model = pollinations.generate({"prompt": "gato", "width": 8, "height": 8})
+    assert seen == ["flux", "zimage"] and data == PNG and model == "zimage"
 
 
 def test_pollinations_sem_fallback(monkeypatch):
@@ -204,7 +204,7 @@ def test_gemini_extrai_imagem(monkeypatch):
         return _resp(200, json=body)
 
     monkeypatch.setattr(gemini.http, "post", fake_post)
-    data, ct = gemini.generate({"prompt": "g", "width": 1080, "height": 1920})
+    data, ct, model = gemini.generate({"prompt": "g", "width": 1080, "height": 1920})
     assert data == PNG and sent["generationConfig"]["imageConfig"]["aspectRatio"] == "9:16"
 
 
@@ -225,17 +225,17 @@ def test_modelscope_post_e_poll(monkeypatch):
         return _resp(200, json=next(states))
 
     monkeypatch.setattr(modelscope.http, "get", fake_get)
-    data, _ = modelscope.generate({"prompt": "g", "width": 8, "height": 8}, sleep=lambda s: None, poll_interval=0)
+    data, _, _ = modelscope.generate({"prompt": "g", "width": 8, "height": 8}, sleep=lambda s: None, poll_interval=0)
     assert data == PNG
 
 
 def test_ai_image_grava_e_mede(real, monkeypatch):
     from app.generators import ai_image
 
-    monkeypatch.setitem(ai_image.PROVIDERS, "pollinations", lambda spec: (PNG, "image/png"))
+    monkeypatch.setitem(ai_image.PROVIDERS, "pollinations", lambda spec: (PNG, "image/png", "flux"))
     monkeypatch.setattr(media_probe, "probe", lambda p: media_probe.Probe(32, 64))
     out = ai_image.generate({"provider": "pollinations", "prompt": "g", "width": 30, "height": 60}, real, "contents/u/a")
-    assert out == {"key": "contents/u/a.png", "width": 32, "height": 64} and real.exists(out["key"])
+    assert out == {"key": "contents/u/a.png", "width": 32, "height": 64, "model": "flux"} and real.exists(out["key"])
 
 
 def test_ai_image_provider_desconhecido(real):
@@ -248,10 +248,10 @@ def test_ai_image_provider_desconhecido(real):
 def test_ai_video_grava_com_duracao(real, monkeypatch):
     from app.generators import ai_video
 
-    monkeypatch.setitem(ai_video.PROVIDERS, "gemini", lambda spec: (b"\x00\x00\x00\x18ftypmp42", "video/mp4"))
+    monkeypatch.setitem(ai_video.PROVIDERS, "gemini", lambda spec: (b"\x00\x00\x00\x18ftypmp42", "video/mp4", "veo-x"))
     monkeypatch.setattr(media_probe, "probe", lambda p: media_probe.Probe(720, 1280, 8000))
     out = ai_video.generate({"provider": "gemini", "prompt": "g", "width": 720, "height": 1280}, real, "contents/u/v")
-    assert out == {"key": "contents/u/v.mp4", "width": 720, "height": 1280, "duration_ms": 8000}
+    assert out == {"key": "contents/u/v.mp4", "width": 720, "height": 1280, "duration_ms": 8000, "model": "veo-x"}
 
 
 def test_pollinations_video_exige_content_type_de_video(monkeypatch):

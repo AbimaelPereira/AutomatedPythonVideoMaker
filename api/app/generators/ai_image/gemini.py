@@ -25,7 +25,7 @@ def extract_image(data: dict) -> tuple[bytes, str]:
     raise RuntimeError(f"Gemini sem imagem na resposta: {str(data)[:300]}")
 
 
-def generate(spec: dict) -> tuple[bytes, str]:
+def generate(spec: dict) -> tuple[bytes, str, str]:
     if not settings.GEMINI_API_KEY:
         raise RuntimeError("GEMINI_API_KEY não configurada")
     p = spec.get("params") or {}
@@ -42,7 +42,8 @@ def generate(spec: dict) -> tuple[bytes, str]:
         try:
             r = http.post(f"{BASE_URL}/{m}:generateContent", json=body, timeout=120,
                           headers={"x-goog-api-key": settings.GEMINI_API_KEY})
-            return extract_image(r.json())
+            data, ct = extract_image(r.json())
+            return data, ct, m
         except Exception as e:  # noqa: BLE001
             last = e
     raise RuntimeError(f"Gemini imagem falhou em {models}: {last}")

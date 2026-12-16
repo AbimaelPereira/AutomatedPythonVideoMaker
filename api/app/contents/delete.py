@@ -5,6 +5,7 @@ COMMIT: log de erro e 204 (pasta órfã, `worker/cleanup.py` `purge` recolhe). J
 bloqueia: o worker descarta o job apagado (`worker/loop.py`) e remove a pasta que recriar."""
 
 import logging
+from datetime import datetime
 
 from fastapi import HTTPException
 from sqlalchemy import delete, or_, select
@@ -16,6 +17,7 @@ from app.core import clients
 from app.core.auth import Principal
 from app.core.external import ExternalError
 from app.core.storage import LocalStorage
+from app.generations.service import expire_content_generations
 from app.jobs.models import Job
 from app.publications import state
 from app.publications.models import MODELS, InstagramPublication
@@ -107,6 +109,7 @@ def delete_content(session: Session, principal: Principal, uid: str) -> list[str
         pubs = _publications(session, ids)
         _check_publications(pubs, ids)
         _cancel_unconfirmed(pubs, ids)
+        expire_content_generations(session, list(ids), datetime.now())  # antes do delete: content_id vai a NULL
         session.execute(delete(Content).where(Content.id.in_(ids)))
         session.commit()
     except HTTPException:

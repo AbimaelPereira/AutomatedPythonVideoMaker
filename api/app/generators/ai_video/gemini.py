@@ -20,7 +20,7 @@ def _client():
     return genai.Client(vertexai=True, project=settings.GCP_PROJECT, location=settings.GCP_LOCATION, credentials=creds)
 
 
-def generate(spec: dict, *, client=None) -> tuple[bytes, str]:
+def generate(spec: dict, *, client=None) -> tuple[bytes, str, str]:
     from google.genai import types
 
     p = spec.get("params") or {}
@@ -50,4 +50,4 @@ def generate(spec: dict, *, client=None) -> tuple[bytes, str]:
         data = video.video_bytes
     if not data:
         raise RuntimeError("Veo sem bytes de vídeo")
-    return data, "video/mp4"
+    return data, "video/mp4", p.get("model", VIDEO_MODEL)

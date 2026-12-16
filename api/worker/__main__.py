@@ -5,6 +5,7 @@ import argparse
 from app.core.config import settings
 from app.core.db import SessionLocal
 from worker.loop import serve
+from app.generations import service as generations
 from worker.recovery import recover_orphans
 
 
@@ -16,7 +17,9 @@ def main() -> None:
     args = ap.parse_args()
     with SessionLocal() as session:  # antes das threads: órfãos de um worker que caiu
         recover_orphans(session)
-    n = serve(args.concurrency or settings.WORKER_CONCURRENCY, SessionLocal, args.once, args.interval)
+        generations.recover_orphans(session)
+    n = serve(args.concurrency or settings.WORKER_CONCURRENCY, SessionLocal, args.once, args.interval,
+              gen_concurrency=settings.GENERATIONS_CONCURRENCY)
     print(f"{n} jobs executados")
 
 

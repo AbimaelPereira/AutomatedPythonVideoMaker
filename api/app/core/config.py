@@ -56,6 +56,11 @@ class Settings(BaseSettings):
     CLEANUP_MAX_AGE_H: int = 24
     CLEANUP_INTERVAL_MIN: int = 60
 
+    # Geração IA avulsa (`/generations`): arquivo apagado N dias após terminar (0 = não expira).
+    GENERATIONS_TTL_DAYS: int = 3
+    # Threads do worker que processam gerações avulsas (fila = app_ai_generations).
+    GENERATIONS_CONCURRENCY: int = 1
+
     # Publicação (YouTube pelo worker local; Instagram pelo Cloudflare Worker `publisher/`).
     # `FAKE_PUBLISHERS=1`: Google, Meta, R2 e publisher trocados por fakes em memória (testes).
     FAKE_PUBLISHERS: bool = False

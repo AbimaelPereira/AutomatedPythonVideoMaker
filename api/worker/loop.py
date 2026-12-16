@@ -15,6 +15,7 @@ from app.contents.parent_ref import ParentNotReady
 from app.contents.status import refresh_status
 from app.jobs.models import Job
 from app.jobs.plan import MAX_RETRIES, ready_jobs
+from worker import generations as gen_worker
 from worker.cleanup import tick as cleanup
 from worker.disk import DiskSpaceError
 from worker.executors import execute
@@ -253,8 +254,10 @@ def serve(
     interval: float,
     step_fn=step,
     storage: LocalStorage | None = None,
+    gen_concurrency: int = 0,
 ) -> int:
-    """N threads; cada uma abre sua sessão e repete step_fn; thread 0 faz tick. Retorna jobs executados.
+    """N threads de jobs; cada uma abre sua sessão e repete step_fn; thread 0 faz tick. Retorna jobs executados.
+    `gen_concurrency` threads extras rodam gerações IA avulsas (`worker/generations.py`).
 
     `once`: a thread sai na 1ª volta ociosa, desde que nenhuma outra esteja rodando um job
     (um job que termina pode liberar outros; a última thread a ficar ociosa esvazia a fila)."""
@@ -288,7 +291,31 @@ def serve(
             errors.append(e)
             stop.set()
 
+    def gen_loop() -> None:
+        try:
+            with session_factory() as session:
+                while not stop.is_set():
+                    with lock:
+                        active[0] += 1
+                    try:
+                        ran = gen_worker.run_one(session, storage)
+                    finally:
+                        with lock:
+                            active[0] -= 1
+                    if ran:
+                        continue
+                    if once:
+                        with lock:
+                            others = active[0]
+                        if others == 0:
+                            break
+                    stop.wait(interval)
+        except BaseException as e:  # noqa: BLE001
+            errors.append(e)
+            stop.set()
+
     threads = [threading.Thread(target=loop, args=(i,), name=f"worker-{i}") for i in range(concurrency)]
+    threads += [threading.Thread(target=gen_loop, name=f"gen-{j}") for j in range(gen_concurrency)]
     for t in threads:
         t.start()
     for t in threads:

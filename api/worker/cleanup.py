@@ -7,12 +7,14 @@ as chaves não apontam mais para arquivos)."""
 import logging
 import os
 import time
+from datetime import datetime
 from pathlib import Path
 
 from sqlalchemy import or_, select, update
 from sqlalchemy.orm import Session
 
 from app.contents.models import Content, Scene
+from app.generations.service import expire_content_generations, purge_expired
 from app.core.config import settings
 from app.core.storage import LocalStorage
 from app.jobs.models import Job
@@ -53,6 +55,7 @@ def _busy(session: Session, content: Content) -> bool:
 
 def _clear_keys(session: Session, content: Content) -> None:
     content.video_key = content.audio_key = content.output_key = None
+    expire_content_generations(session, [content.id], datetime.now())
     session.execute(
         update(Scene).where(Scene.content_id == content.id).values(preview_key=None, preview_keys=None, output_key=None)
     )
@@ -84,8 +87,11 @@ def purge(session: Session, storage: LocalStorage | None = None, now: float | No
 
 
 def tick(session: Session, storage: LocalStorage | None = None) -> None:
-    """Roda `purge` no máximo a cada CLEANUP_INTERVAL_MIN minutos. CLEANUP_MAX_AGE_H <= 0 desliga."""
-    if settings.CLEANUP_MAX_AGE_H <= 0 or time.time() - _last_run[0] < settings.CLEANUP_INTERVAL_MIN * 60:
+    """Roda a limpeza no máximo a cada CLEANUP_INTERVAL_MIN minutos: `purge` (CLEANUP_MAX_AGE_H <= 0 desliga)
+    e as gerações IA avulsas vencidas (GENERATIONS_TTL_DAYS; independe de CLEANUP_MAX_AGE_H)."""
+    if time.time() - _last_run[0] < settings.CLEANUP_INTERVAL_MIN * 60:
         return
     _last_run[0] = time.time()
-    purge(session, storage)
+    if settings.CLEANUP_MAX_AGE_H > 0:
+        purge(session, storage)
+    purge_expired(session, storage or LocalStorage())

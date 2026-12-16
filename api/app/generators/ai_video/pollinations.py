@@ -10,7 +10,7 @@ DEFAULT_MODEL = "veo"
 FALLBACK_MODELS = ["veo", "seedance-2", "seedance-pro"]
 
 
-def generate(spec: dict) -> tuple[bytes, str]:
+def generate(spec: dict) -> tuple[bytes, str, str]:
     p = spec.get("params") or {}
     model = p.get("model", DEFAULT_MODEL)
     models = [model]
@@ -37,7 +37,7 @@ def generate(spec: dict) -> tuple[bytes, str]:
             ct = r.headers.get("content-type", "")
             if not ct.startswith("video"):
                 raise ValueError(f"resposta não é vídeo ({ct})")
-            return r.content, ct
+            return r.content, ct, m
         except Exception as e:  # noqa: BLE001
             last = e
     raise RuntimeError(f"Pollinations vídeo falhou em {models}: {last}")
