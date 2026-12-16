@@ -36,6 +36,7 @@ Pedido entra na API → arquivos prontos no storage → MP4 (vídeo) ou PNG (ima
 - Refazer cena N: recria `prepare`/`render_video` de N, transições vizinhas, `render_audio`, `concat_video`, `mux`. Cenas seguintes não mudam.
 - Antes de render/concat/mux o worker checa disco (`WORKER_MIN_FREE_MB`, padrão 500); sem espaço = `failed` sem retry.
 - Limpeza (`worker/cleanup.py`, a cada `CLEANUP_INTERVAL_MIN`): apaga `contents/<uid>` sem alteração há `CLEANUP_MAX_AGE_H` (24h), exceto com job pendente/rodando (dele ou de thumb filha) ou publicação não concluída; zera as chaves no banco.
+- Gerações avulsas (`/generations`, ver `docs/api-generations.md`): rodam em thread própria do worker (`GENERATIONS_CONCURRENCY`); arquivo em `generations/{uid}/`, apagado `GENERATIONS_TTL_DAYS` (3) dias após o término. Toda IA de imagem/vídeo (avulsa ou do prepare) é registrada em `app_ai_generations`; quota diária por marca+modelo em `app_ai_generation_quotas` (sem linha = sem limite).
 
 ## Status (derivados dos jobs)
 
@@ -51,7 +52,7 @@ Pedido entra na API → arquivos prontos no storage → MP4 (vídeo) ou PNG (ima
 ## Storage
 
 - `storage/` na raiz (local). Banco guarda só chaves relativas, nunca caminho absoluto.
-- Saídas: `contents/{uid}/scenes/{NN}/...`, `contents/{uid}/transitions/NN-MM.mp4`.
+- Saídas: `contents/{uid}/scenes/{NN}/...`, `contents/{uid}/transitions/NN-MM.mp4`, `generations/{uid}/output.<ext>` (avulsas, expiram).
 - Assets: `assets/{fonts,music,sfx,images,videos,narrations}/`. No pedido, asset = chave; pasta vale para `type: directory`. Chave inexistente → 422. Listagem: `GET /assets?kind=&q=`.
 
 ## Banco
