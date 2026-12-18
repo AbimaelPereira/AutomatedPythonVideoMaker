@@ -22,7 +22,7 @@ Monorepo de vídeos automatizados. Cada pasta tem seu CLAUDE.md ou README com co
 
 ## Banco
 
-- Um banco por branch (MySQL local): `main` → `anonimo`, `reestruturacao` → `anonimo_reestruturacao` (ver `database/flyway.toml`). Agentes têm acesso livre: dados pelo MCP `mysql`, estrutura só por migration em `database/migrations/` (nada de `create_all`).
+- Banco local: `anonimo_reestruturacao` (ver `database/flyway.toml`). Agentes têm acesso livre: dados pelo MCP `mysql`, estrutura só por migration em `database/migrations/` (nada de `create_all`).
 - Todo `./database/flyway.sh migrate` faz backup antes em `database/backups/`.
 
 ## Agentes e fluxo de feature

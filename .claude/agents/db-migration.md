@@ -12,7 +12,7 @@ Regras:
 - Arquivo `V<AAAAMMDDHHMM>__<descricao>.sql`, uma mudança por arquivo.
 - Migration que já está na `main` é imutável: corrija com outra.
   Migration criada nesta feature (fora da `main`) pode ser editada: siga "Corrigir migration da feature" no `database/README.md`.
-- Aplique com `./database/flyway.sh migrate` (banco único `anonimo`; backup automático antes).
+- Aplique com `./database/flyway.sh migrate` (banco `anonimo_reestruturacao`; backup automático antes).
 - Antes de terminar: `./database/flyway.sh validate` e `bash database/test-from-zero.sh` precisam passar.
 - Siga o contrato em `docs/contracts/` quando houver.
 - Em worktree: rode `bash .claude/scripts/worktree-setup.sh` primeiro.

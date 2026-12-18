@@ -19,7 +19,7 @@ database/
 
 ## Banco
 
-- Um por branch (MySQL local, `127.0.0.1:3306`): `main` → `anonimo`; `reestruturacao` → `anonimo_reestruturacao`. O banco da branch vem do `flyway.toml`.
+- MySQL local (`127.0.0.1:3306`): `anonimo_reestruturacao`. Vem do `flyway.toml`.
 - Usuário MySQL `anonimo`: tudo em `anonimo`, `anonimo_reestruturacao` e `anonimo_qa`, nada nos outros bancos do servidor.
 - Usado pela `api/.env`, pelo Flyway e pelo MCP `mysql` dos agentes.
 
