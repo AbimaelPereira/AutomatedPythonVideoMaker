@@ -84,6 +84,7 @@ class TtsGoogle(Strict):
     language_code: str | None = None
     speaking_rate: float | None = Field(None, gt=0)
     pitch: float | None = None
+    keep_caps: list[str] | None = None  # Chirp3-HD: palavras em caixa alta preservadas (siglas)
 
 
 class TtsPolly(Strict):

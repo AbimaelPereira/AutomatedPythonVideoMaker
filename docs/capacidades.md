@@ -405,6 +405,7 @@ Número animado from -> to (valores calculados no prepare; o studio só desenha)
 | `language_code` | string \| null | não | `null` |  |  |
 | `speaking_rate` | number \| null | não | `null` | exclusiveMinimum=`0` |  |
 | `pitch` | number \| null | não | `null` |  |  |
+| `keep_caps` | array[string] \| null | não | `null` |  |  |
 
 ### TtsPolly
 | campo | tipo | obrigatório | default | limites | descrição |
