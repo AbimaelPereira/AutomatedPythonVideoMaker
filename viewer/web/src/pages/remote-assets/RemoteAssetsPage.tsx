@@ -78,7 +78,7 @@ export function RemoteAssetsPage() {
   return (
     <>
       <TopBar sticky />
-      <main className="page">
+      <main className="page-full">
         <PageTitle title="Remote assets" total={items?.length} />
 
         <ConfirmDialog

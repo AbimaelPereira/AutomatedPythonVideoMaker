@@ -116,7 +116,7 @@ export function RemoteAssetDetailPage() {
     return (
       <>
         <TopBar sticky />
-        <main className="page">
+        <main className="page-full">
           <Empty title="Asset não encontrado">
             <span className="block">{loadError}</span>
             <Link to="/remote-assets" className="link mt-2 inline-block">Voltar à lista</Link>
@@ -129,7 +129,7 @@ export function RemoteAssetDetailPage() {
     return (
       <>
         <TopBar sticky />
-        <main className="page"><p className="py-12 text-center text-muted" role="status">Carregando…</p></main>
+        <main className="page-full"><p className="py-12 text-center text-muted" role="status">Carregando…</p></main>
       </>
     );
   }
@@ -143,7 +143,7 @@ export function RemoteAssetDetailPage() {
   return (
     <>
       <TopBar sticky />
-      <main className="page">
+      <main className="page-full">
         <ConfirmDialog
           open={removing !== null}
           title="Excluir mídia"
