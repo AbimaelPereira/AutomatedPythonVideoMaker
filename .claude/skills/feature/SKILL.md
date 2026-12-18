@@ -13,6 +13,6 @@ description: Fluxo completo de desenvolvimento de uma feature no monorepo - plan
 6. **QA**: chame `qa`. Se `REPROVADO`, devolva os problemas ao dev responsável e repita até `APROVADO` (máx. 3 rodadas; depois pare e mostre ao usuário).
    Correção de migration desta feature: o `db-migration` pode editá-la (ainda não foi para a `main`), seguindo "Corrigir migration da feature" do `database/README.md`.
 7. **Docs**: atualize `docs/` (estado atual, sem histórico) e apague o contrato de `docs/contracts/`.
-8. **Entregar**: com `APROVADO`, `git switch main && git merge feature/<slug>`, `git push origin main`, reinicie os serviços afetados (tabela "Depois do merge na main: reiniciar" do `.claude/CLAUDE.md`; migrations antes) e confirme que voltaram. Apague a branch e os worktrees da feature.
+8. **Entregar**: com `APROVADO`, `git switch main && git merge feature/<slug>`, `git push origin main`, reinicie os serviços afetados (tabela "Depois do merge na main: reiniciar" do `.claude/CLAUDE.md`; migrations antes) e confirme que voltaram. Após o merge, apague **todos** os worktrees criados (`git worktree remove <path>`) e as branches deles e a da implementação (`git branch -d`).
 9. **Fim**: resumo curto (o que mudou, testes, migrations aplicadas, serviços reiniciados).
    Mensagens de commit sem linha `Co-Authored-By`.

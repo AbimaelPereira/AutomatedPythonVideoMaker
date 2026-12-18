@@ -30,7 +30,7 @@ Monorepo de vídeos automatizados. Cada pasta tem seu CLAUDE.md ou README com co
 - `main` é a única branch de longa duração: sempre estável, ligada ao banco `anonimo_reestruturacao`.
 - Toda implementação nova sai de uma branch própria (`feature/<slug>`, `fix/<slug>`), nunca direto na `main`.
 - Ao terminar (testes/QA ok): merge na `main`, `git push origin main`, reinício dos serviços afetados (seção abaixo) e só então está entregue. Apagar a branch depois.
-- Sem worktree solto: worktree só durante o `/feature`, removido no fim (`git worktree remove`).
+- Sem worktree solto: worktree só durante o `/feature`. Todo worktree criado é apagado após o merge (`git worktree remove <path>`), junto com a branch dele e a da implementação (`git branch -d`).
 
 ## Agentes e fluxo de feature
 
