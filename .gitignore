@@ -62,6 +62,6 @@ viewer/web/node_modules/
 viewer/web/dist/
 
 # Credenciais locais (service account Google etc.)
-api/secrets/
+api/secrets
 *service-account*.json
 automatevideospython-*.json

@@ -72,7 +72,7 @@ Modelo único `Settings`, todos os campos opcionais:
 
 | Campo | Descrição |
 |---|---|
-| `tts` | voz (discriminado por `provider`: edge, google, polly, kokoro, local_file) |
+| `tts` | voz (discriminado por `provider`: edge, google, polly, kokoro, local_file). `keep_caps` (só google): lista de palavras que mantêm a caixa alta (siglas, ex. `["INRI"]`); só vozes Chirp3-HD: palavras inteiras em MAIÚSCULAS viram minúsculas (exceto as listadas, comparação exata/case-sensitive) e a 1ª letra do texto e de cada frase (após `. ! ?`) vai para maiúscula; legenda/timestamps usam o texto original |
 | `subtitle` | legenda; `font` = chave de storage |
 | `background.audio`, `background.visual` | música e fundo visual |
 | `transitions` | `{type, duration, flash_frames, intro, outro}`. `duration` (s, 0..2, default 0 = mistura desligada), `flash_frames` (int 0..2, default 0: quadros brancos no centro das transições de câmera; ignorado nas xfade) e `intro`/`outro` (`{type, duration 0..2, color}`: xfade contra cor no início da 1ª cena / fim da última; default `duration` 0) só em `settings`; capítulo e cena só trocam `type`. `type` = catálogo xfade (`fade`, `fadeblack`, `fadewhite`, `dissolve`, `wipeleft`, `wiperight`, `slideleft`, `slideright`, `slideup`, `slidedown`, `circleopen`, `smoothleft`, `hblur`), transições de câmera (`whip_up`, `whip_down`, `whip_left`, `whip_right`, `zoom_in_through`, `zoom_out`, `diagonal`) ou `none` (corte seco no par); o `type` da cena N governa N -> N+1; default `fade`. `intro/outro.type` só os 13 xfade (câmera -> 422). 422: `duration`/`flash_frames`/`intro`/`outro` em capítulo/cena, `flash_frames` fora de 0..2, `type` fora do catálogo, `enabled`, `junction`, `type=image` |

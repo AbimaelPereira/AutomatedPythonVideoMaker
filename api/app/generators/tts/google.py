@@ -1,11 +1,38 @@
 """Google Cloud TTS (REST, service account). Sem timestamps nativos: passa pelo Whisper."""
 
 import base64
+import re
 
 from app.core.config import settings
 from app.generators import http
 
 SCOPES = ["https://www.googleapis.com/auth/cloud-platform"]
+
+_WORD = re.compile(r"\w+")
+_SENTENCE_START = re.compile(r"(^|[.!?]\s+)(\W*)([^\W\d_])")
+
+
+def _is_caps(word: str) -> bool:
+    return word.upper() == word and word.lower() != word
+
+
+def normalize_caps(text: str, keep_caps: list[str] | None) -> str:
+    """Chirp3-HD soletra palavras em MAIÚSCULAS: vira minúscula, exceto `keep_caps` (exato, case-sensitive).
+
+    Depois, a primeira letra do texto e de cada frase (após `. ! ?` + espaço) vai para maiúscula.
+    """
+    keep = set(keep_caps or [])
+
+    def lower_word(m: re.Match) -> str:
+        w = m.group(0)
+        return w if w in keep or not _is_caps(w) else w.lower()
+
+    def capitalize(m: re.Match) -> str:
+        letter = m.group(3)
+        upper = letter.upper()
+        return m.group(1) + m.group(2) + (upper if letter.islower() and len(upper) == 1 else letter)
+
+    return _SENTENCE_START.sub(capitalize, _WORD.sub(lower_word, text))
 
 
 def _token() -> tuple[str, str]:
@@ -23,6 +50,8 @@ def _token() -> tuple[str, str]:
 def build_payload(text: str, cfg: dict) -> dict:
     audio: dict = {"audioEncoding": "MP3"}
     voice = cfg["voice"]
+    if "Chirp3-HD" in voice:  # caixa alta é soletrada pelo Chirp3-HD; legenda usa o texto original
+        text = normalize_caps(text, cfg.get("keep_caps"))
     if "Chirp3-HD" not in voice:  # Chirp3-HD ignora rate/pitch
         if cfg.get("speaking_rate"):
             audio["speakingRate"] = cfg["speaking_rate"]
