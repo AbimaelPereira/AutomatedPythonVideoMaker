@@ -269,8 +269,9 @@ class Repo:
     def __init__(self, medias):
         self.medias, self.invalid, self.used = medias, [], []
 
-    def candidates(self, slug):
-        return [m for m in self.medias if m.id not in self.invalid]
+    def candidates(self, slug, exclude=frozenset()):
+        ok = [m for m in self.medias if m.id not in self.invalid]
+        return [m for m in ok if m.id not in exclude] + [m for m in ok if m.id in exclude]
 
     def mark_invalid(self, i):
         self.invalid.append(i)
@@ -300,6 +301,65 @@ def test_remote_asset_todas_falham(real, monkeypatch):
     with pytest.raises(RuntimeError, match="todas as mídias falharam"):
         remote_asset.fetch("s", repo, real, "contents/u/r")
     assert repo.invalid == [1]
+
+
+def _ok_get(monkeypatch, fail=lambda u: False):
+    def fake_get(url, **kw):
+        if fail(url):
+            raise httpx.ConnectError("x")
+        return _resp(200, content=PNG, headers={"content-type": "image/png"})
+
+    monkeypatch.setattr(remote_asset.http, "get", fake_get)
+    monkeypatch.setattr(media_probe, "probe", lambda p: media_probe.Probe(10, 20))
+
+
+def _three(): return [Media(i, f"https://x.test/{i}.png", "image", "png") for i in (1, 2, 3)]
+
+
+def test_remote_asset_usos_na_mesma_escopo_escolhem_midias_distintas(real, monkeypatch):
+    _ok_get(monkeypatch)
+    repo = Repo(_three())
+    have: dict[int, dict] = {}
+    ids = []
+    for slot in ("bg", "el_00", "el_01"):
+        meta = remote_asset.fetch("s", repo, real, f"contents/u/{slot}", have=have)
+        ids.append(meta["media_id"])
+        have[meta.pop("media_id")] = meta
+    assert sorted(ids) == [1, 2, 3]
+    assert len({have[i]["key"] for i in have}) == 3
+
+
+def test_remote_asset_uma_valida_repete_mesma_key(real, monkeypatch):
+    _ok_get(monkeypatch)
+    repo = Repo([Media(1, "https://x.test/1.png", "image", "png")])
+    have: dict[int, dict] = {}
+    first = remote_asset.fetch("s", repo, real, "contents/u/bg", have=have)
+    have[first.pop("media_id")] = first
+    second = remote_asset.fetch("s", repo, real, "contents/u/el", have=have)
+    assert second["media_id"] == 1 and second["key"] == first["key"]
+
+
+def test_remote_asset_duas_validas_tres_usos_repete_so_uma(real, monkeypatch):
+    _ok_get(monkeypatch)
+    repo = Repo(_three()[:2])
+    have: dict[int, dict] = {}
+    ids = []
+    for slot in ("a", "b", "c"):
+        meta = remote_asset.fetch("s", repo, real, f"contents/u/{slot}", have=have)
+        ids.append(meta["media_id"])
+        have[meta.pop("media_id")] = meta
+    assert sorted(ids[:2]) == [1, 2] and ids[2] in (1, 2)
+
+
+def test_remote_asset_falha_na_escolhida_vai_para_proxima_distinta(real, monkeypatch):
+    _ok_get(monkeypatch, fail=lambda u: "/2.png" in u)
+    repo = Repo(_three()[:2])
+    have = {1: {"key": "contents/u/a.png", "type": "image", "width": 10, "height": 20, "duration_ms": None}}
+    meta = remote_asset.fetch("s", repo, real, "contents/u/b", have=have)
+    assert repo.invalid == [2] and meta["media_id"] == 1 and meta["key"] == "contents/u/a.png"
+    repo2 = Repo(_three())
+    meta2 = remote_asset.fetch("s", repo2, real, "contents/u/c", have=have)
+    assert meta2["media_id"] == 3 and repo2.invalid == [2]
 
 
 def test_remote_asset_sem_midia(real):
