@@ -11,7 +11,8 @@ description: Fluxo completo de desenvolvimento de uma feature no monorepo - plan
 4. **Implementar**: chame `api-dev` e/ou `studio-dev` (só os do plano) em paralelo, cada um com `isolation: "worktree"`, passando o caminho do contrato e a tarefa dele. Cada um roda `bash .claude/scripts/worktree-setup.sh` no início e commita no próprio branch no fim.
 5. **Juntar**: `git merge` dos branches dos worktrees na branch de trabalho; resolva conflitos.
 6. **QA**: chame `qa`. Se `REPROVADO`, devolva os problemas ao dev responsável e repita até `APROVADO` (máx. 3 rodadas; depois pare e mostre ao usuário).
-   Correção de migration desta feature: o `db-migration` pode editá-la (ainda não está na `main`), seguindo "Corrigir migration da feature" do `database/README.md`.
+   Correção de migration desta feature: o `db-migration` pode editá-la (ainda não foi para a `main`), seguindo "Corrigir migration da feature" do `database/README.md`.
 7. **Docs**: atualize `docs/` (estado atual, sem histórico) e apague o contrato de `docs/contracts/`.
-8. **Fim**: resumo curto (o que mudou, testes, migrations aplicadas). Commits só locais na branch `feature/<slug>`: NÃO faça push nem merge na `main` — o usuário decide.
+8. **Entregar**: com `APROVADO`, `git switch main && git merge feature/<slug>`, `git push origin main`, reinicie os serviços afetados (tabela "Depois do merge na main: reiniciar" do `.claude/CLAUDE.md`; migrations antes) e confirme que voltaram. Apague a branch e os worktrees da feature.
+9. **Fim**: resumo curto (o que mudou, testes, migrations aplicadas, serviços reiniciados).
    Mensagens de commit sem linha `Co-Authored-By`.

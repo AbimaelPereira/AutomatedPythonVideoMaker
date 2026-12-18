@@ -14,7 +14,7 @@ database/
 ├── flyway.user.toml         # credencial (NÃO versionado)
 ├── flyway.user.toml.example
 ├── flyway.sh                # wrapper do Flyway via Docker
-└── test-from-zero.sh        # aplica tudo num banco vazio (anonimo_qa) e compara com o banco da branch
+└── test-from-zero.sh        # aplica tudo num banco vazio (anonimo_qa) e compara com o banco do flyway.toml
 ```
 
 ## Banco
@@ -45,7 +45,7 @@ cp database/flyway.user.toml.example database/flyway.user.toml   # preencher a s
 
 Vale só para migration que **ainda não está na `main`**:
 
-1. Desfazer no banco da branch o que ela aplicou (SQL inverso, ex.: `DROP COLUMN`).
+1. Desfazer no banco do flyway.toml o que ela aplicou (SQL inverso, ex.: `DROP COLUMN`).
 2. Apagar o registro dela: `DELETE FROM flyway_schema_history WHERE version = '<versão>';`
 3. Editar o arquivo e rodar `./database/flyway.sh migrate` de novo.
 

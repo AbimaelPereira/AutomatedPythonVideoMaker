@@ -25,15 +25,22 @@ Monorepo de vídeos automatizados. Cada pasta tem seu CLAUDE.md ou README com co
 - Banco local: `anonimo_reestruturacao` (ver `database/flyway.toml`). Agentes têm acesso livre: dados pelo MCP `mysql`, estrutura só por migration em `database/migrations/` (nada de `create_all`).
 - Todo `./database/flyway.sh migrate` faz backup antes em `database/backups/`.
 
+## Branches (trabalhamos na `main`)
+
+- `main` é a única branch de longa duração: sempre estável, ligada ao banco `anonimo_reestruturacao`.
+- Toda implementação nova sai de uma branch própria (`feature/<slug>`, `fix/<slug>`), nunca direto na `main`.
+- Ao terminar (testes/QA ok): merge na `main`, `git push origin main`, reinício dos serviços afetados (seção abaixo) e só então está entregue. Apagar a branch depois.
+- Sem worktree solto: worktree só durante o `/feature`, removido no fim (`git worktree remove`).
+
 ## Agentes e fluxo de feature
 
 - `/feature <descrição>`: `planner` → `db-migration` → `api-dev` + `studio-dev` (worktree) → `qa`. Ver `.claude/skills/feature/SKILL.md`.
 - Agentes em `.claude/agents/`. `docs/contracts/` guarda só o contrato da feature em andamento; ao entregar, o que vale vai para `docs/` e o contrato é apagado.
 - Em worktree: `bash .claude/scripts/worktree-setup.sh` (liga venvs, `.env`, assets do repo principal).
 
-## Depois do push: reiniciar
+## Depois do merge na main: reiniciar
 
-Os serviços ficam sempre ativos. Toda entrega (em qualquer parte do projeto) termina com push **e** reinício do que mudou; só então está pronta.
+Os serviços ficam sempre ativos. Toda entrega (em qualquer parte do projeto) termina com merge na `main`, push **e** reinício do que mudou; só então está pronta.
 
 | Mudou | Fazer |
 |---|---|
