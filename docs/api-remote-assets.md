@@ -85,3 +85,12 @@ Resposta de `POST /remote-assets` (201):
 ## Relação com o pedido de conteúdo
 
 `POST /contents` valida `remote_asset.slug` contra esta tabela: slug inexistente ou sem mídia válida (`is_invalid=false`) -> 422. Ver `docs/content-request.md`.
+
+## Seleção por uso (prepare)
+
+- Cada uso do slug no pedido (fundo ou elemento, em qualquer cena) escolhe uma mídia válida diferente, da menos usada (`last_used asc, id asc`; nunca usada primeiro).
+- Dentro da mesma cena, mídias já usadas ficam por último: repetem só quando não há mídia válida nova.
+- Entre cenas, `last_used` (gravado pelo `touch`) faz o rodízio.
+- Falha de download marca `is_invalid=true` e tenta a próxima.
+- Com 1 mídia válida, todos os usos são a mesma mídia (mesma `key` dentro da cena).
+- Sem alteração de schema nem de endpoint; o `resolved` não ganha campo novo.

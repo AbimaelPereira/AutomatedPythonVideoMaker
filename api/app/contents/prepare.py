@@ -375,7 +375,9 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         st, sc, _ = _effective_for(content, s, chapters)
         eff_by_pos[s.position] = st
         per_scene[s.id] = scene_materials(st, sc, out_w, out_h)
-    shared = dedupe.shared_hashes([m.hash for m in mats] for mats in per_scene.values())
+    # remote_asset não entra no dedupe: cada uso escolhe uma mídia (ver `material`)
+    shared = dedupe.shared_hashes(
+        [m.hash for m in mats if m.kind != "remote_asset"] for mats in per_scene.values())
     mats_by_slot = {m.slot: m for m in per_scene.get(scene.id, [])}
 
     settings, sc, audio_scope = _effective_for(content, scene, chapters)
@@ -387,9 +389,15 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
     chapter = chapters.get(scene.chapter_id) if scene.chapter_id else None
 
     done: dict[str, dict] = {}  # hash -> meta: mesmo spec na mesma cena (fundo + elemento) gera uma vez
+    ra_have: dict[int, dict] = {}  # media_id -> meta: remote_asset já usados nesta cena (bg + elementos)
 
     def material(slot: str) -> tuple[dict, str]:
         m = mats_by_slot[slot]
+        if m.kind == "remote_asset":  # cada uso escolhe mídia diferente (fallback: repete sem válidas suficientes)
+            meta = remote_asset.fetch(m.spec["slug"], remote_repo(session), storage,
+                                      f"{scene_dir}/assets/{slot}", have=ra_have)
+            ra_have[meta.pop("media_id")] = meta
+            return meta, meta["key"]
         if m.hash not in done:
             done[m.hash] = dedupe.materialize(
                 session, storage, uid=content.uid, h=m.hash, shared=m.hash in shared,

@@ -38,10 +38,11 @@ class SqlRemoteAssets:
     def __init__(self, session: Session):
         self.session = session
 
-    def candidates(self, slug: str) -> list[Media]:
-        """Mídias válidas, a menos usada primeiro (nunca usadas antes)."""
+    def candidates(self, slug: str, exclude: frozenset[int] = frozenset()) -> list[Media]:
+        """Mídias válidas, a menos usada primeiro (nunca usadas antes). Ids em `exclude` vão para o fim."""
         q = _valid(slug).order_by(RemoteAssetMedia.last_used.asc(), RemoteAssetMedia.id.asc())
-        return [Media(m.id, m.url, m.type, m.extension) for m in self.session.scalars(q)]
+        medias = [Media(m.id, m.url, m.type, m.extension) for m in self.session.scalars(q)]
+        return [m for m in medias if m.id not in exclude] + [m for m in medias if m.id in exclude]
 
     def _write(self, media_id: int, **values) -> None:
         """Commit independente do job: sobrevive ao rollback do worker quando o prepare falha

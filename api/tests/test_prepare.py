@@ -169,6 +169,66 @@ def test_remote_asset_background_e_elemento(client, session, token, cstorage):
     assert m.last_used is not None
 
 
+def _add_media(session, slug, urls):
+    a = RemoteAsset(name=slug, slug=slug)
+    session.add(a)
+    session.flush()
+    ms = [RemoteAssetMedia(id_asset=a.id, url=u, type="video", extension="mp4", is_invalid=False) for u in urls]
+    session.add_all(ms)
+    session.flush()
+    return ms
+
+
+def _media_urls(cstorage, scenes_keys):
+    """Fake de vídeo grava `FAKE-REMOTE <url>`: identifica qual mídia foi usada em cada key."""
+    return [(cstorage / k).read_bytes().decode().split(" ", 1)[1] for k in scenes_keys]
+
+
+def test_remote_asset_mesma_cena_tres_usos_tres_midias(client, session, token, cstorage):
+    urls = ["https://x.test/m1.mp4", "https://x.test/m2.mp4", "https://x.test/m3.mp4"]
+    ms = _add_media(session, "var-cena", urls)
+    b = fixture("short_scenes")
+    ra = {"type": "remote_asset", "slug": "var-cena"}
+    b["scenes"] = [{"narration": "oi", "background": {"visual": ra},
+                    "visual_elements": [ra, ra]}]
+    _, scenes = _run(client, session, token, b)
+    bg = scenes[0].resolved["settings"]["background"]["visual"]
+    els = scenes[0].resolved["scene"]["visual_elements"]
+    keys = [bg["key"], els[0]["key"], els[1]["key"]]
+    assert sorted(_media_urls(cstorage, keys)) == sorted(urls)
+    for m in ms:
+        session.refresh(m)
+        assert m.last_used is not None
+
+
+def test_remote_asset_cenas_distintas_rodizio(client, session, token, cstorage):
+    urls = ["https://x.test/r1.mp4", "https://x.test/r2.mp4", "https://x.test/r3.mp4"]
+    ms = _add_media(session, "var-rod", urls)
+    b = fixture("short_scenes")
+    ra = {"type": "remote_asset", "slug": "var-rod"}
+    b["scenes"] = [{"narration": "a", "visual_elements": [ra]},
+                   {"narration": "b", "visual_elements": [ra]},
+                   {"narration": "c", "visual_elements": [ra]}]
+    _, scenes = _run(client, session, token, b)
+    keys = [s.resolved["scene"]["visual_elements"][0]["key"] for s in scenes]
+    assert sorted(_media_urls(cstorage, keys)) == sorted(urls)
+    for m in ms:
+        session.refresh(m)
+        assert m.last_used is not None
+
+
+def test_remote_asset_uma_valida_mesma_midia_na_cena(client, session, token, cstorage):
+    (m,) = _add_media(session, "var-uma", ["https://x.test/u1.mp4"])
+    b = fixture("short_scenes")
+    ra = {"type": "remote_asset", "slug": "var-uma"}
+    b["scenes"] = [{"narration": "oi", "background": {"visual": ra}, "visual_elements": [ra, ra]}]
+    _, scenes = _run(client, session, token, b)
+    bg = scenes[0].resolved["settings"]["background"]["visual"]
+    els = scenes[0].resolved["scene"]["visual_elements"]
+    assert _media_urls(cstorage, [bg["key"], els[0]["key"], els[1]["key"]]) == ["https://x.test/u1.mp4"] * 3
+    assert bg["key"] == els[0]["key"] == els[1]["key"]
+
+
 def test_falha_do_gerador_falha_o_job_sem_resolved_parcial(client, session, token, cstorage, monkeypatch):
     from app.generators import ai_image
 
