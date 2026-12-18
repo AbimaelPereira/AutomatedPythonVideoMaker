@@ -21,8 +21,9 @@ DIST = Path(__file__).resolve().parent / "web" / "dist"
 sys.path.insert(0, str(API))
 os.chdir(API)  # settings leem api/.env (relativo ao cwd)
 
-from fastapi import Depends, FastAPI, HTTPException, Query  # noqa: E402
-from fastapi.responses import FileResponse, PlainTextResponse  # noqa: E402
+import httpx  # noqa: E402
+from fastapi import Depends, FastAPI, HTTPException, Query, Request  # noqa: E402
+from fastapi.responses import FileResponse, PlainTextResponse, Response  # noqa: E402
 from sqlalchemy import Integer, cast, create_engine, event, func, or_, select  # noqa: E402
 from sqlalchemy.orm import Session, sessionmaker  # noqa: E402
 
@@ -82,6 +83,10 @@ KIND_BY_EXT = {
     "audio": {"mp3", "wav", "m4a", "ogg", "flac", "aac"},
     "font": {"ttf", "otf", "woff", "woff2"},
 }
+
+# Proxy de escrita: só /api/remote-assets vai para a API (o resto segue read-only).
+REMOTE_ASSETS_API = os.environ.get("REMOTE_ASSETS_API", "http://127.0.0.1:8000").rstrip("/")
+RA_SUFFIX = re.compile(r"^(?:[a-z0-9]+(?:_[a-z0-9]+)*(?:/media(?:/\d+)?)?)?$")
 
 _SECRET = re.compile(
     r'(?i)(bearer\s+\S+|(access_token|refresh_token|token|key|signature|sig)=[^&\s"]+|ya29\.[\w-]+|EAA[\w]+)'
@@ -709,6 +714,43 @@ def storage_file(key: str) -> FileResponse:
     if p is None or not _is_regular(p):
         raise HTTPException(404, "Arquivo não encontrado")
     return FileResponse(p, headers={"Cache-Control": "no-cache"})
+
+
+# ---------- E10 remote assets (proxy para a API; única escrita do viewer) ----------
+
+
+def _ra_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(base_url=REMOTE_ASSETS_API, timeout=10)
+
+
+@app.api_route("/api/remote-assets{tail:path}", methods=["GET", "POST", "PATCH", "DELETE"])
+async def remote_assets_proxy(tail: str, request: Request) -> Response:
+    if tail and not tail.startswith("/"):
+        raise HTTPException(404, "Não encontrado")
+    suffix = tail[1:]
+    if not RA_SUFFIX.fullmatch(suffix):
+        raise HTTPException(404, "Não encontrado")
+    method = request.method
+    body = None
+    headers = None
+    if method in ("POST", "PATCH"):
+        if not request.headers.get("content-type", "").startswith("application/json"):
+            raise HTTPException(415, "Envie JSON (application/json)")
+        body = await request.body()
+        headers = {"Content-Type": "application/json"}
+    params = None
+    q = request.query_params.get("q")
+    if method == "GET" and not suffix and q is not None:
+        params = {"q": q}
+    path = "/remote-assets" + ("/" + suffix if suffix else "")
+    try:
+        async with _ra_client() as client:
+            r = await client.request(method, path, params=params, content=body, headers=headers)
+    except httpx.HTTPError:
+        raise HTTPException(502, "API de remote assets indisponível")
+    if r.status_code == 204:
+        return Response(status_code=204)
+    return Response(content=r.content, status_code=r.status_code, media_type="application/json")
 
 
 # ---------- E9 SPA (catch-all GET; POST/PUT/PATCH/DELETE já dão 405) ----------

@@ -6,8 +6,8 @@ import { Empty, Waiting } from "../components/ui";
 import { usePoll } from "../hooks";
 import { accentVars } from "../accent";
 import type { Brand } from "../types";
+import { LAST_BRAND_KEY } from "../lastBrand";
 
-const LAST_BRAND = "viewer:ultima-marca";
 
 /** Pseudo-marca: lista os conteúdos e publicações de todas as marcas. */
 export const ALL_BRAND: Brand = {
@@ -22,14 +22,17 @@ export const ALL_BRAND: Brand = {
 /** "/": a última marca usada; sem ela, a primeira que não seja de teste. */
 export function HomeRedirect() {
   const { data, error, offline } = usePoll<Brand[]>(paths.brands());
-  const last = localStorage.getItem(LAST_BRAND);
+  const last = localStorage.getItem(LAST_BRAND_KEY);
   if (last === ALL_BRAND.slug && data) return <Navigate to={`/m/${ALL_BRAND.slug}`} replace />;
   const brand = data?.find((b) => b.slug === last) ?? data?.find((b) => !b.is_test) ?? data?.[0];
   if (brand) return <Navigate to={`/m/${brand.slug}`} replace />;
   return (
-    <main className="page">
-      {data ? <Empty title="Nenhuma marca ativa">Ative uma marca no banco para vê-la aqui.</Empty> : <Waiting offline={offline} error={error} />}
-    </main>
+    <>
+      <TopBar sticky />
+      <main className="page">
+        {data ? <Empty title="Nenhuma marca ativa">Ative uma marca no banco para vê-la aqui.</Empty> : <Waiting offline={offline} error={error} />}
+      </main>
+    </>
   );
 }
 
@@ -40,20 +43,23 @@ export function BrandLayout() {
   const brand = all?.find((b) => b.slug === slug);
   const inContent = useMatch("/m/:slug/c/*") != null;
   useEffect(() => {
-    if (brand) localStorage.setItem(LAST_BRAND, brand.slug);
+    if (brand) localStorage.setItem(LAST_BRAND_KEY, brand.slug);
   }, [brand?.slug]);
 
   if (!brand) {
     return (
-      <main className="page">
-        {data ? (
-          <Empty title="Marca não encontrada">
-            <Link to="/" className="link">Ir para os conteúdos</Link>
-          </Empty>
-        ) : (
-          <Waiting offline={offline} error={error} />
-        )}
-      </main>
+      <>
+        <TopBar sticky />
+        <main className="page">
+          {data ? (
+            <Empty title="Marca não encontrada">
+              <Link to="/" className="link">Ir para os conteúdos</Link>
+            </Empty>
+          ) : (
+            <Waiting offline={offline} error={error} />
+          )}
+        </main>
+      </>
     );
   }
 

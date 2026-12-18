@@ -84,3 +84,14 @@ export interface AssetFile {                 // E6
   used_by: number[];                  // posições de cena (vazio p/ transição e arquivo não referenciado)
 }
 export interface PublicationList { any_in_progress: boolean; total: number; items: Publication[] } // E7
+
+// Remote assets (contrato viewer-remote-assets, seção 4.4); API /remote-assets via proxy.
+export interface RemoteAssetItem {
+  id: number; slug: string; name: string; description: string | null;
+  created_at: ISO; updated_at: ISO; media_count: number; media_valid: number;
+}
+export interface RemoteMedia {
+  id: number; asset_slug: string; url: string; type: "image" | "video";
+  extension: string | null; is_invalid: boolean; last_used: ISO | null; created_at: ISO;
+}
+export interface RemoteAssetDetail extends RemoteAssetItem { media: RemoteMedia[] }

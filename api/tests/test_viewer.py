@@ -3,9 +3,12 @@
 Dados criados na transação de teste (rollback no fim). Marca `default` (seed)."""
 
 import importlib.util
+import json
 from datetime import datetime
 from pathlib import Path
+from urllib.parse import parse_qs
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import select, text
@@ -206,7 +209,7 @@ def test_publicacoes_formato_e_sem_segredos(vclient, session):
     assert r.status_code == 200 and body["total"] >= 1
     item = next(i for i in body["items"] if i["uid"] == "TESTPUBVIEWER0000000001")
     assert set(item) == {
-        "network", "uid", "status", "in_progress", "approval", "imported", "account", "content_uid",
+        "network", "uid", "brand_slug", "status", "in_progress", "approval", "imported", "account", "content_uid",
         "content_title", "title", "text", "tags", "privacy", "made_for_kids", "media_type", "scheduled_at",
         "published_at", "created_at", "external_url", "thumb_url", "attempts", "next_attempt_at", "error",
     }
@@ -237,3 +240,105 @@ def test_spa_com_dist(vclient, monkeypatch, tmp_path):
     assert vclient.get("/assets/a.js").text == "x"
     assert "fora" not in vclient.get("/../segredo.txt").text
     assert vclient.get("/%2e%2e/segredo.txt").status_code == 404
+
+
+# ---------- proxy /api/remote-assets (viewer -> API), httpx mockado ----------
+
+
+def _ra_api(monkeypatch, handler):
+    """Troca o cliente do proxy por um que responde com `handler` (sem API real)."""
+    monkeypatch.setattr(
+        viewer, "_ra_client",
+        lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://api.test"),
+    )
+
+
+def test_remote_assets_post_repassa_json_e_devolve_201(vclient, monkeypatch):
+    seen = {}
+
+    def handler(req):
+        seen.update(method=req.method, path=req.url.path, ctype=req.headers.get("content-type"),
+                    body=json.loads(req.content))
+        return httpx.Response(201, json={"slug": "qa_teste", "media": []})
+
+    _ra_api(monkeypatch, handler)
+    r = vclient.post("/api/remote-assets", json={"slug": "qa_teste", "name": "QA"})
+    assert r.status_code == 201 and r.json() == {"slug": "qa_teste", "media": []}
+    assert seen == {"method": "POST", "path": "/remote-assets", "ctype": "application/json",
+                    "body": {"slug": "qa_teste", "name": "QA"}}
+
+
+def test_remote_assets_get_lista_repassa_q(vclient, monkeypatch):
+    seen = {}
+
+    def handler(req):
+        seen.update(path=req.url.path, query=parse_qs(req.url.query.decode()))
+        return httpx.Response(200, json=[])
+
+    _ra_api(monkeypatch, handler)
+    assert vclient.get("/api/remote-assets", params={"q": "qa b"}).json() == []
+    assert seen == {"path": "/remote-assets", "query": {"q": ["qa b"]}}
+
+
+def test_remote_assets_media_patch_e_delete_204_sem_corpo(vclient, monkeypatch):
+    seen = []
+
+    def handler(req):
+        seen.append((req.method, req.url.path, req.headers.get("content-type")))
+        if req.method == "DELETE":
+            return httpx.Response(204)
+        return httpx.Response(200, json={"id": 12, "is_invalid": True})
+
+    _ra_api(monkeypatch, handler)
+    r = vclient.patch("/api/remote-assets/qa_teste/media/12", json={"is_invalid": True})
+    assert r.status_code == 200 and r.json()["is_invalid"] is True
+    r = vclient.delete("/api/remote-assets/qa_teste/media/12")
+    assert r.status_code == 204 and r.content == b""
+    assert seen == [("PATCH", "/remote-assets/qa_teste/media/12", "application/json"),
+                    ("DELETE", "/remote-assets/qa_teste/media/12", None)]
+
+
+def test_remote_assets_repassa_409_e_422(vclient, monkeypatch):
+    _ra_api(monkeypatch, lambda req: httpx.Response(409, json={"detail": "Slug já existe"}))
+    r = vclient.post("/api/remote-assets", json={"slug": "qa_teste", "name": "QA"})
+    assert r.status_code == 409 and r.json() == {"detail": "Slug já existe"}
+
+    _ra_api(monkeypatch, lambda req: httpx.Response(422, json={"detail": [{"loc": ["body", "slug"], "msg": "x"}]}))
+    r = vclient.post("/api/remote-assets", json={"slug": "Qa-Teste", "name": "QA"})
+    assert r.status_code == 422 and r.json()["detail"][0]["loc"] == ["body", "slug"]
+
+
+def test_remote_assets_fora_da_allowlist_404_sem_chamar_api(vclient, monkeypatch):
+    calls = []
+    _ra_api(monkeypatch, lambda req: calls.append(req) or httpx.Response(200, json={}))
+    for path in ("/api/remote-assets/Qa-Teste", "/api/remote-assets/qa_teste/media/abc",
+                 "/api/remote-assets/qa_teste/outra", "/api/remote-assets-x", "/api/remote-assets/%2e%2e/brands"):
+        assert vclient.get(path).status_code == 404, path
+        assert vclient.delete(path).status_code in (404, 405), path
+    assert calls == []
+
+
+def test_remote_assets_escrita_sem_json_415(vclient, monkeypatch):
+    calls = []
+    _ra_api(monkeypatch, lambda req: calls.append(req) or httpx.Response(201, json={}))
+    r = vclient.post("/api/remote-assets", content=b"slug=qa_teste",
+                     headers={"Content-Type": "application/x-www-form-urlencoded"})
+    assert r.status_code == 415
+    r = vclient.patch("/api/remote-assets/qa_teste", content=b"name=x")
+    assert r.status_code == 415
+    assert calls == []
+
+
+def test_remote_assets_api_fora_do_ar_502(vclient, monkeypatch):
+    def handler(req):
+        raise httpx.ConnectError("recusado", request=req)
+
+    _ra_api(monkeypatch, handler)
+    r = vclient.get("/api/remote-assets")
+    assert r.status_code == 502
+    assert r.json() == {"detail": "API de remote assets indisponível"}
+
+
+def test_remote_assets_metodos_fora_do_proxy_405(vclient):
+    assert vclient.post("/api/brands").status_code == 405
+    assert vclient.put("/api/remote-assets", json={}).status_code == 405
