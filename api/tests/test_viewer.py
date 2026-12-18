@@ -312,8 +312,11 @@ def test_remote_assets_fora_da_allowlist_404_sem_chamar_api(vclient, monkeypatch
     calls = []
     _ra_api(monkeypatch, lambda req: calls.append(req) or httpx.Response(200, json={}))
     for path in ("/api/remote-assets/Qa-Teste", "/api/remote-assets/qa_teste/media/abc",
+                 "/api/remote-assets/qa_teste/media/1",
                  "/api/remote-assets/qa_teste/outra", "/api/remote-assets-x", "/api/remote-assets/%2e%2e/brands"):
         assert vclient.get(path).status_code == 404, path
+        if path.endswith("/media/1"):
+            continue  # DELETE de mídia é permitido; só o GET é bloqueado
         assert vclient.delete(path).status_code in (404, 405), path
     assert calls == []
 

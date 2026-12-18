@@ -731,6 +731,8 @@ async def remote_assets_proxy(tail: str, request: Request) -> Response:
     if not RA_SUFFIX.fullmatch(suffix):
         raise HTTPException(404, "Não encontrado")
     method = request.method
+    if method == "GET" and re.search(r"/media/\d+$", suffix):
+        raise HTTPException(404, "Não encontrado")
     body = None
     headers = None
     if method in ("POST", "PATCH"):
