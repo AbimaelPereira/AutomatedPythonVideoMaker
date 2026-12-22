@@ -2,12 +2,15 @@
 
 import os
 import shlex
+import shutil
 import sys
 import time
+from pathlib import Path
 
 import pytest
 
 from app.core.config import settings
+from worker import cleanup as cleanup_mod
 from worker import studio as studio_mod
 from worker.cleanup import SCRATCH_PREFIX, prune_studio_cache
 from worker.studio import run_studio, studio_argv
@@ -126,3 +129,87 @@ def test_scratch_ativo_conta_no_limite_de_mb(cache_dir, monkeypatch):
 
 def test_prune_pasta_inexistente(tmp_path):
     assert prune_studio_cache(tmp_path / "nao_existe") == []
+
+
+def test_race_scratch_some_no_meio_da_passada(cache_dir, monkeypatch):
+    """Scratch some entre a listagem e a checagem (studio terminou/limpou): a passada segue, sem exceção."""
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 1)
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 2048)
+    now = time.time()
+    corrida = _scratch(cache_dir, "corrida", 7 * 3600, now)
+    velho = _touch(cache_dir / "velho.png", 8 * 86400, now)
+    real = cleanup_mod._newest_mtime
+
+    def some_antes_do_stat(d):
+        shutil.rmtree(d)  # outro processo apaga logo antes
+        return real(d)
+
+    monkeypatch.setattr(cleanup_mod, "_newest_mtime", some_antes_do_stat)
+    removed = prune_studio_cache(cache_dir, now=now)
+    assert removed == ["velho.png"] and not velho.exists() and not corrida.exists()
+
+
+def test_race_arquivo_some_antes_do_unlink(cache_dir, monkeypatch):
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 1)
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 2048)
+    now = time.time()
+    a = _touch(cache_dir / "a.png", 8 * 86400, now)
+    b = _touch(cache_dir / "b.png", 8 * 86400, now)
+    real_lstat = cleanup_mod.os.lstat
+    sumido = {"n": 0}
+
+    def lstat_com_race(path, *args, **kw):
+        if str(path).endswith("a.png") and sumido["n"] == 0:
+            sumido["n"] += 1
+            a.unlink()  # sumiu depois da listagem
+        return real_lstat(path, *args, **kw)
+
+    monkeypatch.setattr(cleanup_mod.os, "lstat", lstat_com_race)
+    removed = prune_studio_cache(cache_dir, now=now)
+    assert removed == ["b.png"] and not b.exists()
+
+
+def test_erro_de_permissao_no_unlink_nao_aborta(cache_dir, monkeypatch):
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 1)
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 2048)
+    now = time.time()
+    travado = _touch(cache_dir / "a_travado.png", 8 * 86400, now)
+    ok = _touch(cache_dir / "b.png", 8 * 86400, now)
+    real_unlink = Path.unlink
+
+    def unlink_negado(self, *a, **kw):
+        if self.name == "a_travado.png":
+            raise PermissionError("negado")
+        return real_unlink(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "unlink", unlink_negado)
+    removed = prune_studio_cache(cache_dir, now=now)
+    assert removed == ["b.png"] and travado.exists() and not ok.exists()
+
+
+def test_symlink_nao_e_apagado_nem_contado(tmp_path, cache_dir, monkeypatch):
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 1)
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 0)
+    now = time.time()
+    fora = tmp_path / "fora"
+    alvo = _scratch(fora.parent, "fora_alvo", 7 * 3600, now, size=5000)  # scratch "real" fora do cache
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    (cache_dir / f"{SCRATCH_PREFIX}link").symlink_to(alvo, target_is_directory=True)
+    link_arq = cache_dir / "arq_link.png"
+    link_arq.symlink_to(fora.parent / "x.png") if False else None
+    real_arq = tmp_path / "real.png"
+    _touch(real_arq, 8 * 86400, now, size=10)
+    link_arq.symlink_to(real_arq)
+    prune_studio_cache(cache_dir, now=now)
+    assert alvo.exists()  # scratch apontado por symlink intocado
+    assert real_arq.exists()  # arquivo alvo de symlink intocado
+    assert (cache_dir / f"{SCRATCH_PREFIX}link").is_symlink()
+    assert link_arq.is_symlink()
+
+
+def test_removed_so_lista_o_que_saiu(cache_dir, monkeypatch):
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 0)
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 2048)
+    now = time.time()
+    _scratch(cache_dir, "ativo", 10, now)  # recente: fica
+    assert prune_studio_cache(cache_dir, now=now) == []
