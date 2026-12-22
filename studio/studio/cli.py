@@ -16,7 +16,7 @@ from .audio import cmd_render_audio
 from .concat import cmd_concat, cmd_mux
 from .errors import FfmpegFailed, InvalidInput, MissingFile, StudioError
 from .ffmpeg import log, run_ffmpeg
-from .graph import Ctx, build_scene_graph
+from .graph import Ctx, build_frame_graphs, build_scene_graph, frame_t_ms
 from .transition import cmd_render_transition
 from .paths import check_keys
 from .probe import probe
@@ -57,34 +57,64 @@ def _probe_dict(path: str, ffprobe: str) -> dict:
     }
 
 
-def cmd_validate(a, work_dir: str) -> dict:
+def cmd_validate(a, work_dir: str, scratch: str) -> dict:
     data = _read_json(a.input)
     r = parse_resolved(data, a.kind)
     check_supported(r)
     return {"kind": "video" if isinstance(r, ResolvedVideoScene) else "image"}
 
 
-def cmd_frame(a, work_dir: str) -> dict:
+def _frame_times(outs: list[str], ts: list[int]) -> list[int | None]:
+    """`--out` e `--t-ms` repetíveis em igual quantidade; sem `--t-ms` vale só um `--out` (meio da cena)."""
+    if not ts:
+        if len(outs) != 1:
+            raise InvalidInput("--out repetido exige --t-ms repetido (mesma quantidade)")
+        return [None]
+    if len(ts) != len(outs):
+        raise InvalidInput(f"{len(outs)} --out e {len(ts)} --t-ms: quantidades devem ser iguais")
+    return list(ts)
+
+
+def cmd_frame(a, work_dir: str, scratch: str) -> dict:
     if not 0 < a.scale <= 1:
         raise InvalidInput("--scale deve estar em (0, 1]")
+    times = _frame_times(a.out, a.t_ms or [])
     r = parse_resolved(_read_json(a.input))
     check_supported(r)
     check_keys(a.storage_root, r.model_dump(mode="json"))
-    out = os.path.abspath(a.out)
-    os.makedirs(os.path.dirname(out), exist_ok=True)
-    ctx = Ctx(a.storage_root, work_dir, a.ffmpeg, a.ffprobe, out_scale=a.scale)
-    inputs, fc, maps = build_scene_graph(r, "frame", ctx, a.t_ms)
+    outs = [os.path.abspath(o) for o in a.out]
+    for o in outs:
+        os.makedirs(os.path.dirname(o), exist_ok=True)
+    ctx = Ctx(a.storage_root, work_dir, a.ffmpeg, a.ffprobe, out_scale=a.scale, scratch=scratch)
+    inputs, fc, labels = build_frame_graphs(r, ctx, times)
     args = [x for grp in inputs for x in grp]
-    _run_atomic(a.ffmpeg, [*args, "-filter_complex", fc, *maps, "-frames:v", "1", "-c:v", "png", "-f", "image2",
-                           "-update", "1"], out)
-    return {"out": out, "probe": _probe_dict(out, a.ffprobe)}
+    _run_atomic_multi(a.ffmpeg, [*args, "-filter_complex", fc], labels, outs)
+    frames = [{"out": o, "t_ms": frame_t_ms(r, t), "probe": _probe_dict(o, a.ffprobe)} for o, t in zip(outs, times)]
+    return {"out": outs[0], "probe": frames[0]["probe"], "frames": frames}
 
 
-def cmd_layout(a, work_dir: str) -> dict:
+def cmd_layout(a, work_dir: str, scratch: str) -> dict:
     r = parse_resolved(_read_json(a.input), a.kind)
     check_supported(r)
     check_keys(a.storage_root, r.model_dump(mode="json"))
     return build_report(r, Ctx(a.storage_root, work_dir, a.ffmpeg, a.ffprobe), a.t_ms)
+
+
+def _run_atomic_multi(ffmpeg: str, args: list[str], labels: list[str], outs: list[str]) -> None:
+    """Um processo ffmpeg, uma saída PNG por rótulo `[label]`. Cada saída vai para `<out>.tmp.<pid>` e
+    troca por `out` só no sucesso; em falha nenhum `out` é tocado e os temporários somem."""
+    tmps = [f"{o}.tmp.{os.getpid()}" for o in outs]
+    try:
+        cmd = list(args)
+        for lab, tmp in zip(labels, tmps):
+            cmd += ["-map", f"[{lab}]", "-frames:v", "1", "-c:v", "png", "-f", "image2", "-update", "1", tmp]
+        run_ffmpeg(ffmpeg, cmd)
+        for tmp, o in zip(tmps, outs):
+            os.replace(tmp, o)
+    finally:
+        for tmp in tmps:
+            if os.path.exists(tmp):
+                os.remove(tmp)
 
 
 def _run_atomic(ffmpeg: str, args: list[str], out: str, tmp_ext: str = ".tmp") -> None:
@@ -98,7 +128,7 @@ def _run_atomic(ffmpeg: str, args: list[str], out: str, tmp_ext: str = ".tmp") -
             os.remove(tmp)
 
 
-def cmd_render_scene(a, work_dir: str) -> dict:
+def cmd_render_scene(a, work_dir: str, scratch: str) -> dict:
     T = a.transition_frames
     if T < 0:
         raise InvalidInput("--transition-frames deve ser >= 0")
@@ -111,7 +141,7 @@ def cmd_render_scene(a, work_dir: str) -> dict:
     os.makedirs(os.path.dirname(out), exist_ok=True)
     fps = fps_for(r.output.quality)
     n = scene_frames(r.scene.duration_ms, fps)
-    ctx = Ctx(a.storage_root, work_dir, a.ffmpeg, a.ffprobe)
+    ctx = Ctx(a.storage_root, work_dir, a.ffmpeg, a.ffprobe, scratch=scratch)
     inputs, fc, maps = build_scene_graph(r, "video", ctx)
     tr = r.settings.transitions
     ni = tr.intro.frames if tr.intro else 0
@@ -147,8 +177,8 @@ def build_parser() -> argparse.ArgumentParser:
     f = sp.add_parser("frame", parents=[common])
     f.add_argument("--input", required=True)
     f.add_argument("--storage-root", required=True)
-    f.add_argument("--out", required=True)
-    f.add_argument("--t-ms", type=int)
+    f.add_argument("--out", required=True, action="append")
+    f.add_argument("--t-ms", type=int, action="append")
     f.add_argument("--scale", type=float, default=1.0)
     ly = sp.add_parser("layout", parents=[common])
     ly.add_argument("--input", required=True)
@@ -194,10 +224,12 @@ def main(argv: list[str] | None = None) -> int:
     own_tmp = a.work_dir is None
     work_dir = tempfile.mkdtemp(prefix="studio-") if own_tmp else os.path.abspath(a.work_dir)
     os.makedirs(work_dir, exist_ok=True)
+    # caches com nome por hash ficam em work_dir (persistente); o resto vai para um scratch desta chamada
+    scratch = tempfile.mkdtemp(dir=work_dir, prefix="call-")
     try:
         res = {"validate": cmd_validate, "frame": cmd_frame, "layout": cmd_layout,
                "render-scene": cmd_render_scene,
-               "render-transition": cmd_render_transition, "render-audio": cmd_render_audio, "concat": cmd_concat, "mux": cmd_mux}[a.command](a, work_dir)
+               "render-transition": cmd_render_transition, "render-audio": cmd_render_audio, "concat": cmd_concat, "mux": cmd_mux}[a.command](a, work_dir, scratch)
         _emit({"ok": True, "command": a.command, **res, "elapsed_ms": round((time.monotonic() - t0) * 1000)})
         return 0
     except StudioError as e:
@@ -210,8 +242,10 @@ def main(argv: list[str] | None = None) -> int:
                "message": f"{type(e).__name__}: {e}"})
         return 1
     finally:
-        if own_tmp and not a.keep_work:
-            shutil.rmtree(work_dir, ignore_errors=True)
+        if not a.keep_work:
+            shutil.rmtree(scratch, ignore_errors=True)
+            if own_tmp:
+                shutil.rmtree(work_dir, ignore_errors=True)
 
 
 if __name__ == "__main__":

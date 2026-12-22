@@ -247,7 +247,7 @@ def _music_source(g: _Graph, root: str, ffprobe: str, blk: MusicBlock, length: i
         g.add(f"[{idx}:a]{g.fmts[idx]},atrim=end_sample={length},asetpts=PTS-STARTPTS[{label}]")
 
 
-def build_audio_graph(slots: list[SceneSlot], root: str, work_dir: str, ffprobe: str):
+def build_audio_graph(slots: list[SceneSlot], root: str, scratch: str, ffprobe: str):
     """-> (inputs, filter_complex, total_samples). Saída do grafo: [mix] float estéreo 48 kHz."""
     total = total_frames(slots) * SAMPLES_PER_FRAME
     g = _Graph(ffprobe)
@@ -304,7 +304,7 @@ def build_audio_graph(slots: list[SceneSlot], root: str, work_dir: str, ffprobe:
             g.add(f"{''.join(mus)}amix=inputs={len(mus)}:dropout_transition=0,volume={len(mus)}[mbus]")
         windows = duck_windows(slots)
         if windows:
-            env = os.path.join(work_dir, "ducking_env.wav")
+            env = os.path.join(scratch, "ducking_env.wav")
             write_envelope(env, windows, total)
             e = g.add_input(env)
             g.add(f"[{e}:a]aresample={SAMPLE_RATE},aformat=sample_fmts=fltp:channel_layouts=stereo,"
@@ -340,14 +340,14 @@ def build_audio_graph(slots: list[SceneSlot], root: str, work_dir: str, ffprobe:
 
 # ---------------------------------------------------------------- comando
 
-def render_audio(timeline: dict, root: str, out: str, work_dir: str, ffmpeg: str, ffprobe: str) -> dict:
+def render_audio(timeline: dict, root: str, out: str, scratch: str, ffmpeg: str, ffprobe: str) -> dict:
     tl = parse_timeline(timeline)
     slots = build_slots(tl)
-    inputs, fc, total = build_audio_graph(slots, root, work_dir, ffprobe)
+    inputs, fc, total = build_audio_graph(slots, root, scratch, ffprobe)
     out = os.path.abspath(out)
     os.makedirs(os.path.dirname(out), exist_ok=True)
 
-    mix = os.path.join(work_dir, "mix.wav")
+    mix = os.path.join(scratch, "mix.wav")
     run_ffmpeg(ffmpeg, [*inputs, "-filter_complex", fc, "-map", "[mix]", "-c:a", "pcm_f32le",
                         "-ar", str(SAMPLE_RATE), "-ac", "2", "-f", "wav", mix])
 
@@ -376,7 +376,7 @@ def render_audio(timeline: dict, root: str, out: str, work_dir: str, ffmpeg: str
     return {"out": out, "probe": {**p, "frames": total // SAMPLES_PER_FRAME, "fps": FPS}}
 
 
-def cmd_render_audio(a, work_dir: str) -> dict:
+def cmd_render_audio(a, work_dir: str, scratch: str) -> dict:
     from .cli import _read_json  # evita ciclo no import
 
-    return render_audio(_read_json(a.input), a.storage_root, a.out, work_dir, a.ffmpeg, a.ffprobe)
+    return render_audio(_read_json(a.input), a.storage_root, a.out, scratch, a.ffmpeg, a.ffprobe)

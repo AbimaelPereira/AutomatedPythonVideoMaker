@@ -8,6 +8,7 @@ Este arquivo só orquestra; a lógica mora em `segments.py`, `elements/` e `fx/`
 """
 
 import os
+import re
 
 from . import ass as assmod
 from .context import Ctx, ElementCtx, SceneEnv
@@ -71,6 +72,36 @@ def _trim_window(win: tuple[float, float | None] | None, fps: int) -> str:
     return f"trim={':'.join(parts)}" if parts else ""
 
 
+def frame_t_ms(r: Resolved, t_ms: int | None) -> int:
+    """Instante efetivo de `frame` (ms, clampado à cena). Sem `t_ms`: meio da cena; imagem: 0."""
+    if not isinstance(r, ResolvedVideoScene):
+        return 0
+    dur = r.scene.duration_ms
+    return max(0, min(t_ms if t_ms is not None else dur // 2, dur - 1))
+
+
+_LABEL = re.compile(r"\[([A-Za-z_]\w*)\]")
+_INPUT_REF = re.compile(r"\[(\d+):")
+
+
+def build_frame_graphs(r: Resolved, ctx: Ctx, t_list: list[int | None]
+                       ) -> tuple[list[list[str]], str, list[str]]:
+    """N quadros num só `filter_complex`: um `build_scene_graph(mode="frame")` por instante, com inputs
+    deslocados e rótulos prefixados (`j{i}_`). Retorna (inputs, fc, rótulos finais, um por instante)."""
+    inputs: list[list[str]] = []
+    chains: list[str] = []
+    labels: list[str] = []
+    for j, t in enumerate(t_list):
+        g_inputs, fc, _ = build_scene_graph(r, "frame", ctx, t)
+        base = len(inputs)
+        inputs.extend(g_inputs)
+        fc = _INPUT_REF.sub(lambda m: f"[{int(m.group(1)) + base}:", fc)
+        fc = _LABEL.sub(lambda m: f"[j{j}_{m.group(1)}]", fc)
+        chains.append(fc)
+        labels.append(f"j{j}_vout")
+    return inputs, ";".join(chains), labels
+
+
 def build_scene_graph(
     r: Resolved, mode: str, ctx: Ctx, t_ms: int | None = None
 ) -> tuple[list[list[str]], str, list[str]]:
@@ -106,7 +137,7 @@ def build_scene_graph(
 
     # quadro em t (mesmo grafo; trim mantém o PTS absoluto)
     if mode == "frame":
-        T0 = 0 if not is_video else max(0, min(t_ms if t_ms is not None else dur_ms // 2, dur_ms - 1))
+        T0 = frame_t_ms(r, t_ms)
         if T0 > 0:
             chains.append(f"[{cur}]trim=start={_sec(T0)}[bgt]")
             cur = "bgt"
@@ -167,10 +198,10 @@ def build_scene_graph(
         font_path = resolve_key(ctx.storage_root, key)
         it = sub.italic and not fb  # sem variante itálica: normal (report.subtitle.italic.effective=false)
         family = assmod.font_family(font_path)
-        scale = assmod.calibrate_scale(font_path, ctx.work_dir, ctx.ffmpeg, italic=it)
+        scale = assmod.calibrate_scale(font_path, ctx.work_dir, ctx.ffmpeg, italic=it, scratch=ctx.scratch_dir)
         box = subtitle_box(sub.placement, safe)
         text = assmod.build_ass(sub, r.scene.narration.words, (W, H), box, family, scale, italic=it)
-        ass_path = os.path.join(ctx.work_dir, "scene.ass")
+        ass_path = os.path.join(ctx.scratch_dir, "scene.ass")
         with open(ass_path, "w", encoding="utf-8") as f:
             f.write(text)
         chains.append(

@@ -11,6 +11,7 @@ from typing import NamedTuple
 from PIL import Image, ImageDraw, ImageFont
 
 from .ass import parse_color
+from .atomic import write_atomic
 from .errors import InvalidInput, TextOverflow
 from .layout import parse_size
 
@@ -160,5 +161,5 @@ def raster(
         else:
             x = (W - lw) / 2
         d.text((x, y0 + i * lh), ln, font=font, fill=fill, stroke_width=sw, stroke_fill=stroke)
-    img.save(path)
+    write_atomic(path, lambda p: img.save(p, format="PNG"))
     return path, lay

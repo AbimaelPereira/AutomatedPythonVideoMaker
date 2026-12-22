@@ -113,7 +113,7 @@ def _q(p: str) -> str:
     return "'" + p.replace("'", "'\\''") + "'"
 
 
-def concat_scenes(data: dict, root: str, out: str, work_dir: str, ffmpeg: str, ffprobe: str) -> dict:
+def concat_scenes(data: dict, root: str, out: str, scratch: str, ffmpeg: str, ffprobe: str) -> dict:
     spec = parse_concat(data)
     scenes = sorted(spec.scenes, key=lambda s: s.position)
     tmap = _check_pairs(spec, scenes)
@@ -137,7 +137,7 @@ def concat_scenes(data: dict, root: str, out: str, work_dir: str, ffmpeg: str, f
             raise InvalidInput(f"{os.path.basename(p)} incompatível com {os.path.basename(allp[0])}: {diff}")
     fps = probe(paths[0], ffprobe).fps or 30.0
     total = 0
-    lst = os.path.join(work_dir, "concat.txt")
+    lst = os.path.join(scratch, "concat.txt")
     with open(lst, "w", encoding="utf-8") as f:
         for s, p in zip(scenes, paths):
             n = probe(p, ffprobe).frames
@@ -204,11 +204,11 @@ def mux(video: str, audio: str, out: str, ffmpeg: str, ffprobe: str) -> dict:
                                   "audio_duration_ms": pa["duration_ms"]}}
 
 
-def cmd_concat(a, work_dir: str) -> dict:
+def cmd_concat(a, work_dir: str, scratch: str) -> dict:
     from .cli import _read_json
 
-    return concat_scenes(_read_json(a.input), a.storage_root, a.out, work_dir, a.ffmpeg, a.ffprobe)
+    return concat_scenes(_read_json(a.input), a.storage_root, a.out, scratch, a.ffmpeg, a.ffprobe)
 
 
-def cmd_mux(a, work_dir: str) -> dict:
+def cmd_mux(a, work_dir: str, scratch: str) -> dict:
     return mux(a.video, a.audio, a.out, a.ffmpeg, a.ffprobe)
