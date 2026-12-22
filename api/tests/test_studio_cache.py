@@ -207,25 +207,61 @@ def test_symlink_nao_e_apagado_nem_contado(tmp_path, cache_dir, monkeypatch):
     assert link_arq.is_symlink()
 
 
-def test_permission_error_no_stat_de_scratch_nao_aborta(cache_dir, monkeypatch):
+@pytest.fixture
+def pasta_ilegivel():
+    """Pastas com chmod restrito: restauradas no teardown para o tmp_path poder ser limpo."""
+    alterados: list[Path] = []
+
+    def travar(p: Path, modo: int) -> None:
+        alterados.append(p)
+        os.chmod(p, modo)
+
+    yield travar
+    for p in alterados:
+        os.chmod(p, 0o755)
+
+
+def test_subpasta_ilegivel_no_scratch_nao_aborta_nem_apaga(cache_dir, monkeypatch, pasta_ilegivel):
+    """Scratch órfão (>6h) com subpasta sem permissão de leitura e arquivo recente dentro: não é removido,
+    a passada segue e os demais itens são processados."""
     monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 1)
     monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 2048)
     now = time.time()
-    travado = _scratch(cache_dir, "travado", 7 * 3600, now)  # órfão, mas sem permissão de stat
-    outro = _scratch(cache_dir, "outro", 7 * 3600, now)  # órfão normal: deve ser processado
+    x = _scratch(cache_dir, "x", 7 * 3600, now)
+    sub = x / "sub"
+    _touch(sub / "recente.wav", 10, now)
+    pasta_ilegivel(sub, 0o311)  # wx--x--x: não lista, o arquivo recente fica invisível
+    os.utime(sub, (now - 7 * 3600, now - 7 * 3600))  # sub também órfão: só o erro de listagem salva o scratch
+    os.utime(x, (now - 7 * 3600, now - 7 * 3600))  # criar sub mexeu no mtime do scratch: volta ao órfão
+    outro = _scratch(cache_dir, "outro", 7 * 3600, now)
     velho = _touch(cache_dir / "velho.png", 8 * 86400, now)
-    real_stat = Path.stat
-
-    def stat_negado(self, *a, **kw):
-        if self.name == f"{SCRATCH_PREFIX}travado":
-            raise PermissionError("negado")
-        return real_stat(self, *a, **kw)
-
-    monkeypatch.setattr(Path, "stat", stat_negado)
     removed = prune_studio_cache(cache_dir, now=now)
     assert sorted(removed) == sorted(["velho.png", f"{SCRATCH_PREFIX}outro"])
-    monkeypatch.setattr(Path, "stat", real_stat)  # checagem final sem o patch
-    assert travado.exists() and not outro.exists() and not velho.exists()
+    assert x.exists() and (x / "mix.wav").exists() and not outro.exists() and not velho.exists()
+
+
+def test_erro_de_lstat_em_newest_mtime_devolve_inf(cache_dir, monkeypatch):
+    now = time.time()
+    d = _scratch(cache_dir, "lstat", 7 * 3600, now)
+    real_lstat = cleanup_mod.os.lstat
+
+    def lstat_negado(path, *a, **kw):
+        if str(path).endswith("mix.wav"):
+            raise PermissionError("negado")
+        return real_lstat(path, *a, **kw)
+
+    monkeypatch.setattr(cleanup_mod.os, "lstat", lstat_negado)
+    assert cleanup_mod._newest_mtime(d) == float("inf")
+
+
+def test_listagem_com_erro_em_newest_mtime_devolve_inf(cache_dir, pasta_ilegivel):
+    now = time.time()
+    d = _scratch(cache_dir, "listagem", 7 * 3600, now)
+    sub = d / "sub"
+    _touch(sub / "a.wav", 10, now)
+    pasta_ilegivel(sub, 0o311)
+    os.utime(d, (now - 7 * 3600, now - 7 * 3600))
+    assert cleanup_mod._newest_mtime(d) == float("inf")
 
 
 def test_removed_so_lista_o_que_saiu(cache_dir, monkeypatch):

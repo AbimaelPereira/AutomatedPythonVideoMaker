@@ -32,16 +32,27 @@ SCRATCH_PREFIX = "call-"  # scratch de chamada do studio (apagado pela própria 
 SCRATCH_MAX_AGE_S = 6 * 3600  # scratch sem atividade há mais que isso = órfão (timeout/kill)
 
 
+def _warn_walk(err: OSError) -> None:
+    log.warning("cache do studio: subpasta ilegível %s (%s)", err.filename, err.strerror)
+
+
 def _newest_mtime(d: Path) -> float:
     """Maior mtime da árvore. Some no meio (race com o studio/limpeza): ignora; raiz sumida = 0.0.
-    Erro de leitura (ex.: PermissionError) = inf: não dá para saber, então conta como recente (nada é apagado)."""
+    Erro de leitura (stat, lstat ou listagem de subpasta, ex.: PermissionError) = inf: não dá para saber o
+    mtime real, então conta como recente (nada é apagado)."""
     try:
         newest = d.stat().st_mtime
     except FileNotFoundError:
         return 0.0
     except OSError:
         return float("inf")
-    for root, dirs, files in os.walk(d):
+    unreadable = []
+
+    def _onerror(err: OSError) -> None:
+        unreadable.append(err)
+        _warn_walk(err)
+
+    for root, dirs, files in os.walk(d, onerror=_onerror):
         for name in dirs + files:
             try:
                 newest = max(newest, os.lstat(os.path.join(root, name)).st_mtime)
@@ -49,12 +60,14 @@ def _newest_mtime(d: Path) -> float:
                 pass
             except OSError:
                 return float("inf")
+    if unreadable:
+        return float("inf")
     return newest
 
 
 def _tree_bytes(d: Path) -> int:
     total = 0
-    for dirpath, _, filenames in os.walk(d):
+    for dirpath, _, filenames in os.walk(d, onerror=_warn_walk):
         for name in filenames:
             try:
                 total += os.lstat(os.path.join(dirpath, name)).st_size
@@ -107,7 +120,7 @@ def prune_studio_cache(root: Path | None = None, now: float | None = None) -> li
             log.warning("cache do studio: pulando %s (erro de leitura)", d.name)
             continue
     files: list[tuple[float, int, Path]] = []  # (mtime, bytes, path)
-    for dirpath, dirnames, filenames in os.walk(root):
+    for dirpath, dirnames, filenames in os.walk(root, onerror=_warn_walk):
         dirnames[:] = [d for d in dirnames if not d.startswith(SCRATCH_PREFIX)]
         for name in filenames:
             f = Path(dirpath) / name
