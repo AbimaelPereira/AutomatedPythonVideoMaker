@@ -14,7 +14,7 @@ Monorepo de vídeos automatizados. Cada pasta tem seu CLAUDE.md ou README com co
 ## Como os módulos conversam
 
 - `api` → MySQL (só dados; a estrutura é do `database/`).
-- `api` → `studio`: o worker chama a CLI `studio` por subprocess (`api/worker/studio.py`; `STUDIO_BIN`, default `uv run --project studio studio`). Entrada = `resolved` + chaves do storage; saída = arquivos no `storage/`. `FAKE_STUDIO=1` troca o render por marcadores nos testes.
+- `api` → `studio`: o worker chama a CLI `studio` por subprocess (`api/worker/studio.py`; `STUDIO_BIN`; default: `studio/.venv/bin/studio` se existir, senão `uv run --project studio studio`; chama com `--work-dir` persistente em `storage/_studio_cache`). Entrada = `resolved` + chaves do storage; saída = arquivos no `storage/`. `FAKE_STUDIO=1` troca o render por marcadores nos testes.
 
 ## Storage
 

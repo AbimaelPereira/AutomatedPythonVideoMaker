@@ -8,7 +8,7 @@ paths:
 
 ## Pipeline
 
-- `prepare` é real (`app/contents/prepare.py` + `worker/executors.py`): merge -> geradores (`app/generators/`) -> `resolved` validado (`app/contents/resolved.py`). Render: `worker/studio.py` chama a CLI do studio (`STUDIO_BIN`, default `uv run --quiet --project <raiz>/studio studio`; `STUDIO_TIMEOUT_S`; `FAKE_STUDIO=1` = marcadores, ligado no `conftest.py`). Teste E2E real: `uv run pytest -m studio` (pula sem ffmpeg/uv).
+- `prepare` é real (`app/contents/prepare.py` + `worker/executors.py`): merge -> geradores (`app/generators/`) -> `resolved` validado (`app/contents/resolved.py`). Render: `worker/studio.py` chama a CLI do studio (`STUDIO_BIN`, default `studio/.venv/bin/studio` se existir, senão `uv run --quiet --project <raiz>/studio studio`; `--work-dir` = `STUDIO_CACHE_DIR`; `STUDIO_TIMEOUT_S`; `FAKE_STUDIO=1` = marcadores, ligado no `conftest.py`). Teste E2E real: `uv run pytest -m studio` (pula sem ffmpeg/uv).
 - `FAKE_GENERATORS=1` troca todos os geradores por stubs determinísticos (os testes já ligam no `conftest.py`). Sem a flag, cada provedor exige a sua credencial.
 - `.env` (todas opcionais; ver `.env.example`): `FAKE_GENERATORS`, `WHISPER_MODEL` (default `base`), `WHISPER_PYTHON`, `GOOGLE_APPLICATION_CREDENTIALS` (Google TTS e Veo), `GCP_PROJECT`, `GCP_LOCATION`, `AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY/AWS_REGION` (Polly), `GEMINI_API_KEY`, `MODELSCOPE_TOKEN`, `POLLINATIONS_API_TOKEN`, `HTML_ANIM_WORKERS`.
 - Whisper e Kokoro rodam no venv isolado `api/.venv-whisper` (subprocesso, `app/generators/timestamps/runner.py`): `uv venv .venv-whisper && uv pip install --python .venv-whisper/bin/python openai-whisper 'kokoro>=0.9.4' soundfile`.
