@@ -17,10 +17,10 @@ from types import SimpleNamespace
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from ..ass import parse_color
-from ..context import ElementCtx, ElementOut, hold_static, text_extra
+from ..context import ElementCtx, ElementOut, hold_static, italic_extra, text_extra
 from ..errors import InvalidInput
 from ..layout import Rect, parse_size, place_element
-from ..paths import resolve_key
+from ..paths import italic_path, resolve_key
 from ..timing import sec
 
 ASPECT = 5  # largura / altura nominais
@@ -73,10 +73,12 @@ def raster(work_dir: str, color: str, w: int, h: int, radius: int, softness: flo
 def build(el, ec: ElementCtx) -> ElementOut:
     env = ec.env
     pl = el.placement
+    fb = False
     if getattr(el, "text", None):  # caixa medida pelo texto: largura = getlength, altura = ascent + descent
         if el.font is None or el.font_size is None:
             raise InvalidInput("highlight com text sem font/font_size (o resolved deve vir completo)")
-        font = ImageFont.truetype(resolve_key(env.ctx.storage_root, el.font.key), el.font_size)
+        key, fb = italic_path(env.ctx.storage_root, el.font.key, el.italic)
+        font = ImageFont.truetype(resolve_key(env.ctx.storage_root, key), el.font_size)
         asc, desc = font.getmetrics()
         w0, h0 = max(2, math.ceil(font.getlength(el.text))), max(2, asc + desc)
     else:
@@ -94,5 +96,5 @@ def build(el, ec: ElementCtx) -> ElementOut:
     chain = f"[{ec.first_input}:v]format=rgba,{hold_static(env.fps, sec(env.dur_ms))}[{ec.label}]"
     extra = {"reveal_box": (bx, by, nom.w, nom.h)}
     if getattr(el, "text", None):  # corpo fixo (não reduz): sempre cabe
-        extra |= text_extra(el.font_size, 1)
+        extra |= text_extra(el.font_size, 1) | italic_extra(el.italic, fb)
     return ElementOut(inputs, [chain], rect, extra)

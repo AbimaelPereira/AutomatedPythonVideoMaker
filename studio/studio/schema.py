@@ -62,6 +62,7 @@ class RSubtitle(_S):
     style: Literal["classic", "karaoke"] = "classic"
     max_words: int = Field(3, ge=1, le=12)
     shadow: RShadow | None = None
+    italic: bool = False  # variante itálica da fonte (*-Italic.ttf); sem ela, cai na normal (report)
 
 
 class RTransitionEdge(_S):
@@ -313,6 +314,7 @@ class _TextFields(_S):
     text: str
     font: KeyRef | None = None
     font_size: int | None = Field(None, gt=0)
+    italic: bool = False
     color: str | None = None
     background_color: str | None = None
     padding: int = Field(24, ge=0)
@@ -337,6 +339,7 @@ class _CounterFields(_S):
     values: list[RCounterValue] = Field(min_length=1, max_length=61)
     font: KeyRef | None = None
     font_size: int | None = Field(None, gt=0)
+    italic: bool = False
     color: str | None = None
     background_color: str | None = None
     padding: int = Field(24, ge=0)
@@ -368,6 +371,7 @@ class _TextRevealFields(_S):
     reveal_t: float = Field(0.0, ge=0)
     font: KeyRef | None = None
     font_size: int | None = Field(None, gt=0)
+    italic: bool = False
     color: str | None = None
     stagger_frames: float | None = Field(None, ge=0)  # None: 1 (letra) / 2 (palavra)
     unit_duration_frames: int | None = Field(None, ge=1, le=30)  # None: 4 (letra) / 3 (palavra)
@@ -397,6 +401,7 @@ class _HighlightFields(_S):
     text: str | None = None  # texto que o marca-texto cobre (mede a caixa; exige font/font_size)
     font: KeyRef | None = None
     font_size: int | None = Field(None, gt=0)
+    italic: bool = False
 
 
 class RProgressPercent(_S):

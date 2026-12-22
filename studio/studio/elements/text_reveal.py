@@ -16,11 +16,11 @@ from types import SimpleNamespace
 from PIL import Image, ImageDraw, ImageFilter
 
 from ..ass import parse_color
-from ..context import ElementCtx, ElementOut, text_extra
+from ..context import ElementCtx, ElementOut, italic_extra, text_extra
 from ..errors import InvalidInput
 from ..fx import easing
 from ..layout import parse_size, place_element
-from ..paths import resolve_key
+from ..paths import italic_path, resolve_key
 from ..textraster import NO_LIMITS, Layout, Limits, _layout, limits_of, overflow
 from ..timing import sec
 
@@ -177,7 +177,8 @@ def build(el, ec: ElementCtx) -> ElementOut:
     env = ec.env
     if el.font is None or el.font_size is None or el.color is None:
         raise InvalidInput("text_reveal sem font/font_size/color (o resolved deve vir completo)")
-    font_path = resolve_key(env.ctx.storage_root, el.font.key)
+    key, fb = italic_path(env.ctx.storage_root, el.font.key, el.italic)
+    font_path = resolve_key(env.ctx.storage_root, key)
     pl = el.placement
     fixed_w = None
     if pl is not None and pl.width is not None:
@@ -196,4 +197,5 @@ def build(el, ec: ElementCtx) -> ElementOut:
     chain = (f"[{ec.first_input}:v]fps={env.fps},format=rgba{scale},{pre}"
              f"tpad=stop_mode=clone:stop=-1,trim=duration={sec(env.dur_ms)},setpts=PTS-STARTPTS[{ec.label}]")
     return ElementOut(inputs, [chain], rect,
-                      text_extra(lay.size, len(lay.lines), lay.fits, lay.violations, lim.max_height))
+                      text_extra(lay.size, len(lay.lines), lay.fits, lay.violations, lim.max_height)
+                      | italic_extra(el.italic, fb))

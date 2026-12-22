@@ -88,15 +88,16 @@ _PROBE_TEXT = "HAMBURGEFONTS"
 _mem_cache: dict[str, float] = {}
 
 
-def calibrate_scale(font_path: str, work_dir: str, ffmpeg: str = "ffmpeg") -> float:
+def calibrate_scale(font_path: str, work_dir: str, ffmpeg: str = "ffmpeg", italic: bool = False) -> float:
     """Fator que casa `font_size` (px, medido com PIL) com a altura real do libass.
 
     Mede a largura da tinta de um texto-sonda a 100 px em PIL e em libass; fator = PIL/ASS.
+    `font_path` é o arquivo efetivo (já é a variante itálica quando `italic`).
     Cache em memória + `{work_dir}/font_scale.json`. Falha de medição -> 1.0.
     """
     from PIL import Image, ImageFont
 
-    key = os.path.abspath(font_path)
+    key = os.path.abspath(font_path) + ("#italic" if italic else "")
     cache_file = os.path.join(work_dir, "font_scale.json")
     if key in _mem_cache:
         if not os.path.isfile(cache_file):
@@ -129,7 +130,7 @@ def calibrate_scale(font_path: str, work_dir: str, ffmpeg: str = "ffmpeg") -> fl
                     "Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, "
                     "BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, "
                     "BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
-                    f"Style: P,{family},{size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,0,0,0,"
+                    f"Style: P,{family},{size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,0,{_ital(italic)},0,0,"
                     "100,100,0,0,1,0,0,5,0,0,0,1\n\n[Events]\n"
                     "Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
                     f"Dialogue: 0,0:00:00.00,0:00:01.00,P,,0,0,0,,{{\\pos(960,540)}}{_PROBE_TEXT}\n"
@@ -161,6 +162,11 @@ def _store(cache_file: str, data: dict) -> None:
             json.dump(data, f)
     except OSError:
         pass
+
+
+def _ital(italic: bool) -> int:
+    """Campo `Italic` do ASS: -1 pede a face itálica da família (libass), 0 a normal."""
+    return -1 if italic else 0
 
 
 def fq(path: str) -> str:
@@ -235,8 +241,9 @@ def shadow_ass_color(sh) -> str:
 
 def build_ass(
     sub: RSubtitle, words: list[Word], out_size: tuple[int, int], box: SubtitleBox,
-    family: str, scale: float,
+    family: str, scale: float, italic: bool = False,
 ) -> str:
+    """`italic`: True só com a variante itálica efetiva (fallback já resolvido pelo chamador)."""
     fs = max(1, round(sub.font_size * scale))
     outline = max(0, round(sub.stroke_width * scale))
     mw, mh = out_size
@@ -247,7 +254,7 @@ def build_ass(
         # num evento próprio; o texto nítido fica na layer 1 por cima.
         sc = shadow_ass_color(sh)
         shadow_style = (
-            f"Style: Shadow,{family},{fs},{sc},{sc},{sc},&HFF000000,0,0,0,0,100,100,0,0,1,"
+            f"Style: Shadow,{family},{fs},{sc},{sc},{sc},&HFF000000,0,{_ital(italic)},0,0,100,100,0,0,1,"
             f"{outline},0,{box.an},0,0,0,1\n"
         )
     head = (
@@ -258,7 +265,7 @@ def build_ass(
         "Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, "
         "Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\n"
         f"Style: Default,{family},{fs},{ass_color(sub.color)},{ass_color(sub.color)},"
-        f"{ass_color(sub.stroke_color)},&H00000000,0,0,0,0,100,100,0,0,1,{outline},0,{box.an},0,0,0,1\n"
+        f"{ass_color(sub.stroke_color)},&H00000000,0,{_ital(italic)},0,0,100,100,0,0,1,{outline},0,{box.an},0,0,0,1\n"
         f"{shadow_style}\n"
         "[Events]\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\n"
     )
