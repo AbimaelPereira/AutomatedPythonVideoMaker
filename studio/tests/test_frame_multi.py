@@ -59,3 +59,13 @@ def test_mismatched_counts_is_invalid_input(tmp_path, run_studio, argv):
     code, res = run_studio("frame", "--input", resolved_path(CASE), "--storage-root", FIXTURES, *argv)
     assert code == 2 and res["ok"] is False and res["error"] == "invalid_input"
     assert not (tmp_path / "a.png").exists()
+
+
+def test_still_probe_matches_ffprobe(tmp_path, run_studio):
+    """`probe` do frame (sem ffprobe) = o que o ffprobe reporta para o mesmo PNG."""
+    from studio.cli import _probe_dict
+    code, res = run_studio("frame", "--input", resolved_path(CASE), "--storage-root", FIXTURES,
+                           "--out", tmp_path / "p.png", "--out", tmp_path / "q.png", "--t-ms", "0", "--t-ms", "900")
+    assert code == 0
+    for f in res["frames"]:
+        assert f["probe"] == _probe_dict(f["out"], "ffprobe")

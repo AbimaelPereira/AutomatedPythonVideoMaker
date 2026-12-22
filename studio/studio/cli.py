@@ -57,6 +57,16 @@ def _probe_dict(path: str, ffprobe: str) -> dict:
     }
 
 
+def _still_probe(path: str) -> dict:
+    """Mesmo dict que `_probe_dict` daria para PNG de `frame`, sem subprocess (ffprobe custa ~130 ms por
+    saída). fps 25.0 é o padrão do demuxer image2 do ffmpeg (o que o ffprobe reporta para esses PNG)."""
+    from PIL import Image
+
+    with Image.open(path) as im:
+        w, h = im.size
+    return {"duration_ms": 0, "frames": 1, "fps": 25.0, "width": w, "height": h, "codec": "png"}
+
+
 def cmd_validate(a, work_dir: str, scratch: str) -> dict:
     data = _read_json(a.input)
     r = parse_resolved(data, a.kind)
@@ -89,7 +99,7 @@ def cmd_frame(a, work_dir: str, scratch: str) -> dict:
     inputs, fc, labels = build_frame_graphs(r, ctx, times)
     args = [x for grp in inputs for x in grp]
     _run_atomic_multi(a.ffmpeg, [*args, "-filter_complex", fc], labels, outs)
-    frames = [{"out": o, "t_ms": frame_t_ms(r, t), "probe": _probe_dict(o, a.ffprobe)} for o, t in zip(outs, times)]
+    frames = [{"out": o, "t_ms": frame_t_ms(r, t), "probe": _still_probe(o)} for o, t in zip(outs, times)]
     return {"out": outs[0], "probe": frames[0]["probe"], "frames": frames}
 
 
