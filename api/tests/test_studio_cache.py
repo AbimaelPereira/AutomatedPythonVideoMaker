@@ -87,14 +87,41 @@ def test_prune_respeita_limite_de_mb_lru(cache_dir, monkeypatch):
     assert removed == ["a.png"] and not a.exists() and b.exists() and c.exists()
 
 
-def test_prune_nao_toca_scratch_nem_arquivo_recente(cache_dir, monkeypatch):
-    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 1)
-    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 0)  # força LRU: ainda assim o recente fica
+def _scratch(cache_dir, name, age_s: float, now: float, size: int = 10):
+    d = cache_dir / f"{SCRATCH_PREFIX}{name}"
+    _touch(d / "mix.wav", age_s, now, size=size)
+    os.utime(d, (now - age_s, now - age_s))
+    return d
+
+
+def test_prune_remove_scratch_orfao_com_mais_de_6h(cache_dir, monkeypatch):
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 0)
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 2048)
     now = time.time()
-    scratch = _touch(cache_dir / f"{SCRATCH_PREFIX}123" / "mix.wav", 30 * 86400, now)
-    recent = _touch(cache_dir / "novo.png", 10, now)
+    orfao = _scratch(cache_dir, "morto", 7 * 3600, now)
+    removed = prune_studio_cache(cache_dir, now=now)
+    assert "call-morto" in removed and not orfao.exists()
+
+
+def test_prune_mantem_scratch_recente_mesmo_sem_limite(cache_dir, monkeypatch):
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 1)
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 0)  # força LRU: o recente ainda fica
+    now = time.time()
+    ativo = _scratch(cache_dir, "ativo", 30, now)  # tocado há 30 s
+    meio = _scratch(cache_dir, "meio", 2 * 3600, now)  # 2 h: não é órfão ainda
     assert prune_studio_cache(cache_dir, now=now) == []
-    assert scratch.exists() and recent.exists()
+    assert ativo.exists() and meio.exists()
+
+
+def test_scratch_ativo_conta_no_limite_de_mb(cache_dir, monkeypatch):
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 0)
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 1)
+    now = time.time()
+    big = 900 * 1024
+    scratch = _scratch(cache_dir, "meio", 2 * 3600, now, size=big)  # ~0,9 MB ativo, não sai
+    old = _touch(cache_dir / "antigo.png", 3 * 3600, now, size=big)  # soma passa de 1 MB: este sai
+    removed = prune_studio_cache(cache_dir, now=now)
+    assert removed == ["antigo.png"] and not old.exists() and scratch.exists()
 
 
 def test_prune_pasta_inexistente(tmp_path):

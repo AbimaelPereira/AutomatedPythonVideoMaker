@@ -6,6 +6,7 @@ as chaves não apontam mais para arquivos)."""
 
 import logging
 import os
+import shutil
 import time
 from datetime import datetime
 from pathlib import Path
@@ -27,17 +28,42 @@ JOB_ACTIVE = ("pending", "running")
 
 _last_run = [0.0]
 RECENT_S = 600  # arquivo tocado há menos disso pode estar em uso por uma chamada do studio: não mexe
-SCRATCH_PREFIX = "call-"  # scratch de chamada do studio (apagado pela própria CLI ao fim)
+SCRATCH_PREFIX = "call-"  # scratch de chamada do studio (apagado pela própria CLI ao fim; órfão se a CLI morrer)
+SCRATCH_MAX_AGE_S = 6 * 3600  # scratch sem atividade há mais que isso = órfão (timeout/kill)
+
+
+def _tree_bytes(d: Path) -> int:
+    total = 0
+    for dirpath, _, filenames in os.walk(d):
+        for name in filenames:
+            try:
+                total += os.lstat(os.path.join(dirpath, name)).st_size
+            except FileNotFoundError:
+                pass
+    return total
 
 
 def prune_studio_cache(root: Path | None = None, now: float | None = None) -> list[str]:
-    """Cache do studio (`STUDIO_CACHE_DIR`): apaga arquivos sem uso há mais de STUDIO_CACHE_MAX_AGE_D dias
-    (0 = não) e, se o total passar de STUDIO_CACHE_MAX_MB, os mais antigos (LRU por mtime).
-    Nunca toca scratch de chamada (`call-*`) nem arquivo tocado nos últimos RECENT_S segundos."""
+    """Cache do studio (`STUDIO_CACHE_DIR`):
+    - scratch de chamada (`call-*`) sem atividade há mais de SCRATCH_MAX_AGE_S (órfão de timeout/kill): apaga a pasta;
+    - arquivos sem uso há mais de STUDIO_CACHE_MAX_AGE_D dias (0 = não) saem;
+    - se o total (arquivos + scratch ativo) passar de STUDIO_CACHE_MAX_MB, sai o arquivo mais antigo (LRU por mtime).
+    Scratch recente (ou com menos de SCRATCH_MAX_AGE_S) nunca é apagado, mas conta no limite de MB.
+    Arquivo tocado nos últimos RECENT_S segundos também não sai."""
     root = root or settings.STUDIO_CACHE_DIR
     if not root.is_dir():
         return []
     now = now or time.time()
+    removed: list[str] = []
+    scratch_bytes = 0
+    for d in sorted(root.iterdir()):
+        if not (d.is_dir() and d.name.startswith(SCRATCH_PREFIX)):
+            continue
+        if _newest_mtime(d) < now - SCRATCH_MAX_AGE_S:
+            shutil.rmtree(d, ignore_errors=True)
+            removed.append(d.name)
+        else:
+            scratch_bytes += _tree_bytes(d)
     files: list[tuple[float, int, Path]] = []  # (mtime, bytes, path)
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if not d.startswith(SCRATCH_PREFIX)]
@@ -49,7 +75,6 @@ def prune_studio_cache(root: Path | None = None, now: float | None = None) -> li
                 continue
             files.append((st.st_mtime, st.st_size, f))
     files.sort()  # mais antigos primeiro
-    removed: list[str] = []
     limit_age = now - settings.STUDIO_CACHE_MAX_AGE_D * 86400
     keep: list[tuple[float, int, Path]] = []
     for mtime, size, f in files:
@@ -61,7 +86,7 @@ def prune_studio_cache(root: Path | None = None, now: float | None = None) -> li
         else:
             keep.append((mtime, size, f))
     max_bytes = settings.STUDIO_CACHE_MAX_MB * 1024 * 1024
-    total = sum(size for _, size, _ in keep)
+    total = scratch_bytes + sum(size for _, size, _ in keep)
     for mtime, size, f in keep:
         if total <= max_bytes:
             break
@@ -71,7 +96,7 @@ def prune_studio_cache(root: Path | None = None, now: float | None = None) -> li
         removed.append(f.name)
         total -= size
     if removed:
-        log.info("cache do studio: %d arquivo(s) removido(s)", len(removed))
+        log.info("cache do studio: %d item(ns) removido(s)", len(removed))
     return removed
 
 
