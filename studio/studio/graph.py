@@ -72,6 +72,10 @@ def _trim_window(win: tuple[float, float | None] | None, fps: int) -> str:
     return f"trim={':'.join(parts)}" if parts else ""
 
 
+_LABEL = re.compile(r"\[([A-Za-z_]\w*)\]")
+_INPUT_REF = re.compile(r"\[(\d+):v\]")
+
+
 def frame_t_ms(r: Resolved, t_ms: int | None) -> int:
     """Instante efetivo de `frame` (ms, clampado à cena). Sem `t_ms`: meio da cena; imagem: 0."""
     if not isinstance(r, ResolvedVideoScene):
@@ -80,26 +84,50 @@ def frame_t_ms(r: Resolved, t_ms: int | None) -> int:
     return max(0, min(t_ms if t_ms is not None else dur // 2, dur - 1))
 
 
-_LABEL = re.compile(r"\[([A-Za-z_]\w*)\]")
-_INPUT_REF = re.compile(r"\[(\d+):")
-
-
 def build_frame_graphs(r: Resolved, ctx: Ctx, t_list: list[int | None]
                        ) -> tuple[list[list[str]], str, list[str]]:
-    """N quadros num só `filter_complex`: um `build_scene_graph(mode="frame")` por instante, com inputs
-    deslocados e rótulos prefixados (`j{i}_`). Retorna (inputs, fc, rótulos finais, um por instante)."""
-    inputs: list[list[str]] = []
+    """N quadros num só `filter_complex`. Cada instante gera o grafo de `build_scene_graph(mode="frame")`
+    com rótulos prefixados (`j{i}_`). `-i` idênticos entre instantes viram um só input; quando um input é
+    usado por mais de um grafo, ele passa por `split` (uma decodificação só). Retorna (inputs, fc, rótulos
+    finais, um por instante)."""
+    uniq: list[list[str]] = []
+    key_to_u: dict[tuple, int] = {}
     chains: list[str] = []
     labels: list[str] = []
     for j, t in enumerate(t_list):
         g_inputs, fc, _ = build_scene_graph(r, "frame", ctx, t)
-        base = len(inputs)
-        inputs.extend(g_inputs)
-        fc = _INPUT_REF.sub(lambda m: f"[{int(m.group(1)) + base}:", fc)
+        local = []
+        for grp in g_inputs:
+            key = tuple(grp)
+            if key not in key_to_u:
+                key_to_u[key] = len(uniq)
+                uniq.append(list(grp))
+            local.append(key_to_u[key])
+        fc = re.sub(r"\[(\d+):v\]", lambda m: f"[@{local[int(m.group(1))]}]", fc)
         fc = _LABEL.sub(lambda m: f"[j{j}_{m.group(1)}]", fc)
         chains.append(fc)
         labels.append(f"j{j}_vout")
-    return inputs, ";".join(chains), labels
+    # quantos grafos usam cada input único -> split quando > 1
+    refs: dict[int, int] = {}
+    for fc in chains:
+        for u in re.findall(r"\[@(\d+)\]", fc):
+            refs[int(u)] = refs.get(int(u), 0) + 1
+    seen: dict[int, int] = {}
+
+    def use(m: re.Match) -> str:
+        u = int(m.group(1))
+        if refs[u] == 1:
+            return f"[{u}:v]"
+        i = seen.get(u, 0)
+        seen[u] = i + 1
+        return f"[s{u}_{i}]"
+
+    pre = []
+    for u, n in sorted(refs.items()):
+        if n > 1:
+            pre.append(f"[{u}:v]split={n}" + "".join(f"[s{u}_{i}]" for i in range(n)))
+    body = [re.sub(r"\[@(\d+)\]", use, fc) for fc in chains]
+    return uniq, ";".join(pre + body), labels
 
 
 def build_scene_graph(
