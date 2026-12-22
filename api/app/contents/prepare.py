@@ -40,6 +40,11 @@ MAX_AI_ELEMENT_SIDE = 1024
 _NON_VISUAL = {"placement", "start", "end", "animation", "motion"}
 
 
+def _italic(el: dict, sub: dict) -> bool:
+    """`italic` do elemento; ausente/null herda a legenda (`is None`: `false` explícito vale)."""
+    return el["italic"] if el.get("italic") is not None else sub["italic"]
+
+
 def _text_limits(el: dict) -> dict:
     """Limites de texto informados, sem default (ausente = ausente no `resolved`)."""
     return {k: el[k] for k in ("max_lines", "min_font_size", "max_height") if el.get(k) is not None}
@@ -573,7 +578,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             elements.append({"type": "counter", "values": vals,
                              "font": {"key": el.get("font") or sub["font"]},
                              "font_size": el.get("font_size") or sub["font_size"],
-                             "color": el.get("color") or sub["color"], **tb, **_text_limits(el), **base})
+                             "color": el.get("color") or sub["color"], "italic": _italic(el, sub),
+                             **tb, **_text_limits(el), **base})
             motion_sfx += _counter_sfx(el, vals, content.uid, scene.position, i, duration_ms, sfx_default)
             continue
         if t == "progress_bar":
@@ -633,7 +639,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
                 "reveal_t": round(min(D, max(0.0, t0)), 4),
                 "font": {"key": el.get("font") or sub["font"]},
                 "font_size": el.get("font_size") or sub["font_size"],
-                "color": el.get("color") or sub["color"],
+                "color": el.get("color") or sub["color"], "italic": _italic(el, sub),
                 "stagger_frames": float(el["stagger_frames"] if el.get("stagger_frames") is not None
                                         else d["stagger_frames"]),
                 "unit_duration_frames": el.get("unit_duration_frames") or d["unit_duration_frames"],
@@ -649,7 +655,7 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             if el.get("text"):
                 sub = {**SUBTITLE, **(settings.get("subtitle") or {})}
                 hl.update(text=el["text"], font={"key": el.get("font") or sub["font"]},
-                          font_size=el.get("font_size") or sub["font_size"])
+                          font_size=el.get("font_size") or sub["font_size"], italic=_italic(el, sub))
             elements.append({**hl, **base})
             continue
         if t == "text_box":
@@ -658,7 +664,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
             elements.append({"type": "text_box", "text": el["text"],
                              "font": {"key": el.get("font") or sub["font"]},
                              "font_size": el.get("font_size") or sub["font_size"],
-                             "color": el.get("color") or sub["color"], **tb, **_text_limits(el), **base})
+                             "color": el.get("color") or sub["color"], "italic": _italic(el, sub),
+                             **tb, **_text_limits(el), **base})
         elif t == "image":
             key = el["source"]
             size = _crop_element(storage, el, key) or _probe_asset(storage, key)

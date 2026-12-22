@@ -55,6 +55,7 @@ SUBTITLE = {
     "style": "classic",
     "max_words": 3,
     "placement": {"anchor": ["center", "70%"], "region": "90%"},
+    "italic": False,
 }
 
 # Sombra da legenda: completa campos omitidos quando `subtitle.shadow` existe (sem shadow = sem sombra).
