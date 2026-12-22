@@ -33,17 +33,22 @@ SCRATCH_MAX_AGE_S = 6 * 3600  # scratch sem atividade há mais que isso = órfã
 
 
 def _newest_mtime(d: Path) -> float:
-    """Maior mtime da árvore. Some no meio (race com o studio/limpeza): ignora; raiz sumida = 0.0."""
+    """Maior mtime da árvore. Some no meio (race com o studio/limpeza): ignora; raiz sumida = 0.0.
+    Erro de leitura (ex.: PermissionError) = inf: não dá para saber, então conta como recente (nada é apagado)."""
     try:
         newest = d.stat().st_mtime
     except FileNotFoundError:
         return 0.0
+    except OSError:
+        return float("inf")
     for root, dirs, files in os.walk(d):
         for name in dirs + files:
             try:
                 newest = max(newest, os.lstat(os.path.join(root, name)).st_mtime)
             except FileNotFoundError:
                 pass
+            except OSError:
+                return float("inf")
     return newest
 
 
@@ -53,7 +58,7 @@ def _tree_bytes(d: Path) -> int:
         for name in filenames:
             try:
                 total += os.lstat(os.path.join(dirpath, name)).st_size
-            except FileNotFoundError:
+            except OSError:
                 pass
     return total
 
@@ -62,9 +67,9 @@ def _remove_file(f: Path) -> bool:
     """Apaga um arquivo. True só se ele de fato saiu (falha de permissão/race = False, segue a passada)."""
     try:
         f.unlink(missing_ok=True)
+        return not f.exists()
     except OSError:
         return False
-    return not f.exists()
 
 
 def prune_studio_cache(root: Path | None = None, now: float | None = None) -> list[str]:
@@ -77,22 +82,30 @@ def prune_studio_cache(root: Path | None = None, now: float | None = None) -> li
     Scratch recente nunca é apagado, mas conta no limite de MB. Arquivo tocado nos últimos RECENT_S segundos não sai.
     Symlinks ficam de fora. `removed` lista só o que de fato saiu; race (arquivo/pasta que some) é ignorada."""
     root = root or settings.STUDIO_CACHE_DIR
-    if not root.is_dir():
+    try:
+        if not root.is_dir():
+            return []
+        entries = sorted(root.iterdir())
+    except OSError:  # raiz ilegível: nada a fazer nesta passada
         return []
     now = now or time.time()
     removed: list[str] = []
     scratch_bytes = 0
-    for d in sorted(root.iterdir()):
-        if not d.name.startswith(SCRATCH_PREFIX) or d.is_symlink() or not d.is_dir():
+    for d in entries:
+        if not d.name.startswith(SCRATCH_PREFIX):
             continue
-        if not d.exists():  # sumiu depois da listagem
+        try:  # item com erro de leitura é pulado; a passada segue
+            if d.is_symlink() or not d.is_dir() or not d.exists():  # sumiu depois da listagem = pula
+                continue
+            if _newest_mtime(d) < now - SCRATCH_MAX_AGE_S and d.exists():
+                shutil.rmtree(d, ignore_errors=True)
+                if not d.exists():  # só conta o que esta passada apagou (não o que outro processo levou)
+                    removed.append(d.name)
+            if d.exists():
+                scratch_bytes += _tree_bytes(d)
+        except OSError:
+            log.warning("cache do studio: pulando %s (erro de leitura)", d.name)
             continue
-        if _newest_mtime(d) < now - SCRATCH_MAX_AGE_S and d.exists():
-            shutil.rmtree(d, ignore_errors=True)
-            if not d.exists():  # só conta o que esta passada apagou (não o que outro processo levou)
-                removed.append(d.name)
-        if d.exists():
-            scratch_bytes += _tree_bytes(d)
     files: list[tuple[float, int, Path]] = []  # (mtime, bytes, path)
     for dirpath, dirnames, filenames in os.walk(root):
         dirnames[:] = [d for d in dirnames if not d.startswith(SCRATCH_PREFIX)]
@@ -102,7 +115,7 @@ def prune_studio_cache(root: Path | None = None, now: float | None = None) -> li
                 continue
             try:
                 st = os.lstat(f)
-            except FileNotFoundError:
+            except OSError:  # sumiu (race) ou sem permissão: pula
                 continue
             files.append((st.st_mtime, st.st_size, f))
     files.sort()  # mais antigos primeiro

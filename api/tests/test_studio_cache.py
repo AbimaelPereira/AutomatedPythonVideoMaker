@@ -207,6 +207,27 @@ def test_symlink_nao_e_apagado_nem_contado(tmp_path, cache_dir, monkeypatch):
     assert link_arq.is_symlink()
 
 
+def test_permission_error_no_stat_de_scratch_nao_aborta(cache_dir, monkeypatch):
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 1)
+    monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 2048)
+    now = time.time()
+    travado = _scratch(cache_dir, "travado", 7 * 3600, now)  # órfão, mas sem permissão de stat
+    outro = _scratch(cache_dir, "outro", 7 * 3600, now)  # órfão normal: deve ser processado
+    velho = _touch(cache_dir / "velho.png", 8 * 86400, now)
+    real_stat = Path.stat
+
+    def stat_negado(self, *a, **kw):
+        if self.name == f"{SCRATCH_PREFIX}travado":
+            raise PermissionError("negado")
+        return real_stat(self, *a, **kw)
+
+    monkeypatch.setattr(Path, "stat", stat_negado)
+    removed = prune_studio_cache(cache_dir, now=now)
+    assert sorted(removed) == sorted(["velho.png", f"{SCRATCH_PREFIX}outro"])
+    monkeypatch.setattr(Path, "stat", real_stat)  # checagem final sem o patch
+    assert travado.exists() and not outro.exists() and not velho.exists()
+
+
 def test_removed_so_lista_o_que_saiu(cache_dir, monkeypatch):
     monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_AGE_D", 0)
     monkeypatch.setattr(settings, "STUDIO_CACHE_MAX_MB", 2048)
