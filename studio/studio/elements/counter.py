@@ -69,7 +69,7 @@ def build(el, ec: ElementCtx) -> ElementOut:
             dur = max(env.D - ts[i], 1.0 / env.fps)
         lines.append(f"duration {dur:.5f}")
     lines.append(f"file '{paths[-1]}'")
-    lst = os.path.join(env.ctx.work_dir, f"counter_{ec.index}.ffconcat")
+    lst = os.path.join(env.ctx.scratch_dir, f"counter_{ec.index}.ffconcat")
     with open(lst, "w") as f:
         f.write("ffconcat version 1.0\n" + "\n".join(lines) + "\n")
     pl = el.placement

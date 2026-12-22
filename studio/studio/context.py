@@ -13,7 +13,12 @@ class Ctx:
     ffmpeg: str = "ffmpeg"
     ffprobe: str = "ffprobe"
     out_scale: float = 1.0  # só mode="frame": reduz o PNG final
+    scratch: str | None = None  # arquivos não-hash desta chamada (ass, ffconcat); None = work_dir
     extra: dict = field(default_factory=dict)
+
+    @property
+    def scratch_dir(self) -> str:
+        return self.scratch or self.work_dir
 
 
 @dataclass

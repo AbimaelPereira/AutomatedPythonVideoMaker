@@ -61,10 +61,13 @@ def test_subtitle_visible_only_in_speech(tmp_path, run_studio):
 
 
 def test_work_dir_kept(tmp_path, run_studio):
+    """Cache (font_scale.json) fica no work-dir; scratch da chamada (scene.ass) é apagado no fim."""
     wd = tmp_path / "wd"
     code, _ = run_studio("frame", "--input", resolved_path("color_classic"), "--storage-root",
                          FIXTURES, "--out", tmp_path / "o.png", "--work-dir", wd)
-    assert code == 0 and (wd / "scene.ass").is_file() and (wd / "font_scale.json").is_file()
+    assert code == 0 and (wd / "font_scale.json").is_file()
+    assert not (wd / "scene.ass").exists()
+    assert not [p for p in wd.iterdir() if p.name.startswith("call-")]
 
 
 def test_filters_change_frame(tmp_path, run_studio):

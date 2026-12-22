@@ -14,6 +14,7 @@ from types import SimpleNamespace
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from ..ass import parse_color
+from ..atomic import write_atomic
 from ..context import ElementCtx, ElementOut, hold_static
 from ..errors import InvalidInput, Unsupported
 from ..fx import easing
@@ -168,9 +169,10 @@ def build_apng(el, font_path: str | None, work_dir: str, fps: int, track_w: int 
     # durações em ms com arredondamento acumulado (sem deriva); Pillow funde quadros idênticos somando durações
     durs = [round((i + 1) * 1000 / fps) - round(i * 1000 / fps) for i in range(nf)]
     if nf == 1:
-        frames[0].save(path, format="PNG")
+        write_atomic(path, lambda p: frames[0].save(p, format="PNG"))
     else:
-        frames[0].save(path, format="PNG", save_all=True, append_images=frames[1:], duration=durs, loop=0)
+        write_atomic(path, lambda p: frames[0].save(p, format="PNG", save_all=True, append_images=frames[1:],
+                                                     duration=durs, loop=0))
     return path, W, H, nf
 
 

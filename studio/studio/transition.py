@@ -103,7 +103,7 @@ def render_transition(data: dict, root: str, out: str, ffmpeg: str, ffprobe: str
                                   "width": pr.width, "height": pr.height, "codec": pr.codec}}
 
 
-def cmd_render_transition(a, work_dir: str) -> dict:
+def cmd_render_transition(a, work_dir: str, scratch: str) -> dict:
     from .cli import _read_json
 
     return render_transition(_read_json(a.input), a.storage_root, a.out, a.ffmpeg, a.ffprobe)

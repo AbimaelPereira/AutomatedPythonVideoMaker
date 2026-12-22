@@ -11,11 +11,11 @@ Motor de render (arquitetura em `docs/arquitetura.md`). Só compõe e renderiza:
 
 - `uv sync` · `uv run pytest` (requer ffmpeg/ffprobe) · `uv run pytest --update-golden` (regrava `tests/golden/*.png`).
 - `uv run studio validate --input r.json [--kind video|image]`
-- `uv run studio frame --input r.json --storage-root <dir> --out x.png [--t-ms N] [--scale 0.5]`
+- `uv run studio frame --input r.json --storage-root <dir> --out x.png [--t-ms N] [--scale 0.5]`; vários quadros em 1 ffmpeg: `--out a.png --t-ms 1 --out b.png --t-ms 2` (quantidades iguais; saída com `frames: [...]`, `out`/`probe` = 1º).
 - `uv run studio layout --input r.json --storage-root <dir> [--t-ms N] [--kind video|image]` (relatório de layout; não roda ffmpeg).
 - Em worktree, `studio/.venv` é link para o repo principal (editable aponta para lá): rode com `UV_PROJECT_ENVIRONMENT=<pasta temporária> uv run pytest`.
 - `--input -` lê JSON de stdin em todos os subcomandos (vazio/inválido -> 2); `timestamps_key` obsoleto (aceito e ignorado).
-- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`.
+- Globais: `--work-dir`, `--keep-work`, `--ffmpeg`, `--ffprobe`. `--work-dir` = raiz persistente (caches por hash, escrita atômica); cada chamada usa um `call-*` próprio para o resto (ass, mix.wav, ffconcat) e o apaga no fim.
 - Subcomandos de render: `render-scene`, `render-audio`, `render-transition`, `concat`, `mux` (`--help` em cada um).
 
 ## Regras

@@ -3,7 +3,7 @@
 QUALITY = {
     "low": {"crf": 23, "preset": "veryfast", "fps": 30},
     "medium": {"crf": 20, "preset": "medium", "fps": 30},
-    "high": {"crf": 18, "preset": "slow", "fps": 30},
+    "high": {"crf": 18, "preset": "medium", "fps": 30},
 }
 
 

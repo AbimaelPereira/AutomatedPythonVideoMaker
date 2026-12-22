@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from ..ass import parse_color
+from ..atomic import write_atomic
 from ..context import ElementCtx, ElementOut, hold_static, italic_extra, text_extra
 from ..errors import InvalidInput
 from ..layout import Rect, parse_size, place_element
@@ -66,7 +67,7 @@ def raster(work_dir: str, color: str, w: int, h: int, radius: int, softness: flo
     ncx, ncy = img.width / 2 + ox, img.height / 2 + oy
     bx, by = int(round(ncx - w / 2)), int(round(ncy - h / 2))
     if not os.path.isfile(path):
-        img.save(path)
+        write_atomic(path, lambda p: img.save(p, format="PNG"))
     return path, img.width, img.height, (bx, by)
 
 

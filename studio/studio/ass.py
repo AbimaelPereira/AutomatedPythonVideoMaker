@@ -6,6 +6,7 @@ import re
 import struct
 import tempfile
 
+from .atomic import write_atomic
 from .errors import InvalidInput, Unsupported
 from .ffmpeg import log, run_ffmpeg
 from .layout import SubtitleBox
@@ -88,7 +89,8 @@ _PROBE_TEXT = "HAMBURGEFONTS"
 _mem_cache: dict[str, float] = {}
 
 
-def calibrate_scale(font_path: str, work_dir: str, ffmpeg: str = "ffmpeg", italic: bool = False) -> float:
+def calibrate_scale(font_path: str, work_dir: str, ffmpeg: str = "ffmpeg", italic: bool = False,
+                    scratch: str | None = None) -> float:
     """Fator que casa `font_size` (px, medido com PIL) com a altura real do libass.
 
     Mede a largura da tinta de um texto-sonda a 100 px em PIL e em libass; fator = PIL/ASS.
@@ -121,7 +123,7 @@ def calibrate_scale(font_path: str, work_dir: str, ffmpeg: str = "ffmpeg", itali
         bbox = font.getbbox(_PROBE_TEXT)
         pil_w = bbox[2] - bbox[0]
         family = font_family(font_path)
-        with tempfile.TemporaryDirectory(dir=work_dir) as td:
+        with tempfile.TemporaryDirectory(dir=scratch or work_dir) as td:
             ass_path = os.path.join(td, "probe.ass")
             with open(ass_path, "w", encoding="utf-8") as f:
                 f.write(
@@ -157,9 +159,11 @@ def calibrate_scale(font_path: str, work_dir: str, ffmpeg: str = "ffmpeg", itali
 
 
 def _store(cache_file: str, data: dict) -> None:
-    try:
-        with open(cache_file, "w") as f:
+    def write(tmp: str) -> None:
+        with open(tmp, "w") as f:
             json.dump(data, f)
+    try:
+        write_atomic(cache_file, write)
     except OSError:
         pass
 
