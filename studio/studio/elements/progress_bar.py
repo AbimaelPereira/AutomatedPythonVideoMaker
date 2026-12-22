@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from PIL import Image, ImageChops, ImageDraw, ImageFont
 
 from ..ass import parse_color
-from ..atomic import write_atomic
+from ..atomic import touch, write_atomic
 from ..context import ElementCtx, ElementOut, hold_static
 from ..errors import InvalidInput, Unsupported
 from ..fx import easing
@@ -130,6 +130,7 @@ def build_apng(el, font_path: str | None, work_dir: str, fps: int, track_w: int 
     if all(p == ps[0] for p in ps):
         ps, nf = ps[:1], 1
     if os.path.isfile(path):
+        touch(path)
         with Image.open(path) as im:
             return path, W, H, nf if getattr(im, "n_frames", 1) > 1 else 1
     if font is not None:

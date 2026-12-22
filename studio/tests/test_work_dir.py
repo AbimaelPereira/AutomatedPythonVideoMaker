@@ -63,3 +63,21 @@ def test_write_atomic_replaces_and_cleans_on_failure(tmp_path):
         write_atomic(str(target), boom)
     assert target.read_text() == "novo"  # destino intacto
     assert sorted(os.listdir(tmp_path)) == ["c.json"]  # sem .tmp.<pid> sobrando
+
+
+def test_cache_hit_renews_mtime(tmp_path, run_studio):
+    """Hit no work-dir renova o mtime (o prune da API por idade não pode apagar cache em uso)."""
+    wd = tmp_path / "wd"
+    def args(out):
+        return ["frame", "--input", resolved_path("text_box_image"), "--storage-root", FIXTURES, "--out",
+                str(tmp_path / out), "--work-dir", str(wd)]
+
+    assert run_studio(*args("a.png"))[0] == 0
+    caches = [p for p in wd.iterdir() if p.is_file()]
+    assert caches, "esperava caches no work-dir"
+    old = 1_000_000_000  # 2001: bem antigo
+    for p in caches:
+        os.utime(p, (old, old))
+    assert run_studio(*args("b.png"))[0] == 0
+    for p in caches:
+        assert p.stat().st_mtime > old + 1000, p.name
