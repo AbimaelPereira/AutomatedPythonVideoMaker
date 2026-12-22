@@ -180,6 +180,7 @@ Motion por ações com keyframes. `stagger` só na cena; `stagger_group`/`visibl
 | `align` | literal `"left"`, `"center"`, `"right"` \| null | não | `null` |  |  |
 | `stroke_color` | string \| null | não | `null` |  |  |
 | `stroke_width` | integer \| null | não | `null` | minimum=`0` |  |
+| `italic` | boolean \| null | não | `null` |  |  |
 
 ### VisualTextReveal
 
@@ -211,6 +212,7 @@ Texto revelado por letra/palavra (fade + blur + subida). Defaults por `unit` sã
 | `align` | literal `"left"`, `"center"`, `"right"` \| null | não | `null` |  |  |
 | `stroke_color` | string \| null | não | `null` |  |  |
 | `stroke_width` | integer \| null | não | `null` | minimum=`0` |  |
+| `italic` | boolean \| null | não | `null` |  |  |
 
 ### VisualHighlight
 
@@ -233,6 +235,7 @@ Retângulo marca-texto (cor sólida, borda suave); revelado por `reveal_x` (pres
 | `text` | string \| null | não | `null` | minLength=`1` |  |
 | `font` | string \| null | não | `null` |  |  |
 | `font_size` | integer \| null | não | `null` | exclusiveMinimum=`0` |  |
+| `italic` | boolean \| null | não | `null` |  |  |
 
 ### VisualProgressBar
 
@@ -385,6 +388,7 @@ Número animado from -> to (valores calculados no prepare; o studio só desenha)
 | `background_color` | string \| null | não | `null` |  |  |
 | `padding` | integer \| null | não | `null` | minimum=`0` |  |
 | `radius` | integer \| null | não | `null` | minimum=`0` |  |
+| `italic` | boolean \| null | não | `null` |  |  |
 
 ## Tts
 
@@ -639,6 +643,7 @@ Momento do SFX: exatamente um entre `ms`, `word_index` e `transition`.
 | `max_words` | integer \| null | não | `null` | minimum=`1`; maximum=`12` |  |
 | `placement` | [SubtitlePlacement](#subtitleplacement) \| null | não | `null` |  |  |
 | `shadow` | [SubtitleShadow](#subtitleshadow) \| null | não | `null` |  |  |
+| `italic` | boolean \| null | não | `null` |  |  |
 
 ### SubtitlePlacement
 | campo | tipo | obrigatório | default | limites | descrição |
