@@ -11,7 +11,7 @@ from .context import Ctx, ElementCtx, SceneEnv
 from .elements import REGISTRY
 from .graph import IMAGE_SCENE_DURATION_S, visible_window
 from .layout import Rect, safe_rect, subtitle_box
-from .paths import resolve_key
+from .paths import italic_path, resolve_key
 from .quality import fps_for
 from .schema import Resolved, ResolvedVideoScene
 from .textraster import _wrap
@@ -49,14 +49,15 @@ def _subtitle(r: Resolved, ctx: Ctx, safe: Rect) -> dict | None:
     if not (sub.enabled and r.scene.narration and r.scene.narration.words):
         return None
     box = subtitle_box(sub.placement, safe)
-    font = ImageFont.truetype(resolve_key(ctx.storage_root, sub.font.key), sub.font_size)
+    key, fb = italic_path(ctx.storage_root, sub.font.key, sub.italic)
+    font = ImageFont.truetype(resolve_key(ctx.storage_root, key), sub.font_size)
     width = box.right - box.left
     phrases = assmod.group_phrases(r.scene.narration.words, sub.max_words)
     n = max((len(_wrap(" ".join(w.word for w in ph), font, width)) for ph in phrases), default=1)
     h = n * sum(font.getmetrics()) + 2 * sub.stroke_width
     y = box.y - {8: 0, 5: h // 2, 2: h}[box.an]
     return {"enabled": True, "rect": _rect(Rect(box.left, y, width, h)), "font_size": sub.font_size,
-            "estimated": True}
+            "estimated": True, "italic": {"requested": sub.italic, "effective": sub.italic and not fb}}
 
 
 def build_report(r: Resolved, ctx: Ctx, t_ms: int | None = None) -> dict:
@@ -79,6 +80,8 @@ def build_report(r: Resolved, ctx: Ctx, t_ms: int | None = None) -> dict:
                 "lines": x["lines"], "max_lines": getattr(el, "max_lines", None),
                 "max_height_px": x["max_height_px"], "fits": x["fits"], "violations": x["violations"],
             }
+        if "italic" in x:  # elementos de texto com fonte
+            item["italic"] = x["italic"]
         item["inside_safe"] = _inside(out.rect, safe)
         visible, at = _visibility(el, dur_ms, t_ms) if is_video else (None, True)
         item["visible"] = visible

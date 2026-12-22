@@ -6,10 +6,10 @@ from types import SimpleNamespace
 
 from PIL import ImageFont
 
-from ..context import ElementCtx, ElementOut, text_extra
+from ..context import ElementCtx, ElementOut, italic_extra, text_extra
 from ..errors import InvalidInput
 from ..layout import place_element
-from ..paths import resolve_key
+from ..paths import italic_path, resolve_key
 from ..textraster import MIN_SIZE, NO_LIMITS, Layout, Limits, _layout, limits_of, overflow, raster
 from ..timing import sec
 
@@ -48,7 +48,8 @@ def build(el, ec: ElementCtx) -> ElementOut:
     env = ec.env
     if el.font is None or el.font_size is None or el.color is None:
         raise InvalidInput("counter sem font/font_size/color (o resolved deve vir completo)")
-    font_path = resolve_key(env.ctx.storage_root, el.font.key)
+    key, fb = italic_path(env.ctx.storage_root, el.font.key, el.italic)
+    font_path = resolve_key(env.ctx.storage_root, key)
     lay = common_layout(el, font_path, env.safe.w, env.safe.h)
     if ec.strict and not lay.fits:
         raise overflow(ec.index, el.type, lay, limits_of(el, env.safe.h))
@@ -77,4 +78,4 @@ def build(el, ec: ElementCtx) -> ElementOut:
     inputs = [["-f", "concat", "-safe", "0", "-i", lst]]
     chain = (f"[{ec.first_input}:v]fps={env.fps},format=rgba,scale={rect.w}:{rect.h},"
              f"tpad=stop_mode=clone:stop=-1,trim=duration={sec(env.dur_ms)},setpts=PTS-STARTPTS[{ec.label}]")
-    return ElementOut(inputs, [chain], rect, text_extra(fs, 1, lay.fits, lay.violations))
+    return ElementOut(inputs, [chain], rect, text_extra(fs, 1, lay.fits, lay.violations) | italic_extra(el.italic, fb))

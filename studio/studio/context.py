@@ -72,6 +72,11 @@ def text_extra(font_size: int, lines: int, fits: bool = True, violations: list[s
             "max_height_px": max_height_px}
 
 
+def italic_extra(requested: bool, fallback: bool) -> dict[str, Any]:
+    """`italic` do report: pedido e efetivo (False quando não há variante itálica -> fallback normal)."""
+    return {"italic": {"requested": requested, "effective": requested and not fallback}}
+
+
 def hold_static(fps: int, dur_s: str) -> str:
     """Segura 1 quadro decodificado (imagem estática) por `dur_s`, sem `-loop`: as etapas anteriores
     (format/scale) rodam uma vez só. `settb` + `setpts=N` dão PTS = n/fps, igual ao `-loop 1 -framerate`."""

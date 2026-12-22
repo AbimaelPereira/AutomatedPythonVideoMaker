@@ -14,7 +14,7 @@ from .context import Ctx, ElementCtx, SceneEnv
 from .elements import REGISTRY
 from .fx import animation, filters, motion, transitions
 from .layout import safe_rect, subtitle_box
-from .paths import resolve_key
+from .paths import italic_path, resolve_key
 from .quality import fps_for, scene_frames
 from .schema import Resolved, ResolvedVideoScene
 from .segments import bg_segments, segments_chain
@@ -163,11 +163,13 @@ def build_scene_graph(
     # ---------------- 4. legenda
     if is_video and r.settings.subtitle.enabled and r.scene.narration and r.scene.narration.words:
         sub = r.settings.subtitle
-        font_path = resolve_key(ctx.storage_root, sub.font.key)
+        key, fb = italic_path(ctx.storage_root, sub.font.key, sub.italic)
+        font_path = resolve_key(ctx.storage_root, key)
+        it = sub.italic and not fb  # sem variante itálica: normal (report.subtitle.italic.effective=false)
         family = assmod.font_family(font_path)
-        scale = assmod.calibrate_scale(font_path, ctx.work_dir, ctx.ffmpeg)
+        scale = assmod.calibrate_scale(font_path, ctx.work_dir, ctx.ffmpeg, italic=it)
         box = subtitle_box(sub.placement, safe)
-        text = assmod.build_ass(sub, r.scene.narration.words, (W, H), box, family, scale)
+        text = assmod.build_ass(sub, r.scene.narration.words, (W, H), box, family, scale, italic=it)
         ass_path = os.path.join(ctx.work_dir, "scene.ass")
         with open(ass_path, "w", encoding="utf-8") as f:
             f.write(text)
