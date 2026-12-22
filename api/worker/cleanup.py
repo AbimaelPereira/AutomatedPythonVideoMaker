@@ -26,6 +26,53 @@ PUB_DONE = ("published", "failed", "canceled")
 JOB_ACTIVE = ("pending", "running")
 
 _last_run = [0.0]
+RECENT_S = 600  # arquivo tocado há menos disso pode estar em uso por uma chamada do studio: não mexe
+SCRATCH_PREFIX = "call-"  # scratch de chamada do studio (apagado pela própria CLI ao fim)
+
+
+def prune_studio_cache(root: Path | None = None, now: float | None = None) -> list[str]:
+    """Cache do studio (`STUDIO_CACHE_DIR`): apaga arquivos sem uso há mais de STUDIO_CACHE_MAX_AGE_D dias
+    (0 = não) e, se o total passar de STUDIO_CACHE_MAX_MB, os mais antigos (LRU por mtime).
+    Nunca toca scratch de chamada (`call-*`) nem arquivo tocado nos últimos RECENT_S segundos."""
+    root = root or settings.STUDIO_CACHE_DIR
+    if not root.is_dir():
+        return []
+    now = now or time.time()
+    files: list[tuple[float, int, Path]] = []  # (mtime, bytes, path)
+    for dirpath, dirnames, filenames in os.walk(root):
+        dirnames[:] = [d for d in dirnames if not d.startswith(SCRATCH_PREFIX)]
+        for name in filenames:
+            f = Path(dirpath) / name
+            try:
+                st = f.stat()
+            except FileNotFoundError:
+                continue
+            files.append((st.st_mtime, st.st_size, f))
+    files.sort()  # mais antigos primeiro
+    removed: list[str] = []
+    limit_age = now - settings.STUDIO_CACHE_MAX_AGE_D * 86400
+    keep: list[tuple[float, int, Path]] = []
+    for mtime, size, f in files:
+        if mtime >= now - RECENT_S:
+            keep.append((mtime, size, f))
+        elif settings.STUDIO_CACHE_MAX_AGE_D > 0 and mtime < limit_age:
+            f.unlink(missing_ok=True)
+            removed.append(f.name)
+        else:
+            keep.append((mtime, size, f))
+    max_bytes = settings.STUDIO_CACHE_MAX_MB * 1024 * 1024
+    total = sum(size for _, size, _ in keep)
+    for mtime, size, f in keep:
+        if total <= max_bytes:
+            break
+        if mtime >= now - RECENT_S:
+            continue
+        f.unlink(missing_ok=True)
+        removed.append(f.name)
+        total -= size
+    if removed:
+        log.info("cache do studio: %d arquivo(s) removido(s)", len(removed))
+    return removed
 
 
 def _newest_mtime(d: Path) -> float:
@@ -87,11 +134,12 @@ def purge(session: Session, storage: LocalStorage | None = None, now: float | No
 
 
 def tick(session: Session, storage: LocalStorage | None = None) -> None:
-    """Roda a limpeza no máximo a cada CLEANUP_INTERVAL_MIN minutos: `purge` (CLEANUP_MAX_AGE_H <= 0 desliga)
-    e as gerações IA avulsas vencidas (GENERATIONS_TTL_DAYS; independe de CLEANUP_MAX_AGE_H)."""
+    """Roda a limpeza no máximo a cada CLEANUP_INTERVAL_MIN minutos: `purge` (CLEANUP_MAX_AGE_H <= 0 desliga),
+    as gerações IA avulsas vencidas (GENERATIONS_TTL_DAYS) e o cache do studio (`prune_studio_cache`)."""
     if time.time() - _last_run[0] < settings.CLEANUP_INTERVAL_MIN * 60:
         return
     _last_run[0] = time.time()
     if settings.CLEANUP_MAX_AGE_H > 0:
         purge(session, storage)
     purge_expired(session, storage or LocalStorage())
+    prune_studio_cache()

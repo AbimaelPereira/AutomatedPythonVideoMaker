@@ -34,7 +34,7 @@ def test_drain_ate_rendered(client, session, token, cstorage):
     base = cstorage / "contents" / uid
     for rel in ["audio.m4a", "video.mp4", "output.mp4", "scenes/03/output.mp4"]:
         assert (base / rel).is_file(), rel
-    assert not list(base.rglob("*.json"))  # sem JSON intermediário no storage
+    assert not [p for p in base.rglob("*.json") if "_cache" not in p.parts]  # sem JSON intermediário (cache em _cache/ é interno)
     assert (base / "audio.m4a").read_bytes().startswith(b"FAKE render_audio")
     session.refresh(c)
     assert c.status == "rendered" and c.video_key and c.audio_key

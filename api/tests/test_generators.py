@@ -79,7 +79,7 @@ def test_route_nativo_usa_words_do_provedor():
 def test_route_demais_passam_pelo_whisper(provider, monkeypatch):
     monkeypatch.setattr(settings, "FAKE_GENERATORS", False)
     monkeypatch.setattr(timestamps.whisper, "transcribe",
-                        lambda p, language="pt": [{"word": "oi", "start_ms": 0, "end_ms": 400}])
+                        lambda p, language="pt", **kw: [{"word": "oi", "start_ms": 0, "end_ms": 400}])
     words, src = timestamps.route(provider, None, audio_path="x.mp3", text="oi", duration_ms=500)
     assert src == "whisper" and words == [{"word": "oi", "start_ms": 0, "end_ms": 400}]
 

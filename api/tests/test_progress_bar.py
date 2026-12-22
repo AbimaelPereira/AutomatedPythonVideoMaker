@@ -14,7 +14,7 @@ from app.core.config import settings
 from tests.helpers import auth, fixture
 from tests.test_motion import _body, _scene_with
 from tests.test_prepare import _run
-from worker.studio import run_studio
+from worker.studio import run_studio, studio_argv
 
 FONT = "assets/fonts/Inter/Inter-700.ttf"
 _STUDIO_EL = Path(__file__).resolve().parents[2] / "studio" / "studio" / "elements" / "progress_bar.py"
@@ -131,7 +131,7 @@ def test_resolved_invalido(client, session, token, cstorage):
 
 @pytest.mark.studio
 @pytest.mark.skipif(not (_STUDIO_EL.is_file() and shutil.which("ffmpeg")
-                         and shutil.which(shlex.split(settings.STUDIO_BIN)[0])),
+                         and shutil.which(studio_argv()[0])),
                     reason="studio sem progress_bar ou ffmpeg/uv indisponível")
 def test_resolved_passa_no_studio_validate(client, session, token, cstorage):
     _, r = _els(client, session, token, [

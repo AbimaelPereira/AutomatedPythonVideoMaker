@@ -43,7 +43,7 @@ def test_video_resolved_valido(client, session, token, cstorage):
         assert "timestamps_key" not in n and n["words"]
         assert n["timestamps_source"] == "native"  # edge
         assert n["audio_key"] == f"contents/{c.uid}/scenes/{s.position:02d}/narration.mp3"
-        assert not list((cstorage / f"contents/{c.uid}").rglob("*.json"))
+        assert not [p for p in (cstorage / f"contents/{c.uid}").rglob("*.json") if "_cache" not in p.parts]
     s1 = scenes[0].resolved
     assert s1["output"] == {"ratio": "9:16", "quality": "medium", "width": 720, "height": 1280}
     assert s1["settings"]["subtitle"]["font_size"] == 70

@@ -1,7 +1,9 @@
 """TTS: narração + palavras com tempo. Serviço puro (spec + storage + destino -> `{key, ...meta}`)."""
 
+import json
+
 from app.core.storage import LocalStorage
-from app.generators import common, media_probe, narration_fx, timestamps
+from app.generators import cache, common, media_probe, narration_fx, timestamps
 from app.generators.tts import edge, google, kokoro, local_file, polly
 
 FAKE_WORD_MS = 350
@@ -31,16 +33,34 @@ def _synth(text: str, cfg: dict, storage: LocalStorage) -> tuple[bytes, str, lis
     raise ValueError(f"provedor de TTS desconhecido: {provider}")
 
 
-def narrate(text: str, cfg: dict, storage: LocalStorage, scene_dir: str, fx: dict | None = None) -> dict:
+def _synth_cached(text: str, cfg: dict, storage: LocalStorage, cache_dir: str | None):
+    """`_synth` com cache em `<cache_dir>/tts/<sha>.{ext,json}` (sha = provedor + cfg inteira + texto).
+    `local_file` não entra (é o arquivo do próprio usuário). Sem `cache_dir`: sem cache."""
+    if cache_dir is None or cfg["provider"] == "local_file":
+        return _synth(text, cfg, storage)
+    base = f"{cache_dir}/tts/{cache.digest({'cfg': cfg, 'text': text})}"
+    meta = cache.load_json(storage.local_path(f"{base}.json"))
+    if meta is not None and storage.exists(f"{base}.{meta['ext']}"):
+        return storage.get(f"{base}.{meta['ext']}"), meta["ext"], meta["native"], meta["dur"]
+    audio, ext, native, dur = _synth(text, cfg, storage)
+    storage.put(f"{base}.{ext}", audio)  # áudio antes do json: o json é o marcador de entrada completa
+    cache.write_atomic(storage.local_path(f"{base}.json"),
+                       json.dumps({"ext": ext, "native": native, "dur": dur}, ensure_ascii=False).encode())
+    return audio, ext, native, dur
+
+
+def narrate(text: str, cfg: dict, storage: LocalStorage, scene_dir: str, fx: dict | None = None,
+            cache_dir: str | None = None) -> dict:
     """Grava a narração em `scene_dir` (palavras só no retorno, sem arquivo de timestamps).
 
     Sem `fx` ativo: `narration.<ext>`. Com `fx` (silence_removal/voice_fx): `narration.raw.<ext>` (saída
     crua; `local_file` não copia) e `narration.wav` (final). `fx` = `settings.narration_fx` mesclado.
+    `cache_dir` (ex.: `contents/<uid>/_cache`): cache de síntese e de Whisper só dentro dele.
 
     Devolve `{audio_key, timestamps_source, words, duration_ms, raw_audio_key, postprocess}`.
     """
     fxc = narration_fx.resolve(fx)
-    audio, ext, native, dur = _synth(text, cfg, storage)
+    audio, ext, native, dur = _synth_cached(text, cfg, storage, cache_dir)
     provider = cfg["provider"]
     raw_key = postprocess = None
     if not narration_fx.is_active(fxc):
@@ -64,7 +84,8 @@ def narrate(text: str, cfg: dict, storage: LocalStorage, scene_dir: str, fx: dic
         dur = final
     lang = (cfg.get("language_code") or "pt-BR").split("-")[0]
     words, source = timestamps.route(
-        provider, native, audio_path=storage.local_path(audio_key), text=text, duration_ms=dur, language=lang
+        provider, native, audio_path=storage.local_path(audio_key), text=text, duration_ms=dur, language=lang,
+        cache_dir=storage.local_path(f"{cache_dir}/whisper") if cache_dir else None,
     )
     return {"audio_key": audio_key, "timestamps_source": source,
             "words": words, "duration_ms": dur, "raw_audio_key": raw_key, "postprocess": postprocess}

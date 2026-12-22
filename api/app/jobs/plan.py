@@ -37,17 +37,19 @@ def build_plan(content: Content, scenes: list[Scene]) -> list[Job]:
     def add(type_: str, scene: Scene | None = None) -> None:
         jobs.append(Job(content_id=content.id, scene_id=scene.id if scene else None, type=type_, status="pending"))
 
+    # intercalado por cena: o preview/render da cena i sai logo após o prepare dela (o worker pega na ordem do id);
+    # o prepare segue sequencial (anti-repetição de directory exige prepare de posição menor antes: `is_ready`)
+    preview = content.type == "video" and content.preview_mode != "none"
     for s in scenes:
         add("prepare", s)
-    if content.type == "image":
-        for s in scenes:
+        if content.type == "image":
             add("render_image", s)
-        return jobs
-    if content.preview_mode != "none":
-        for s in scenes:
+            continue
+        if preview:
             add("preview", s)
-    for s in scenes:
         add("render_video", s)
+    if content.type == "image":
+        return jobs
     if transition_frames(content.settings or {}) > 0:  # T > 0: uma emenda por par (N, N+1), independe do type
         for s in scenes[:-1]:
             add("render_transition", s)
