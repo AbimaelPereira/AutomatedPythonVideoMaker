@@ -16,7 +16,7 @@ from types import SimpleNamespace
 from PIL import Image, ImageDraw, ImageFilter
 
 from ..ass import parse_color
-from ..atomic import write_atomic
+from ..atomic import touch, write_atomic
 from ..context import ElementCtx, ElementOut, italic_extra, text_extra
 from ..errors import InvalidInput
 from ..fx import easing
@@ -113,6 +113,7 @@ def build_apng(el, font_path: str, work_dir: str, fps: int, max_w: int, max_h: i
         raise InvalidInput(f"text_reveal com {n} unidades (máx. {MAX_UNITS})")
     nf = int(math.ceil(stagger * (n - 1) + ud - 1e-9))
     if os.path.isfile(path):
+        touch(path)
         return path, W, H, nf
     fill = parse_color(el.color)
     stroke = parse_color(el.stroke_color) if sw else None

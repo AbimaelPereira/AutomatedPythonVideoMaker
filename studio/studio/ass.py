@@ -6,7 +6,7 @@ import re
 import struct
 import tempfile
 
-from .atomic import write_atomic
+from .atomic import touch, write_atomic
 from .errors import InvalidInput, Unsupported
 from .ffmpeg import log, run_ffmpeg
 from .layout import SubtitleBox
@@ -104,6 +104,8 @@ def calibrate_scale(font_path: str, work_dir: str, ffmpeg: str = "ffmpeg", itali
     if key in _mem_cache:
         if not os.path.isfile(cache_file):
             _store(cache_file, {key: _mem_cache[key]})
+        else:
+            touch(cache_file)
         return _mem_cache[key]
     disk: dict[str, float] = {}
     if os.path.isfile(cache_file):
@@ -113,6 +115,7 @@ def calibrate_scale(font_path: str, work_dir: str, ffmpeg: str = "ffmpeg", itali
         except (OSError, ValueError):
             disk = {}
     if key in disk:
+        touch(cache_file)
         _mem_cache[key] = float(disk[key])
         return _mem_cache[key]
 

@@ -11,7 +11,7 @@ from typing import NamedTuple
 from PIL import Image, ImageDraw, ImageFont
 
 from .ass import parse_color
-from .atomic import write_atomic
+from .atomic import touch, write_atomic
 from .errors import InvalidInput, TextOverflow
 from .layout import parse_size
 
@@ -138,6 +138,7 @@ def raster(
     lay = _layout(text, font_path, font_size, max_w, max_h, padding, sw, fixed_w, limits)
     font, lines, lh, W, H = lay[:5]
     if os.path.isfile(path):
+        touch(path)
         return path, lay
 
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
