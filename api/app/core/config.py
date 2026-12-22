@@ -1,4 +1,3 @@
-import shlex
 from functools import cached_property
 from pathlib import Path
 from urllib.parse import quote_plus
@@ -39,10 +38,15 @@ class Settings(BaseSettings):
     POLLINATIONS_API_TOKEN: str | None = None
     HTML_ANIM_WORKERS: int = 4
 
-    # Studio (motor de render): CLI por subprocess. Default = `uv run` no projeto `studio/` do repo.
+    # Studio (motor de render): CLI por subprocess. Vazio = `studio/.venv/bin/studio` se existir, senão
+    # `uv run --project studio studio` (ver `worker/studio.py:studio_argv`). Explícito = usado sem fallback.
     # Pode ter argumentos (separados como em shell), ex.: `/opt/studio/bin/studio`.
-    STUDIO_BIN: str = "uv run --quiet --project " + shlex.quote(str(Path(__file__).resolve().parents[3] / "studio")) + " studio"
+    STUDIO_BIN: str | None = None
     STUDIO_TIMEOUT_S: int = 1800
+    # Cache persistente do studio (`--work-dir`: hashes de PNG/APNG, font_scale). Limpeza no worker (`cleanup.py`).
+    STUDIO_CACHE_DIR: Path = Path(__file__).resolve().parents[3] / "storage" / "_studio_cache"
+    STUDIO_CACHE_MAX_AGE_D: int = 7  # arquivo sem uso há mais de N dias sai (0 = desliga)
+    STUDIO_CACHE_MAX_MB: int = 2048  # acima disso, remove os mais antigos (LRU por mtime)
     # `FAKE_STUDIO=1`: executores de render gravam arquivos marcador (testes da API sem FFmpeg).
     FAKE_STUDIO: bool = False
     # `DEBUG_DUMP_INPUT=1`: grava a entrada (stdin) de cada chamada ao studio em `storage/_debug/` (só diagnóstico).

@@ -429,7 +429,8 @@ def prepare_scene(session: Session, content: Content, scene: Scene, storage: Loc
         has_voice = bool(tts_cfg.get("voice") or tts_cfg.get("audio_file"))
         text = (sc.get("narration") or "").strip()
         if text and has_voice:
-            n = tts.narrate(text, tts_cfg, storage, scene_dir, fx=settings.get("narration_fx"))
+            n = tts.narrate(text, tts_cfg, storage, scene_dir, fx=settings.get("narration_fx"),
+                            cache_dir=f"contents/{content.uid}/_cache")
             narration = {"text": text, "audio_key": n["audio_key"],
                          "timestamps_source": n["timestamps_source"], "words": n["words"]}
             duration_ms = n["duration_ms"]

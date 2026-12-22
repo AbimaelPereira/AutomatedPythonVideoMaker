@@ -87,7 +87,7 @@ def test_narrate_passa_texto_original_ao_route(real, monkeypatch):
     monkeypatch.setattr(google, "synthesize", lambda text, cfg: (seen.setdefault("synth", text), b"MP3")[1])
     monkeypatch.setattr(media_probe, "duration_ms", lambda p: 1000)
 
-    def fake_route(provider, native, audio_path, text, duration_ms, language):
+    def fake_route(provider, native, audio_path, text, duration_ms, language, **kw):
         seen["route"] = text
         return [{"word": "JESUS", "start_ms": 0, "end_ms": 900}], "whisper"
 

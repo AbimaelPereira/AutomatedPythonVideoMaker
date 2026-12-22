@@ -5,11 +5,25 @@ import os
 import shlex
 import signal
 import subprocess
+from pathlib import Path
 
 from app.core.config import settings
 
 # Sem retry: entrada inválida (2), arquivo faltando (3), recurso não suportado (5).
 NO_RETRY_CODES = {2, 3, 5}
+
+STUDIO_PROJECT = Path(__file__).resolve().parents[2] / "studio"  # raiz do repo / studio
+
+
+def studio_argv() -> list[str]:
+    """Prefixo do comando do studio. `STUDIO_BIN` explícito tem prioridade (sem fallback); senão o venv
+    `studio/.venv/bin/studio` (rápido, sem `uv` a cada chamada) se existir; senão `uv run` no projeto."""
+    if settings.STUDIO_BIN:
+        return shlex.split(settings.STUDIO_BIN)
+    venv = STUDIO_PROJECT / ".venv" / "bin" / "studio"
+    if venv.is_file():
+        return [str(venv)]
+    return ["uv", "run", "--quiet", "--project", str(STUDIO_PROJECT), "studio"]
 
 
 class StudioError(RuntimeError):
@@ -25,15 +39,17 @@ class StudioError(RuntimeError):
 
 
 def run_studio(cmd: str, args: list[str], stdin: dict | None = None) -> dict:
-    """Roda `studio <cmd> <args>` (`stdin` = JSON de entrada, p/ `--input -`); devolve o JSON do stdout (`ok: true`) ou levanta `StudioError`."""
-    argv = [*shlex.split(settings.STUDIO_BIN), cmd, *args]
+    """Roda `studio <cmd> <args>` (`stdin` = JSON de entrada, p/ `--input -`); devolve o JSON do stdout (`ok: true`) ou levanta `StudioError`.
+    Toda chamada leva `--work-dir STUDIO_CACHE_DIR` (cache persistente de hashes entre jobs)."""
+    settings.STUDIO_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+    argv = [*studio_argv(), cmd, "--work-dir", str(settings.STUDIO_CACHE_DIR), *args]
     try:
         proc = subprocess.Popen(
             argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, start_new_session=True,
             stdin=subprocess.PIPE if stdin is not None else None,
         )
     except OSError as e:
-        raise StudioError(cmd, 1, f"não foi possível executar {settings.STUDIO_BIN!r}: {e}") from e
+        raise StudioError(cmd, 1, f"não foi possível executar {argv[0]!r}: {e}") from e
     try:
         payload = json.dumps(stdin, ensure_ascii=False) if stdin is not None else None
         out, err = proc.communicate(input=payload, timeout=settings.STUDIO_TIMEOUT_S)

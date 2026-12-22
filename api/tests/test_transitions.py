@@ -275,7 +275,7 @@ def _create(client, session, token, body):
 def test_plano_tres_cenas_duas_emendas(client, session, token, cstorage):
     c = _create(client, session, token, _body([_d(), _d(), _d()], settings=JD))
     order = [j.type for j in _jobs(session, c)]
-    assert order == ["prepare"] * 3 + ["render_video"] * 3 + ["render_transition"] * 2 + ["render_audio", "concat_video", "mux"]
+    assert order == ["prepare", "render_video"] * 3 + ["render_transition"] * 2 + ["render_audio", "concat_video", "mux"]
     sc = {s.id: s.position for s in session.scalars(select(Scene).where(Scene.content_id == c.id))}
     assert sorted(sc[j.scene_id] for j in _jobs(session, c, "render_transition")) == [1, 2]
 
@@ -425,7 +425,7 @@ def test_executores_manifestos_com_transitions(client, session, token, cstorage,
     assert tl["overlap_frames"] == 0 and tl["transitions"] == [{"after_position": 1, "frames": 15}]
     executors.concat_video(session, job, c, None, storage)
     cj = calls[-1][2]
-    assert not list((cstorage / "contents" / c.uid).rglob("*.json"))
+    assert not [p for p in (cstorage / "contents" / c.uid).rglob("*.json") if "_cache" not in p.parts]
     assert cj["version"] == 2
     assert [(s["head_frames"], s["tail_frames"]) for s in cj["scenes"]] == [(0, 15), (15, 0), (0, 0)]
     assert cj["transitions"] == [{"after_position": 1, "key": f"contents/{c.uid}/transitions/01-02.mp4", "frames": 15}]

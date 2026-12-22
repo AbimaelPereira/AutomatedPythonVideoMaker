@@ -15,7 +15,7 @@ from app.jobs.models import Job
 from app.jobs.plan import MAX_RETRIES
 from tests.helpers import auth, fixture
 from worker.loop import drain
-from worker.studio import StudioError, run_studio
+from worker.studio import StudioError, run_studio, studio_argv
 
 FAKE_BIN = """
 import json, sys
@@ -125,7 +125,7 @@ def test_job_falha_com_erro_do_studio(client, session, token, cstorage, monkeypa
 
 def _have_studio() -> bool:
     return bool(
-        shutil.which("ffmpeg") and shutil.which("ffprobe") and shutil.which(shlex.split(settings.STUDIO_BIN)[0])
+        shutil.which("ffmpeg") and shutil.which("ffprobe") and shutil.which(studio_argv()[0])
     )
 
 
@@ -181,7 +181,7 @@ def test_e2e_duas_cenas_marca_default(client, session, token, cstorage, monkeypa
     for s in session.scalars(select(Scene).where(Scene.content_id == c.id)):
         assert s.preview_ms and s.render_ms and s.preview_key.endswith("preview.png")
         assert len(s.preview_keys) == 3 and s.preview_keys[1] == s.preview_key
-    assert not list(base.rglob("*.json"))
+    assert not [p for p in base.rglob("*.json") if "_cache" not in p.parts]  # cache do TTS: só em _cache/
     info = _probe(base / "output.mp4")
     kinds = {s["codec_type"]: s for s in info["streams"]}
     assert kinds["video"]["codec_name"] == "h264" and kinds["audio"]["codec_name"] == "aac"

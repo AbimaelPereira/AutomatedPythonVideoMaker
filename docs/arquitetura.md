@@ -71,3 +71,11 @@ Pedido entra na API → arquivos prontos no storage → MP4 (vídeo) ou PNG (ima
 - Merge de settings: defaults do sistema → `brand.defaults` → `request.settings` → `chapter.settings` → cena.
 - Capítulos são opcionais; com capítulos, toda cena está em um.
 - Marca não é apagada: `is_active = 0`.
+
+## Deploy: studio (CLI do render)
+
+- Worker chama `studio/.venv/bin/studio` se existir; senão `uv run --project studio studio` (mais lento: `uv` a cada chamada).
+- No deploy, rodar `cd studio && uv sync` (cria o venv). Sem isso o worker cai no `uv run`.
+- `STUDIO_BIN` no `api/.env` força um binário explícito (sem fallback).
+- Cache persistente do studio: `storage/_studio_cache` (`STUDIO_CACHE_DIR`; limpeza por `STUDIO_CACHE_MAX_AGE_D` e `STUDIO_CACHE_MAX_MB`).
+- Cache de TTS e Whisper fica dentro de cada conteúdo (`contents/<uid>/_cache/`) e some com ele.
