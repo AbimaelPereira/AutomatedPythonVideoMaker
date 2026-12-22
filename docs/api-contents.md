@@ -158,6 +158,12 @@ Sem migration (tudo no JSON).
 - `text_reveal`: defaults por `unit` completados no prepare; `reveal_t` = `reveal_start` (âncora/segundos; `+` stagger do grupo) senão `motion.visible.from`, `start`, 0; clamp em `[0, D]`. `on_missing` vem do `motion` do elemento (como o `count_start`; `strict` falha o prepare). `shadow` parcial é completada; `null`/ausente = sem sombra.
 - `highlight`: defaults `padding 8, rotation 0, softness 1, radius 0, opacity 1`. Em `type=image` é estático (sem tempo/motion). Opcionais `text`, `font` (chave no storage), `font_size`: com `text`, o studio mede a caixa pelo texto (largura + 2·padding; `placement.width` ignorado). Se `text` vier sem `font`/`font_size`, o prepare preenche com a fonte/tamanho da legenda da marca (mesmo default do `text_reveal`); sem `text`, nada muda e as chaves não vão ao resolved. No resolved, `text` exige `font` e `font_size`.
 
+## Itálico
+
+- `subtitle.italic` (bool, default `false`) e `italic` opcional em `text_box`, `text_reveal`, `highlight` (só com `text`) e `counter`.
+- Elemento sem `italic` (ou `null`) herda `subtitle.italic`; `false` explícito vale. Resolved: `subtitle.italic` e `italic` dos elementos de texto são sempre bool.
+- Sem migration. Campo desconhecido em outros tipos continua 422.
+
 ## Tema da marca (`/brand/theme`)
 
 Código em `app/brands/`.

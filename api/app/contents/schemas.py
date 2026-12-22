@@ -134,6 +134,7 @@ class Subtitle(Strict):
     max_words: int | None = Field(None, ge=1, le=12)
     placement: SubtitlePlacement | None = None
     shadow: SubtitleShadow | None = None
+    italic: bool | None = None
 
 
 class BackgroundAudio(Strict):
@@ -517,6 +518,7 @@ class VisualTextBox(_TextLimits):
     align: Literal["left", "center", "right"] | None = None
     stroke_color: str | None = None
     stroke_width: int | None = Field(None, ge=0)
+    italic: bool | None = None
 
 
 class TextRevealShadow(Strict):
@@ -548,6 +550,7 @@ class VisualTextReveal(_TextLimits):
     align: Literal["left", "center", "right"] | None = None
     stroke_color: str | None = None
     stroke_width: int | None = Field(None, ge=0)
+    italic: bool | None = None
 
     @field_validator("ease")
     @classmethod
@@ -579,6 +582,7 @@ class VisualHighlight(_VisualBase):
     text: str | None = Field(None, min_length=1)  # texto que o marca-texto cobre (caixa medida pela fonte)
     font: str | None = None
     font_size: int | None = Field(None, gt=0)
+    italic: bool | None = None  # só no modo texto (com `text`)
 
 
 class PercentStyle(Strict):
@@ -752,6 +756,7 @@ class VisualCounter(_MinFont):
     background_color: str | None = None
     padding: int | None = Field(None, ge=0)
     radius: int | None = Field(None, ge=0)
+    italic: bool | None = None
 
     @model_validator(mode="before")
     @classmethod

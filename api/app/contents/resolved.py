@@ -65,6 +65,7 @@ class RSubtitle(_S):
     max_words: int = Field(ge=1, le=12)
     placement: SubtitlePlacement
     shadow: RShadow | None = None
+    italic: bool
 
 
 class REdge(_S):
@@ -364,6 +365,7 @@ class _TextFields(_TextLimits):
     align: Literal["left", "center", "right"] = "center"
     stroke_color: str | None = None
     stroke_width: int = Field(0, ge=0)
+    italic: bool = False
 
 
 class RCounterValue(_S):
@@ -380,6 +382,7 @@ class ResolvedCounter(_MinFont, _Timing, _ElBase):
     background_color: str | None = None
     padding: int = Field(24, ge=0)
     radius: int = Field(16, ge=0)
+    italic: bool = False
 
     @model_validator(mode="after")
     def _order(self):
@@ -412,6 +415,7 @@ class _RevealFields(_TextLimits):
     align: Literal["left", "center", "right"]
     stroke_color: str | None = None
     stroke_width: int = Field(0, ge=0)
+    italic: bool = False
 
     @field_validator("ease")
     @classmethod
@@ -432,6 +436,7 @@ class _HighlightFields(_S):
     text: str | None = Field(None, min_length=1)
     font: KeyRef | None = None
     font_size: int | None = Field(None, gt=0)
+    italic: bool = False
 
     @model_validator(mode="after")
     def _text_com_fonte(self):
