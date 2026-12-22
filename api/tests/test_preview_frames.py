@@ -50,12 +50,12 @@ def test_fps_espelha_o_studio():
     assert STUDIO_FPS == {k: v["fps"] for k, v in ast.literal_eval(node.value).items()}
 
 
-def test_executor_chama_frame_tres_vezes(monkeypatch, tmp_path):
+def test_executor_chama_frame_uma_vez(monkeypatch, tmp_path):
     calls = []
 
     def run(cmd, args, stdin=None):
         calls.append((cmd, args))
-        return {"ok": True, "elapsed_ms": 10}
+        return {"ok": True, "elapsed_ms": 30}
 
     monkeypatch.setattr(executors, "run_studio", run)
     monkeypatch.setattr(settings, "FAKE_STUDIO", False)
@@ -68,9 +68,12 @@ def test_executor_chama_frame_tres_vezes(monkeypatch, tmp_path):
     base = "contents/abc/scenes/02"
     assert scene.preview_keys == [f"{base}/preview-start.png", f"{base}/preview.png", f"{base}/preview-end.png"]
     assert scene.preview_key == f"{base}/preview.png" and scene.preview_ms == 30
-    assert [c for c, _ in calls] == ["frame"] * 3
-    assert [a[a.index("--t-ms") + 1] for _, a in calls] == ["2034", "5000", "8500"]  # 61 quadros no início
-    assert all(a[a.index("--scale") + 1] == "0.5" for _, a in calls)
+    assert [c for c, _ in calls] == ["frame"]  # uma chamada para os 3 instantes
+    a = calls[0][1]
+    assert [a[i + 1] for i, x in enumerate(a) if x == "--t-ms"] == ["2034", "5000", "8500"]  # 61 quadros no início
+    outs = [a[i + 1] for i, x in enumerate(a) if x == "--out"]
+    assert len(outs) == 3 and all(o.endswith(n) for o, (_, n) in zip(outs, executors.PREVIEW_FRAMES))
+    assert a[a.index("--scale") + 1] == "0.5"
 
 
 def test_preview_keys_no_status_e_redo(client, session, token, cstorage):

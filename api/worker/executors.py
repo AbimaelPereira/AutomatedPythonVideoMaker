@@ -72,6 +72,16 @@ def preview_times(resolved: dict, in_frames: int) -> list[int]:
     return [min(max(round(p * duration), lo), hi) for p, _ in PREVIEW_FRAMES]
 
 
+def _scene_frames(storage, content, scene, keys: list[str], times: list[int], scale: float) -> int:
+    """Uma chamada `studio frame` com N `--t-ms` + N `--out` (mesma ordem): devolve `elapsed_ms`."""
+    extra = ["--scale", str(scale)]
+    for t in times:
+        extra += ["--t-ms", str(t)]
+    for key in keys[1:]:
+        extra += ["--out", str(storage.path(key))]
+    return _studio(storage, content, "frame", keys[0], scene.resolved, f"{scene.position:02d}", extra)["elapsed_ms"]
+
+
 def preview(session, job, content, scene, storage) -> None:
     keys = [f"{_scene_dir(content, scene)}/{name}" for _, name in PREVIEW_FRAMES]
     if settings.FAKE_STUDIO:
@@ -82,7 +92,7 @@ def preview(session, job, content, scene, storage) -> None:
         prev = session.scalar(
             select(Scene).where(Scene.content_id == content.id, Scene.position == scene.position - 1))
         times = preview_times(scene.resolved, _out_frames(prev) if prev else 0)
-        elapsed = sum(_scene_frame(storage, content, scene, key, 0.5, t) for key, t in zip(keys, times))
+        elapsed = _scene_frames(storage, content, scene, keys, times, 0.5)
     scene.preview_keys = keys
     scene.preview_key = keys[1]
     scene.preview_ms = elapsed
